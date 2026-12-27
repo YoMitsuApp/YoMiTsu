@@ -168,6 +168,15 @@
 		android:layout_gravity="bottom"
 		android:fitsSystemWindows="false" />
 
+	<!-- Touch-transparent ambient overlay (localized 96dp snow, left-to-right circuit border/bridge, hopping Jade Rabbit) -->
+	<io.github.yomitsuapp.yomitsu.core.ui.widgets.NavAmbientOverlayView
+		android:id="@+id/navAmbientOverlay"
+		android:layout_width="match_parent"
+		android:layout_height="192dp"
+		android:layout_gravity="bottom"
+		android:elevation="16dp"
+		android:fitsSystemWindows="false" />
+
 	<!-- Non-blocking, tap-to-skip startup animation / one-time global onboarding / auto-update overlay -->
 	<androidx.compose.ui.platform.ComposeView
 		android:id="@+id/overlayHostCompose"

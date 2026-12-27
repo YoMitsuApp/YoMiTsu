@@ -16,6 +16,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.net.URLEncoder
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 data class LiveTrackerEntry(
@@ -107,7 +108,7 @@ object TrackerLiveDiscovery {
 				val cover = attr["posterImage"]?.jsonObject?.let {
 					it["medium"]?.jsonPrimitive?.contentOrNull ?: it["small"]?.jsonPrimitive?.contentOrNull
 				}
-				val score = attr["averageRating"]?.jsonPrimitive?.contentOrNull?.take(4)?.let { "$it%" }
+				val score = formatPercentScore(attr["averageRating"]?.jsonPrimitive?.contentOrNull)
 				val status = attr["status"]?.jsonPrimitive?.contentOrNull?.replaceFirstChar { it.uppercase() }
 				val slug = attr["slug"]?.jsonPrimitive?.contentOrNull ?: id
 				val countLabel = if (manga) {
@@ -195,7 +196,7 @@ object TrackerLiveDiscovery {
 					?: obj["title"]?.jsonPrimitive?.contentOrNull
 					?: return@mapNotNull null
 				val cover = obj["images"]?.jsonObject?.get("jpg")?.jsonObject?.get("image_url")?.jsonPrimitive?.contentOrNull
-				val score = obj["score"]?.jsonPrimitive?.floatOrNull?.let { "★ $it" }
+				val score = obj["score"]?.jsonPrimitive?.floatOrNull?.takeIf { it > 0f }?.let { formatStarScore(it.toDouble()) }
 				val status = obj["status"]?.jsonPrimitive?.contentOrNull
 				LiveTrackerEntry(
 					id = "mal_$id",
@@ -235,7 +236,7 @@ object TrackerLiveDiscovery {
 					subtitle = "Shikimori • ${obj["kind"]?.jsonPrimitive?.contentOrNull?.uppercase() ?: kind}",
 					coverUrl = cover,
 					webUrl = if (rel.startsWith("http")) rel else "https://shikimori.io$rel",
-					scoreText = obj["score"]?.jsonPrimitive?.contentOrNull?.takeIf { it != "0.0" }?.let { "★ $it" },
+					scoreText = obj["score"]?.jsonPrimitive?.contentOrNull?.takeIf { it != "0.0" }?.let { formatSmartScore(it) },
 					statusText = obj["status"]?.jsonPrimitive?.contentOrNull?.replaceFirstChar { it.uppercase() },
 					sourceLabel = "Shikimori",
 				)
@@ -267,7 +268,7 @@ object TrackerLiveDiscovery {
 							subtitle = "ComicK • ${obj["country"]?.jsonPrimitive?.contentOrNull?.uppercase() ?: "Comic"}",
 							coverUrl = cover,
 							webUrl = "https://comick.io/comic/$slug",
-							scoreText = obj["rating"]?.jsonPrimitive?.contentOrNull?.let { "★ $it" },
+							scoreText = formatSmartScore(obj["rating"]?.jsonPrimitive?.contentOrNull),
 							statusText = null,
 							sourceLabel = "ComicK",
 						)
@@ -305,7 +306,7 @@ object TrackerLiveDiscovery {
 					coverUrl = obj["cover"]?.jsonObject?.get("raw")?.jsonObject?.get("url")?.jsonPrimitive?.contentOrNull
 						?: obj["cover_url"]?.jsonPrimitive?.contentOrNull,
 					webUrl = "https://mangabaka.org/$id",
-					scoreText = obj["rating"]?.jsonPrimitive?.contentOrNull?.let { "★ $it" },
+					scoreText = formatSmartScore(obj["rating"]?.jsonPrimitive?.contentOrNull),
 					statusText = obj["status"]?.jsonPrimitive?.contentOrNull,
 					sourceLabel = "MangaBaka",
 				)
@@ -345,6 +346,23 @@ object TrackerLiveDiscovery {
 	}
 
 	private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
+
+	private fun formatPercentScore(raw: String?): String? {
+		val v = raw?.trim()?.toDoubleOrNull()?.takeIf { it > 0.0 } ?: return null
+		return String.format(Locale.US, "%.1f%%", v)
+	}
+
+	private fun formatStarScore(v: Double): String =
+		String.format(Locale.US, "★ %.1f", v)
+
+	private fun formatSmartScore(raw: String?): String? {
+		val v = raw?.trim()?.toDoubleOrNull()?.takeIf { it > 0.0 } ?: return null
+		return if (v > 10.0) {
+			String.format(Locale.US, "%.1f%%", v)
+		} else {
+			String.format(Locale.US, "★ %.1f", v)
+		}
+	}
 
 	private val coverCache = android.util.LruCache<String, android.graphics.Bitmap>(48)
 

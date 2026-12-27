@@ -79,6 +79,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import io.github.yomitsuapp.yomitsu.R
@@ -274,6 +275,9 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 				val panelId = mediaPanelStore.activeWorld.value?.id ?: BrandThemeManager.PANEL_MAIN
 				startActivity(GlobalDiscussionActivity.newIntent(this@MainActivity, panelId))
 			}
+			setOnAnchorBoundsChangedListener { pill, circle, portalX ->
+				viewBinding.navAmbientOverlay?.updateAnchorWindowBounds(pill, circle, portalX)
+			}
 		}
 		fadingAppbarMediator =
 			FadingAppbarMediator(viewBinding.appbar, viewBinding.layoutSearch ?: viewBinding.searchBar)
@@ -356,9 +360,6 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 			}
 		}
 
-		// Privacy-safe async Telegram install/heartbeat/crash reporter (zero blocking on startup)
-		appHealthTelemetryManager.reportStartupTelemetryAsync()
-
 		// Re-enable non-blocking, tap-to-skip startup animation; then one-time onboarding; then auto-update modal
 		pendingStartupAnim = if (savedInstanceState == null) {
 			startupAnimationPrefs.resolveForLaunch(
@@ -367,17 +368,23 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 			)
 		} else null
 		renderMainOverlays()
-		lifecycleScope.launch {
-			val update = withContext(Dispatchers.IO) {
-				runCatching { appUpdateRepository.fetchUpdate() }.getOrNull()
-			}
-			if (update != null && !isFinishing && !isDestroyed) {
-				pendingUpdateModal = update
-				renderMainOverlays()
+		// Defer non-critical cold-start network work by 1500ms after first frame so launch & scrolling stay instant
+		window.decorView.post {
+			lifecycleScope.launch {
+				delay(1500L)
+				if (isFinishing || isDestroyed) return@launch
+				appHealthTelemetryManager.reportStartupTelemetryAsync()
+				sourceScoreSyncScheduler.schedule()
+				val update = withContext(Dispatchers.IO) {
+					runCatching { appUpdateRepository.fetchUpdate() }.getOrNull()
+				}
+				if (update != null && !isFinishing && !isDestroyed) {
+					pendingUpdateModal = update
+					renderMainOverlays()
+				}
 			}
 		}
 
-		sourceScoreSyncScheduler.schedule()
 		communityReplyNotifier.watchWhileOpen(this)
 		if (savedInstanceState == null) {
 			applyTargetWorldFromIntent(intent)
@@ -431,6 +438,10 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 					secondaryHex = palette.secondaryHex,
 					portalShape = shape,
 					emblemRes = emblemRes,
+				)
+				viewBinding.navAmbientOverlay?.setBrandColors(
+					accent = palette.primaryHex.toInt(),
+					secondary = palette.secondaryHex.toInt(),
 				)
 				viewBinding.searchBar.hint = if (world == null) {
 					"Search all…"
@@ -735,8 +746,14 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 		}
 	}
 
+	override fun onPause() {
+		viewBinding.navAmbientOverlay?.pause()
+		super.onPause()
+	}
+
 	override fun onResume() {
 		super.onResume()
+		viewBinding.navAmbientOverlay?.resume()
 		val enabled = communitySettings.isEnabled
 		if (isCommunityEnabled != enabled) {
 			isCommunityEnabled = enabled

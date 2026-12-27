@@ -71,6 +71,21 @@ private data class ReleaseCard(
 private val Releases = listOf(
 	ReleaseCard(
 		version = "v${io.github.yomitsuapp.yomitsu.BuildConfig.VERSION_NAME}",
+		codename = "Nav Ambience & 37 Icon Animations",
+		date = "2026-12-27",
+		iconRes = R.drawable.ic_emblem_main,
+		highlights = listOf(
+			ChangeBullet(ChangeBadge.NEW, "Independent bottom-nav ambient animations across all 8 panels: localized 96dp snowfall & snow cap, left-to-right neon circuit border/bridge, and hopping Jade Rabbit."),
+			ChangeBullet(ChangeBadge.NEW, "3 separate ON/OFF toggles in Settings → Appearance → Navigation Animations and every World Panel's Settings (instant reactive apply, zero restart)."),
+			ChangeBullet(ChangeBadge.NEW, "37 static-square Kotatsu-style startup animations paired 1-to-1 with all 37 black-cat launcher icons (zero outer square bounce, inner elements animate, single clean cold-start handoff)."),
+			ChangeBullet(ChangeBadge.IMPROVED, "Watch screen server dropdown now displays real website <option> server labels (e.g., Hardsub English Dailymotion AX) extracted directly by yomitsu-parsers."),
+			ChangeBullet(ChangeBadge.IMPROVED, "Deferred non-critical cold-start network work by 1500ms and reduced glass backdrop overdraw for locked 60/120fps startup and scrolling."),
+			ChangeBullet(ChangeBadge.FIXED, "Centered the last card in YoMiTsu Tracker Portal, formatted MangaBaka & tracker ratings to 1 decimal place (e.g., 66.7%), and fixed Tracker signed-in count."),
+			ChangeBullet(ChangeBadge.FIXED, "Removed OS splash double static-logo flash and cleaned up obsolete Flutter-era scripts."),
+		),
+	),
+	ReleaseCard(
+		version = "v5.0.2",
 		codename = "Matrix Live, Modular Streaming & HD Brand",
 		date = "2026-12-27",
 		iconRes = R.drawable.ic_emblem_main,

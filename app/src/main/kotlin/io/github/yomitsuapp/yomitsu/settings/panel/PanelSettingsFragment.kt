@@ -334,6 +334,37 @@ private fun PanelSettingsGlassScreen(
 			}
 		}
 
+		// Independent bottom-nav ambient animations shared reactively across all 8 panels
+		item(key = "nav_ambient_animations") {
+			GlassCard(accentColor = accent) {
+				SectionHeading("NAVIGATION ANIMATIONS", secondary)
+				GlassToggleRow(
+					prefs,
+					io.github.yomitsuapp.yomitsu.core.prefs.AppSettings.KEY_NAV_ANIM_SNOW,
+					"Localized snowfall & snow cap",
+					"Soft snow strictly within 96dp above the floating nav bar",
+					true,
+					accent,
+				)
+				GlassToggleRow(
+					prefs,
+					io.github.yomitsuapp.yomitsu.core.prefs.AppSettings.KEY_NAV_ANIM_CIRCUIT,
+					"Neon circuit border & bridge",
+					"Glowing pulses flowing left-to-right to the Discussion circle",
+					true,
+					accent,
+				)
+				GlassToggleRow(
+					prefs,
+					io.github.yomitsuapp.yomitsu.core.prefs.AppSettings.KEY_NAV_ANIM_RABBIT,
+					"Hopping Jade Rabbit",
+					"White rabbit hopping atop the nav bar & Discussion circle",
+					true,
+					accent,
+				)
+			}
+		}
+
 		// Full Kotatsu-Redo + Global Settings Parity Hub (highlighted in Comic & accessible across all panels)
 		item(key = "global_parity_reading") {
 			GlassCard(accentColor = accent) {

@@ -241,7 +241,7 @@ private fun StartupAnimationStudioScreen(prefs: StartupAnimationPrefs) {
 				// Grid header
 				item(span = { GridItemSpan(2) }) {
 					Text(
-						text = "12 Black-Cat Startup Animations",
+						text = "37 Icon Startup Animations",
 						color = Color.White,
 						fontSize = 14.sp,
 						fontWeight = FontWeight.SemiBold,

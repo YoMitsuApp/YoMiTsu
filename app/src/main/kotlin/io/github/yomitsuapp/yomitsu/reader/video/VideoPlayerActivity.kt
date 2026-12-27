@@ -130,6 +130,13 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 		setContentView(ActivityVideoPlayerBinding.inflate(layoutInflater))
 
 		viewBinding.buttonBack.setOnClickListener { finish() }
+		viewBinding.buttonServer.apply {
+			isSingleLine = true
+			ellipsize = android.text.TextUtils.TruncateAt.MARQUEE
+			marqueeRepeatLimit = -1
+			isHorizontalFadingEdgeEnabled = true
+			isSelected = true
+		}
 		viewBinding.buttonServer.setOnClickListener(::showServerMenu)
 		viewBinding.buttonSubtitles.setOnClickListener { showSubtitlePicker() }
 		viewBinding.buttonOpenBrowser.setOnClickListener { openCurrentInAppBrowser() }
@@ -331,6 +338,7 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 		selectedServerIndex = index
 		val serverLabel = serverDisplayName(index, page)
 		viewBinding.buttonServer.text = "$serverLabel ▾"
+		viewBinding.buttonServer.isSelected = true
 		viewBinding.fallbackPanel.isVisible = false
 		viewBinding.progressLoading.isVisible = true
 
@@ -397,13 +405,35 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 		}.getOrNull()
 	}
 
-	private fun serverDisplayName(idx: Int, page: MangaPage): String = when {
-		page.url.contains("dood", true) -> "All Sub Player Dood"
-		page.url.contains("streamtape", true) -> "StreamTape HD"
-		page.url.contains("vidhide", true) -> "VidHide Fast"
-		page.url.contains(".m3u8", true) -> "HLS Server ${idx + 1}"
-		page.url.contains(".mp4", true) -> "MP4 Server ${idx + 1}"
-		else -> "Server ${idx + 1}"
+	private fun serverDisplayName(idx: Int, page: MangaPage): String {
+		// Always prefer the real website <option> / server name extracted by yomitsu-parsers
+		val realLabel = page.preview?.replace(Regex("\\s+"), " ")?.trim()
+		if (!realLabel.isNullOrEmpty() && !realLabel.startsWith("http", ignoreCase = true)) {
+			return realLabel
+		}
+		val u = page.url.lowercase()
+		val host = when {
+			u.contains("dailymotion") -> "Dailymotion"
+			u.contains("ok.ru") || u.contains("odnoklassniki") -> "Ok.ru"
+			u.contains("odysee") -> "Odysee"
+			u.contains("dtube") -> "Dtube"
+			u.contains("dood") -> "All Sub Player Dood"
+			u.contains("streamtape") -> "StreamTape HD"
+			u.contains("vidhide") -> "VidHide Fast"
+			u.contains("mixdrop") -> "MixDrop"
+			u.contains("mp4upload") -> "MP4Upload"
+			u.contains("streamwish") -> "StreamWish"
+			u.contains("voe.") -> "VOE"
+			else -> page.url.removePrefix("https://").removePrefix("http://").substringBefore("/").removePrefix("www.")
+				.substringBefore('.').replaceFirstChar { it.uppercase() }.ifBlank { "Server ${idx + 1}" }
+		}
+		val lang = when {
+			u.contains("eng") -> "English"
+			u.contains("indo") -> "Indonesia"
+			u.contains("sub") -> "Sub"
+			else -> null
+		}
+		return if (lang != null) "$host • $lang" else host
 	}
 
 	private fun showServerMenu(anchor: View) {
@@ -746,8 +776,8 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 				secondaryHex = 0xFFF5C542L,
 				actions = downloadLinks.mapIndexed { idx, dl ->
 					GlassMenuAction(
-						label = "Download Mirror ${idx + 1}",
-						subtitle = dl.url.removePrefix("https://").substringBefore("/"),
+						label = dl.preview?.takeIf { it.isNotBlank() && !it.startsWith("http", true) } ?: "Download Mirror ${idx + 1}",
+						subtitle = dl.url.removePrefix("https://").removePrefix("http://").substringBefore("/"),
 						iconRes = R.drawable.ic_download,
 						onClick = { startActivity(AppRouter.browserIntent(this, dl.url, manga?.source, "Download")) },
 					)

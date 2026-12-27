@@ -2,6 +2,7 @@ package io.github.yomitsuapp.yomitsu.scrobbling.common.ui.unified
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.RectF
 import android.os.Bundle
 import android.widget.ImageView
 import androidx.activity.compose.setContent
@@ -39,9 +40,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,6 +60,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -84,6 +90,10 @@ import io.github.yomitsuapp.yomitsu.core.ui.theme.GlassCard
 import io.github.yomitsuapp.yomitsu.core.ui.theme.GlassIllustrationBackground
 import io.github.yomitsuapp.yomitsu.core.ui.theme.GlassStateCard
 import io.github.yomitsuapp.yomitsu.core.ui.theme.toComposeShape
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import io.github.yomitsuapp.yomitsu.core.ui.widgets.NavAmbientOverlayView
 import io.github.yomitsuapp.yomitsu.discussion.ui.GlobalDiscussionActivity
 import io.github.yomitsuapp.yomitsu.main.ui.portal.PortalOverlayActivity
 import io.github.yomitsuapp.yomitsu.scrobbling.common.domain.model.ScrobblerService
@@ -135,6 +145,22 @@ class UnifiedScrobblingActivity : AppCompatActivity() {
 				val completedPanels by onboardingManager.completedPanels.collectAsState()
 				var tab by remember { mutableIntStateOf(0) } // 0=Home, 1=Feed, 2=Sources, 3=History
 				var selectedLiveService by remember { mutableStateOf<ScrobblerService?>(null) }
+				var trackerPillRect by remember { mutableStateOf(RectF()) }
+				var trackerCircleRect by remember { mutableStateOf(RectF()) }
+				var trackerPortalX by remember { mutableFloatStateOf(0f) }
+				val ambientOverlayRef = remember { mutableStateOf<NavAmbientOverlayView?>(null) }
+				val lifecycleOwner = LocalLifecycleOwner.current
+				DisposableEffect(lifecycleOwner) {
+					val observer = LifecycleEventObserver { _, event ->
+						when (event) {
+							Lifecycle.Event.ON_PAUSE -> ambientOverlayRef.value?.pause()
+							Lifecycle.Event.ON_RESUME -> ambientOverlayRef.value?.resume()
+							else -> Unit
+						}
+					}
+					lifecycleOwner.lifecycle.addObserver(observer)
+					onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+				}
 
 				val showTrackerMenu = {
 					GlassMenuDialog.show(
@@ -178,6 +204,7 @@ class UnifiedScrobblingActivity : AppCompatActivity() {
 					accentColor = accent,
 					scrimAlpha = 0.80f,
 				) {
+					Box(modifier = Modifier.fillMaxSize()) {
 					Column(
 						modifier = Modifier
 							.fillMaxSize()
@@ -296,7 +323,7 @@ class UnifiedScrobblingActivity : AppCompatActivity() {
 								else -> TrackerListTab(
 									imageLoader = imageLoader,
 									headerTitle = "YOMITSU TRACKER HOME",
-									headerSubtitle = "${services.count { it.isConnected }} of 7 trackers connected • ${items.size} series",
+									headerSubtitle = "${services.count { it.isConnected }} of 7 trackers signed in • ${items.size} series",
 									items = items.toList(),
 									accent = accent,
 									secondary = secondary,
@@ -319,6 +346,11 @@ class UnifiedScrobblingActivity : AppCompatActivity() {
 								color = Color(0xE00F111A),
 								modifier = Modifier
 									.weight(1f)
+									.onGloballyPositioned { coords ->
+										val b = coords.boundsInWindow()
+										val r = RectF(b.left, b.top, b.right, b.bottom)
+										if (trackerPillRect != r) trackerPillRect = r
+									}
 									.border(1.dp, accent.copy(alpha = 0.58f), RoundedCornerShape(28.dp)),
 							) {
 								Row(
@@ -334,6 +366,10 @@ class UnifiedScrobblingActivity : AppCompatActivity() {
 										contentScale = ContentScale.Crop,
 										modifier = Modifier
 											.size(40.dp)
+											.onGloballyPositioned { coords ->
+												val b = coords.boundsInWindow()
+												trackerPortalX = (b.left + b.right) * 0.5f
+											}
 											.clip(portalShape.toComposeShape())
 											.border(1.5.dp, secondary, portalShape.toComposeShape())
 											.clickable {
@@ -352,6 +388,11 @@ class UnifiedScrobblingActivity : AppCompatActivity() {
 								color = Color(0xE60F111A),
 								modifier = Modifier
 									.size(48.dp)
+									.onGloballyPositioned { coords ->
+										val b = coords.boundsInWindow()
+										val r = RectF(b.left, b.top, b.right, b.bottom)
+										if (trackerCircleRect != r) trackerCircleRect = r
+									}
 									.border(1.3.dp, accent.copy(alpha = 0.78f), CircleShape),
 							) {
 								Box(contentAlignment = Alignment.Center) {
@@ -364,6 +405,25 @@ class UnifiedScrobblingActivity : AppCompatActivity() {
 								}
 							}
 						}
+					}
+					AndroidView(
+						factory = { ctx ->
+							NavAmbientOverlayView(ctx).also { overlay ->
+								overlay.setBrandColors(accent.toArgb(), secondary.toArgb())
+								ambientOverlayRef.value = overlay
+							}
+						},
+						update = { overlay ->
+							overlay.setBrandColors(accent.toArgb(), secondary.toArgb())
+							if (trackerPillRect.width() > 0f) {
+								overlay.updateAnchorWindowBounds(trackerPillRect, trackerCircleRect, trackerPortalX)
+							}
+						},
+						modifier = Modifier
+							.align(Alignment.BottomCenter)
+							.fillMaxWidth()
+							.height(192.dp),
+					)
 					}
 				}
 			}

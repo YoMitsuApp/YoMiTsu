@@ -39,7 +39,7 @@
 			android:icon="@drawable/ic_play"
 			android:key="startup_anim_studio"
 			android:persistent="false"
-			android:summary="12 black-cat launch animations, pairing &amp; speed"
+			android:summary="37 icon-matched launch animations, pairing &amp; speed"
 			android:title="Startup Animation" />
 
 		<Preference
@@ -230,6 +230,31 @@
 			android:key="dynamic_shortcuts"
 			android:summary="@string/history_shortcuts_summary"
 			android:title="@string/history_shortcuts" />
+
+	</PreferenceCategory>
+
+	<PreferenceCategory android:title="Navigation Animations">
+
+		<SwitchPreferenceCompat
+			android:defaultValue="true"
+			android:icon="@drawable/ic_appearance"
+			android:key="nav_anim_snow_enabled"
+			android:summary="Gentle snow drifting within 96dp above the bottom nav bar"
+			android:title="Localized snowfall &amp; snow cap" />
+
+		<SwitchPreferenceCompat
+			android:defaultValue="true"
+			android:icon="@drawable/ic_play"
+			android:key="nav_anim_circuit_enabled"
+			android:summary="Energy pulses flowing left-to-right to the Discussion circle"
+			android:title="Neon circuit border &amp; bridge" />
+
+		<SwitchPreferenceCompat
+			android:defaultValue="true"
+			android:icon="@drawable/ic_emblem_main"
+			android:key="nav_anim_rabbit_enabled"
+			android:summary="White rabbit hopping along the bottom nav bar &amp; Discussion button"
+			android:title="Hopping Jade Rabbit" />
 
 	</PreferenceCategory>
 

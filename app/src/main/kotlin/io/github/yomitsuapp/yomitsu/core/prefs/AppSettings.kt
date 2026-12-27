@@ -125,6 +125,18 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
 			true
 		}
 
+	var isNavAnimSnowEnabled: Boolean
+		get() = prefs.getBoolean(KEY_NAV_ANIM_SNOW, true)
+		set(value) = prefs.edit { putBoolean(KEY_NAV_ANIM_SNOW, value) }
+
+	var isNavAnimCircuitEnabled: Boolean
+		get() = prefs.getBoolean(KEY_NAV_ANIM_CIRCUIT, true)
+		set(value) = prefs.edit { putBoolean(KEY_NAV_ANIM_CIRCUIT, value) }
+
+	var isNavAnimRabbitEnabled: Boolean
+		get() = prefs.getBoolean(KEY_NAV_ANIM_RABBIT, true)
+		set(value) = prefs.edit { putBoolean(KEY_NAV_ANIM_RABBIT, value) }
+
 	val isMainFabEnabled: Boolean
 		get() = prefs.getBoolean(KEY_MAIN_FAB, true)
 
@@ -1173,6 +1185,9 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
 		const val KEY_NAV_PINNED = "nav_pinned"
 		const val KEY_FLOATING_NAV = "floating_nav"
 		const val KEY_NAV_STYLE = "nav_style"
+		const val KEY_NAV_ANIM_SNOW = "nav_anim_snow_enabled"
+		const val KEY_NAV_ANIM_CIRCUIT = "nav_anim_circuit_enabled"
+		const val KEY_NAV_ANIM_RABBIT = "nav_anim_rabbit_enabled"
 		const val KEY_APP_ICON_STUDIO = "app_icon_studio"
 		const val KEY_STARTUP_ANIM_STUDIO = "startup_anim_studio"
 		const val KEY_MAIN_FAB = "main_fab"

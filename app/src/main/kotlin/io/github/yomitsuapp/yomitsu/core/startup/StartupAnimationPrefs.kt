@@ -25,7 +25,7 @@ enum class StartupPersistenceMode(val label: String) {
 
 data class StartupAnimationConfig(
 	val selectedAnimationId: String = StartupAnimationCatalog.defaultAnimation.id,
-	val persistenceMode: StartupPersistenceMode = StartupPersistenceMode.FIXED,
+	val persistenceMode: StartupPersistenceMode = StartupPersistenceMode.PAIRED,
 	val pairWithIcon: Boolean = true,
 	val speedMultiplier: Float = 1.0f,
 	val showTitleTagline: Boolean = true,
@@ -50,11 +50,11 @@ class StartupAnimationPrefs @Inject constructor(
 	private var playedThisProcess = false
 
 	private fun readConfig(): StartupAnimationConfig {
-		val modeName = prefs.getString(KEY_MODE, StartupPersistenceMode.FIXED.name)
-		val mode = StartupPersistenceMode.entries.firstOrNull { it.name == modeName } ?: StartupPersistenceMode.FIXED
+		val modeName = prefs.getString(KEY_MODE, StartupPersistenceMode.PAIRED.name)
+		val mode = StartupPersistenceMode.entries.firstOrNull { it.name == modeName } ?: StartupPersistenceMode.PAIRED
+		val savedId = prefs.getString(KEY_SELECTED_ID, StartupAnimationCatalog.defaultAnimation.id)
 		return StartupAnimationConfig(
-			selectedAnimationId = prefs.getString(KEY_SELECTED_ID, StartupAnimationCatalog.defaultAnimation.id)
-				?: StartupAnimationCatalog.defaultAnimation.id,
+			selectedAnimationId = StartupAnimationCatalog.findById(savedId).id,
 			persistenceMode = mode,
 			pairWithIcon = prefs.getBoolean(KEY_PAIR_WITH_ICON, true),
 			speedMultiplier = prefs.getFloat(KEY_SPEED, 1.0f).coerceIn(0.5f, 2.0f),
@@ -134,13 +134,13 @@ class StartupAnimationPrefs @Inject constructor(
 			StartupPersistenceMode.SEASONAL -> {
 				val month = Calendar.getInstance().get(Calendar.MONTH)
 				when (month) {
-					Calendar.MARCH, Calendar.APRIL, Calendar.MAY -> StartupAnimationCatalog.findById("sakura_night")
-					Calendar.JUNE, Calendar.JULY, Calendar.AUGUST -> StartupAnimationCatalog.findById("story_universe")
-					Calendar.SEPTEMBER, Calendar.OCTOBER, Calendar.NOVEMBER -> StartupAnimationCatalog.findById("cozy_kotatsu")
+					Calendar.MARCH, Calendar.APRIL, Calendar.MAY -> StartupAnimationCatalog.findById("sakura_reader")
+					Calendar.JUNE, Calendar.JULY, Calendar.AUGUST -> StartupAnimationCatalog.findById("library_neko")
+					Calendar.SEPTEMBER, Calendar.OCTOBER, Calendar.NOVEMBER -> StartupAnimationCatalog.findById("window_neko")
 					else -> StartupAnimationCatalog.findById("moonlight_dream")
 				}
 			}
-			StartupPersistenceMode.MINIMAL -> StartupAnimationCatalog.findById("neon_neko")
+			StartupPersistenceMode.MINIMAL -> StartupAnimationCatalog.findById("silent_night")
 			StartupPersistenceMode.OFF -> null
 		}
 	}

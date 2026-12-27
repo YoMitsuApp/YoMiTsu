@@ -89,13 +89,14 @@ fun GlassIllustrationBackground(
 	content: @Composable BoxScope.() -> Unit,
 ) {
 	Box(modifier = modifier.fillMaxSize().background(Color(0xFF0A0A10))) {
+		val scrim = Color(0xFF0B0C14)
 		Image(
 			painter = painterResource(illustrationRes),
 			contentDescription = null,
 			contentScale = ContentScale.Crop,
 			modifier = Modifier
 				.fillMaxSize()
-				.let { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) it.blur(12.dp) else it },
+				.let { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) it.blur(8.dp) else it },
 		)
 		Box(
 			modifier = Modifier
@@ -103,10 +104,9 @@ fun GlassIllustrationBackground(
 				.background(
 					Brush.verticalGradient(
 						colors = listOf(
-							Color(0xFF0B0C14).copy(alpha = (scrimAlpha - 0.14f).coerceIn(0.45f, 0.90f)),
-							accentColor.copy(alpha = 0.08f),
-							Color(0xFF0A0A12).copy(alpha = scrimAlpha.coerceIn(0.58f, 0.94f)),
-							Color(0xFF08080E).copy(alpha = (scrimAlpha + 0.16f).coerceIn(0.75f, 0.96f)),
+							scrim.copy(alpha = (scrimAlpha - 0.10f).coerceIn(0.48f, 0.90f)),
+							scrim.copy(alpha = scrimAlpha.coerceIn(0.60f, 0.94f)),
+							Color(0xFF08080E).copy(alpha = (scrimAlpha + 0.16f).coerceIn(0.76f, 0.96f)),
 						),
 					),
 				),

@@ -2,6 +2,7 @@ package io.github.yomitsuapp.yomitsu.core.ui.widgets
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.RectF
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.util.AttributeSet
@@ -63,6 +64,7 @@ class FloatingBottomNavigationView @JvmOverloads constructor(
 	private var continueClickListener: (() -> Unit)? = null
 	private var portalSwitcherClickListener: (() -> Unit)? = null
 	private var discussionClickListener: (() -> Unit)? = null
+	private var anchorBoundsListener: ((pill: RectF, circle: RectF, portalX: Float) -> Unit)? = null
 	private val sourceItems = mutableListOf<NavItem>()
 	private val hiddenIds = mutableSetOf<Int>()
 	private val badgeCounts = mutableMapOf<Int, Int>()
@@ -111,6 +113,9 @@ class FloatingBottomNavigationView @JvmOverloads constructor(
 						portalEmblemRes = portalEmblem,
 						onPortalSwitcherClick = portalSwitcherClickListener,
 						onDiscussionClick = discussionClickListener,
+						onAnchorBoundsChanged = { pill, circle, portalX ->
+							anchorBoundsListener?.invoke(pill, circle, portalX)
+						},
 					)
 				}
 			}
@@ -179,6 +184,10 @@ class FloatingBottomNavigationView @JvmOverloads constructor(
 
 	fun setOnDiscussionClickListener(listener: (() -> Unit)?) {
 		discussionClickListener = listener
+	}
+
+	fun setOnAnchorBoundsChangedListener(listener: ((pill: RectF, circle: RectF, portalX: Float) -> Unit)?) {
+		anchorBoundsListener = listener
 	}
 
 	fun setNavigationStyle(style: NavigationStyle) {

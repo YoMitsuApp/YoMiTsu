@@ -115,7 +115,12 @@ class AppearanceSettingsFragment :
             "Active: ${appIconManager.getCurrentIcon().title} • 37 black-cat icons"
         findPreference<Preference>(AppSettings.KEY_STARTUP_ANIM_STUDIO)?.let { pref ->
             val cfg = startupAnimationPrefs.config.value
-            val anim = StartupAnimationCatalog.findById(cfg.selectedAnimationId)
+            val effectiveId = if (cfg.persistenceMode == io.github.yomitsuapp.yomitsu.core.startup.StartupPersistenceMode.PAIRED && cfg.pairWithIcon) {
+                appIconManager.getCurrentIcon().id
+            } else {
+                cfg.selectedAnimationId
+            }
+            val anim = StartupAnimationCatalog.findById(effectiveId)
             pref.summary = "${anim.title} • ${cfg.persistenceMode.label} • ${cfg.speedMultiplier}x"
         }
         findPreference<Preference>("brand_customizer_studio")?.let { pref ->
@@ -165,7 +170,12 @@ class AppearanceSettingsFragment :
             "Active: ${appIconManager.getCurrentIcon().title} • 37 black-cat icons"
         findPreference<Preference>(AppSettings.KEY_STARTUP_ANIM_STUDIO)?.let { pref ->
             val cfg = startupAnimationPrefs.config.value
-            val anim = StartupAnimationCatalog.findById(cfg.selectedAnimationId)
+            val effectiveId = if (cfg.persistenceMode == io.github.yomitsuapp.yomitsu.core.startup.StartupPersistenceMode.PAIRED && cfg.pairWithIcon) {
+                appIconManager.getCurrentIcon().id
+            } else {
+                cfg.selectedAnimationId
+            }
+            val anim = StartupAnimationCatalog.findById(effectiveId)
             pref.summary = "${anim.title} • ${cfg.persistenceMode.label} • ${cfg.speedMultiplier}x"
         }
         findPreference<Preference>("brand_customizer_studio")?.let { pref ->
@@ -196,7 +206,12 @@ class AppearanceSettingsFragment :
             "Active: ${appIconManager.getCurrentIcon().title} • 37 black-cat icons"
         findPreference<Preference>(AppSettings.KEY_STARTUP_ANIM_STUDIO)?.let { pref ->
             val cfg = startupAnimationPrefs.config.value
-            val anim = StartupAnimationCatalog.findById(cfg.selectedAnimationId)
+            val effectiveId = if (cfg.persistenceMode == io.github.yomitsuapp.yomitsu.core.startup.StartupPersistenceMode.PAIRED && cfg.pairWithIcon) {
+                appIconManager.getCurrentIcon().id
+            } else {
+                cfg.selectedAnimationId
+            }
+            val anim = StartupAnimationCatalog.findById(effectiveId)
             pref.summary = "${anim.title} • ${cfg.persistenceMode.label} • ${cfg.speedMultiplier}x"
         }
         findPreference<Preference>("brand_customizer_studio")?.summary =

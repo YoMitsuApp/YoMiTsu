@@ -119,8 +119,8 @@ class UnifiedScrobblingViewModel @Inject constructor(
 			TrackerServiceStatus(
 				service = svc,
 				isEnabled = s?.isEnabled == true,
-				isConnected = s?.isConnected == true || globalIds.isNotEmpty(),
-				itemCount = (counts[svc.id] ?: 0) + if (svc == ScrobblerService.KITSU && globalIds.isNotEmpty()) globalIds.size else 0,
+				isConnected = s?.isConnected == true,
+				itemCount = counts[svc.id] ?: 0,
 			)
 		}
 	}.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, emptyList())

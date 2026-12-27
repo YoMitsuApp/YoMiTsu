@@ -2,6 +2,7 @@ package io.github.yomitsuapp.yomitsu.main.ui.nav
 
 import android.content.res.ColorStateList
 import android.graphics.PorterDuff
+import android.graphics.RectF
 import android.widget.ImageView
 import androidx.annotation.DrawableRes
 import androidx.annotation.IdRes
@@ -28,6 +29,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import io.github.yomitsuapp.yomitsu.core.prefs.NavigationStyle
 import io.github.yomitsuapp.yomitsu.core.theme.PortalShape
 import io.github.yomitsuapp.yomitsu.core.ui.theme.toComposeShape
@@ -115,6 +120,7 @@ fun FloatingNavBar(
 	portalEmblemRes: Int = R.drawable.ic_emblem_main,
 	onPortalSwitcherClick: (() -> Unit)? = null,
 	onDiscussionClick: (() -> Unit)? = null,
+	onAnchorBoundsChanged: ((pill: RectF, circle: RectF, portalX: Float) -> Unit)? = null,
 ) {
 	if (items.isEmpty()) return
 	val selectedTitle = stringResource(items.firstOrNull { it.id == selectedId }?.titleRes ?: items.first().titleRes)
@@ -124,6 +130,18 @@ fun FloatingNavBar(
 	val selectedLabelExtra = with(density) {
 		textMeasurer.measure(text = selectedTitle, style = labelStyle).size.width.toDp()
 	} + 6.dp
+
+	val pillRectState = remember { mutableStateOf(RectF()) }
+	val circleRectState = remember { mutableStateOf(RectF()) }
+	val portalXState = remember { mutableFloatStateOf(0f) }
+
+	fun emitBounds() {
+		val p = pillRectState.value
+		if (p.width() > 0f && p.height() > 0f) {
+			val px = if (portalXState.floatValue > 0f) portalXState.floatValue else p.centerX()
+			onAnchorBoundsChanged?.invoke(RectF(p), RectF(circleRectState.value), px)
+		}
+	}
 
 	BoxWithConstraints(
 		modifier = modifier.fillMaxWidth(),
@@ -157,12 +175,32 @@ fun FloatingNavBar(
 				onPortalSwitcherClick = onPortalSwitcherClick,
 				onItemSelected = onItemSelected,
 				onItemReselected = onItemReselected,
+				onPillBounds = { rect ->
+					if (pillRectState.value != rect) {
+						pillRectState.value = rect
+						emitBounds()
+					}
+				},
+				onPortalCenterX = { cx ->
+					if (kotlin.math.abs(portalXState.floatValue - cx) > 0.5f) {
+						portalXState.floatValue = cx
+						emitBounds()
+					}
+				},
 			)
 			if (onDiscussionClick != null) {
 				DetachedDiscussionButton(
 					accent = Color(accentColorHex),
 					secondary = Color(secondaryColorHex),
 					onClick = onDiscussionClick,
+					modifier = Modifier.onGloballyPositioned { coords ->
+						val b = coords.boundsInWindow()
+						val rect = RectF(b.left, b.top, b.right, b.bottom)
+						if (circleRectState.value != rect) {
+							circleRectState.value = rect
+							emitBounds()
+						}
+					},
 				)
 			} else {
 				FloatingContinueVisibility(
@@ -189,6 +227,8 @@ private fun FloatingNavItemsSurface(
 	onPortalSwitcherClick: (() -> Unit)?,
 	onItemSelected: (Int) -> Unit,
 	onItemReselected: (Int) -> Unit,
+	onPillBounds: (RectF) -> Unit,
+	onPortalCenterX: (Float) -> Unit,
 ) {
 	val accent = Color(accentColorHex)
 	val secondary = Color(secondaryColorHex)
@@ -203,6 +243,10 @@ private fun FloatingNavItemsSurface(
 	Surface(
 		modifier = Modifier
 			.wrapContentWidth()
+			.onGloballyPositioned { coords ->
+				val b = coords.boundsInWindow()
+				onPillBounds(RectF(b.left, b.top, b.right, b.bottom))
+			}
 			.border(1.dp, borderColor, RoundedCornerShape(28.dp)),
 		shape = RoundedCornerShape(28.dp),
 		color = containerColor,
@@ -225,6 +269,10 @@ private fun FloatingNavItemsSurface(
 						portalShape = portalShape,
 						emblemRes = portalEmblemRes,
 						onClick = onPortalSwitcherClick,
+						modifier = Modifier.onGloballyPositioned { coords ->
+							val b = coords.boundsInWindow()
+							onPortalCenterX((b.left + b.right) * 0.5f)
+						},
 					)
 				}
 				FloatingNavItem(
@@ -252,6 +300,7 @@ private fun DetachedDiscussionButton(
 	accent: Color,
 	secondary: Color,
 	onClick: () -> Unit,
+	modifier: Modifier = Modifier,
 ) {
 	Surface(
 		onClick = onClick,
@@ -259,7 +308,7 @@ private fun DetachedDiscussionButton(
 		color = Color(0xFF0F111A).copy(alpha = 0.90f),
 		contentColor = Color.White,
 		shadowElevation = 12.dp,
-		modifier = Modifier
+		modifier = modifier
 			.size(50.dp)
 			.border(1.4.dp, accent.copy(alpha = 0.78f), CircleShape)
 			.semantics {
@@ -285,6 +334,7 @@ private fun CenterPortalButton(
 	portalShape: PortalShape,
 	emblemRes: Int,
 	onClick: () -> Unit,
+	modifier: Modifier = Modifier,
 ) {
 	val infinite = rememberInfiniteTransition(label = "portalPulse")
 	val angle by infinite.animateFloat(
@@ -301,7 +351,7 @@ private fun CenterPortalButton(
 	)
 	val shape = remember(portalShape) { portalShape.toComposeShape() }
 	Box(
-		modifier = Modifier
+		modifier = modifier
 			.padding(horizontal = 3.dp)
 			.size(48.dp)
 			.clickable(onClick = onClick)

@@ -255,11 +255,30 @@ class PortalOverlayActivity : AppCompatActivity() {
 		}
 		pager.setCurrentItem(startIndex, false)
 		pager.post {
-			// Ensure last/first page aligns symmetrically inside padded ViewPager2 RecyclerView immediately on open
+			// Center first/last/middle card symmetrically inside padded ViewPager2 RecyclerView without forcing offset=0 flush left
 			val rv = pager.getChildAt(0) as? RecyclerView
-			(rv?.layoutManager as? androidx.recyclerview.widget.LinearLayoutManager)?.scrollToPositionWithOffset(startIndex, 0)
+			if (rv != null) {
+				val innerWidth = rv.width - rv.paddingLeft - rv.paddingRight
+				val lm = rv.layoutManager as? androidx.recyclerview.widget.LinearLayoutManager
+				val itemW = lm?.findViewByPosition(startIndex)?.width ?: innerWidth
+				val centerOffset = ((innerWidth - itemW) / 2).coerceAtLeast(0)
+				lm?.scrollToPositionWithOffset(startIndex, centerOffset)
+			}
 			pager.setCurrentItem(startIndex, false)
 			pager.requestTransform()
+			pager.post {
+				// Re-trigger snap alignment after initial measure pass so page 6 (Tracker -> Main Panel) sits dead center
+				val rv2 = pager.getChildAt(0) as? RecyclerView
+				val lm2 = rv2?.layoutManager as? androidx.recyclerview.widget.LinearLayoutManager
+				val child = lm2?.findViewByPosition(startIndex)
+				if (rv2 != null && child != null) {
+					val targetCenter = rv2.width / 2
+					val childCenter = (child.left + child.right) / 2
+					val dx = childCenter - targetCenter
+					if (abs(dx) > 1) rv2.scrollBy(dx, 0)
+				}
+				pager.requestTransform()
+			}
 		}
 		val startCard = cards[startIndex]
 		applyMorphBackdrop(startCard.bgTopHex.toInt(), startCard.bgBottomHex.toInt(), startCard.accentHex.toInt())
