@@ -196,6 +196,21 @@
 					app:strokeWidth="1dp" />
 			</LinearLayout>
 
+			<!-- Server Quick-Switch Pills + Download Pill -->
+			<HorizontalScrollView
+				android:id="@+id/scroll_server_pills"
+				android:layout_width="match_parent"
+				android:layout_height="wrap_content"
+				android:layout_marginTop="8dp"
+				android:scrollbars="none">
+
+				<LinearLayout
+					android:id="@+id/server_pills_container"
+					android:layout_width="wrap_content"
+					android:layout_height="wrap_content"
+					android:orientation="horizontal" />
+			</HorizontalScrollView>
+
 			<!-- Download Pill Button directly below server row (opens in-app BrowserActivity) -->
 			<com.google.android.material.button.MaterialButton
 				android:id="@+id/button_download"
@@ -276,23 +291,50 @@
 					app:cornerRadius="22dp" />
 			</LinearLayout>
 
-			<!-- Interactive Episodes List -->
-			<TextView
-				android:id="@+id/textView_episodes_header"
+			<!-- Interactive Episodes List Header + View Mode Switcher (Compact / List / Button / Icon) -->
+			<LinearLayout
 				android:layout_width="match_parent"
 				android:layout_height="wrap_content"
 				android:layout_marginTop="16dp"
 				android:layout_marginBottom="8dp"
-				android:text="Episodes (0)"
-				android:textColor="@android:color/white"
-				android:textSize="15sp"
-				android:textStyle="bold" />
+				android:gravity="center_vertical"
+				android:orientation="horizontal">
+
+				<TextView
+					android:id="@+id/textView_episodes_header"
+					android:layout_width="0dp"
+					android:layout_height="wrap_content"
+					android:layout_weight="1"
+					android:text="Episodes (0)"
+					android:textColor="@android:color/white"
+					android:textSize="15sp"
+					android:textStyle="bold" />
+
+				<LinearLayout
+					android:id="@+id/episode_view_mode_container"
+					android:layout_width="wrap_content"
+					android:layout_height="wrap_content"
+					android:orientation="horizontal" />
+			</LinearLayout>
 
 			<LinearLayout
 				android:id="@+id/episodes_list_container"
 				android:layout_width="match_parent"
 				android:layout_height="wrap_content"
 				android:orientation="vertical" />
+
+			<!-- Open Dedicated Live Matrix Episode Room Button -->
+			<com.google.android.material.button.MaterialButton
+				android:id="@+id/button_open_matrix_room"
+				style="@style/Widget.Material3.Button.OutlinedButton"
+				android:layout_width="match_parent"
+				android:layout_height="40dp"
+				android:layout_marginTop="16dp"
+				android:text="Open Live Matrix Room"
+				android:textColor="#38BDF8"
+				android:textSize="12sp"
+				app:cornerRadius="14dp"
+				app:strokeColor="#38BDF8" />
 
 			<!-- Live Shared Multi-User Threaded Comments -->
 			<androidx.compose.ui.platform.ComposeView

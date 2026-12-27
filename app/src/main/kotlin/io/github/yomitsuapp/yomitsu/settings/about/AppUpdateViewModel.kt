@@ -3,27 +3,27 @@ package io.github.yomitsuapp.yomitsu.settings.about
 import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
-import android.os.Environment
-import androidx.core.net.toUri
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.content.FileProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.isActive
-import io.github.yomitsuapp.yomitsu.R
 import io.github.yomitsuapp.yomitsu.core.github.AppUpdateRepository
+import io.github.yomitsuapp.yomitsu.core.github.downloadApkToCache
 import io.github.yomitsuapp.yomitsu.core.ui.BaseViewModel
 import io.github.yomitsuapp.yomitsu.core.util.ext.MutableEventFlow
 import io.github.yomitsuapp.yomitsu.core.util.ext.call
 import io.github.yomitsuapp.yomitsu.core.util.ext.requireValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import java.io.File
 import javax.inject.Inject
 
 @HiltViewModel
 class AppUpdateViewModel @Inject constructor(
 	private val repository: AppUpdateRepository,
-	@ApplicationContext context: Context,
+	@ApplicationContext private val appContext: Context,
 ) : BaseViewModel() {
 
 	val nextVersion = repository.observeAvailableUpdate()
@@ -31,9 +31,6 @@ class AppUpdateViewModel @Inject constructor(
 	val downloadState = MutableStateFlow(DownloadManager.STATUS_PENDING)
 	val installIntent = MutableStateFlow<Intent?>(null)
 	val onDownloadDone = MutableEventFlow<Intent>()
-
-	private val downloadManager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-	private val appName = context.getString(R.string.app_name)
 
 	init {
 		if (nextVersion.value == null) {
@@ -44,59 +41,47 @@ class AppUpdateViewModel @Inject constructor(
 	}
 
 	fun startDownload() {
-		launchLoadingJob(Dispatchers.Default) {
+		launchLoadingJob(Dispatchers.IO) {
 			val version = nextVersion.requireValue()
-			val url = version.apkUrl.toUri()
-			val request = DownloadManager.Request(url)
-				.setTitle("$appName v${version.name}")
-				.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, url.lastPathSegment)
-				.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-				.setMimeType("application/vnd.android.package-archive")
-			val downloadId = downloadManager.enqueue(request)
-			observeDownload(downloadId)
+			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !appContext.packageManager.canRequestPackageInstalls()) {
+				val permIntent = Intent(
+					Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+					Uri.parse("package:${appContext.packageName}"),
+				).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+				onDownloadDone.call(permIntent)
+				return@launchLoadingJob
+			}
+			downloadState.value = DownloadManager.STATUS_RUNNING
+			downloadProgress.value = 0f
+			val res = downloadApkToCache(
+				url = version.apkUrl,
+				fileName = "yomitsu-v${version.name}.apk",
+				cacheDir = appContext.cacheDir,
+				expectedSize = version.apkSize,
+			) { pct ->
+				downloadProgress.value = pct
+			}
+			res.onSuccess { file ->
+				downloadState.value = DownloadManager.STATUS_SUCCESSFUL
+				val installer = buildInstallerIntent(file)
+				installIntent.value = installer
+				onDownloadDone.call(installer)
+			}.onFailure { err ->
+				downloadState.value = DownloadManager.STATUS_FAILED
+				throw err
+			}
 		}
 	}
 
 	fun onDownloadComplete(intent: Intent) {
-		launchLoadingJob(Dispatchers.Default) {
-			val downloadId = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, 0L)
-			if (downloadId == 0L) {
-				return@launchLoadingJob
-			}
-			@Suppress("DEPRECATION")
-			val installerIntent = Intent(Intent.ACTION_INSTALL_PACKAGE)
-			installerIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-			installerIntent.setDataAndType(
-				downloadManager.getUriForDownloadedFile(downloadId),
-				downloadManager.getMimeTypeForDownloadedFile(downloadId),
-			)
-			installerIntent.putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
-			installIntent.value = installerIntent
-			onDownloadDone.call(installerIntent)
-		}
+		// Kept for receiver compatibility with AppUpdateActivity; direct OkHttp streaming handles completion directly.
 	}
 
-	private suspend fun observeDownload(id: Long) {
-		val query = DownloadManager.Query()
-		query.setFilterById(id)
-		while (currentCoroutineContext().isActive) {
-			downloadManager.query(query).use { cursor ->
-				if (cursor.moveToFirst()) {
-					val bytesDownloaded = cursor.getLong(
-						cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR),
-					)
-					val bytesTotal = cursor.getLong(
-						cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES),
-					)
-					downloadProgress.value = bytesDownloaded.toFloat() / bytesTotal
-					val state = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-					downloadState.value = state
-					if (state == DownloadManager.STATUS_SUCCESSFUL || state == DownloadManager.STATUS_FAILED) {
-						return
-					}
-				}
-			}
-			delay(100)
+	private fun buildInstallerIntent(apkFile: File): Intent {
+		val uri = FileProvider.getUriForFile(appContext, "${appContext.packageName}.files", apkFile)
+		return Intent(Intent.ACTION_VIEW).apply {
+			setDataAndType(uri, "application/vnd.android.package-archive")
+			addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
 		}
 	}
 }

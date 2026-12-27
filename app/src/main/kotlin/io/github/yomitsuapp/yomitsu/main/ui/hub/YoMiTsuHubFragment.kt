@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import androidx.fragment.app.Fragment
 import dagger.hilt.android.AndroidEntryPoint
 import io.github.yomitsuapp.parsers.model.MediaDomain
+import io.github.yomitsuapp.yomitsu.BuildConfig
 import io.github.yomitsuapp.yomitsu.R
 import io.github.yomitsuapp.yomitsu.core.db.MangaDatabase
 import io.github.yomitsuapp.yomitsu.core.icons.AppIconManager
@@ -92,12 +93,12 @@ private data class QuickPortal(
 )
 
 private val QuickPortals = listOf(
-	QuickPortal("Comic", PanelKind.COMIC, R.drawable.ic_neko_manga_companion, Color(0xFF8B5CF6)),
-	QuickPortal("Novel", PanelKind.NOVEL, R.drawable.ic_neko_midnight_reader, Color(0xFFA855F7)),
-	QuickPortal("Anime", PanelKind.ANIME, R.drawable.ic_neko_night_streamer, Color(0xFF38BDF8)),
-	QuickPortal("Donghua", PanelKind.DONGHUA, R.drawable.ic_neko_shrine_neko, Color(0xFFF472B6)),
-	QuickPortal("Drama", PanelKind.DRAMA, R.drawable.ic_neko_drama_night, Color(0xFFF59E0B)),
-	QuickPortal("Tracking", PanelKind.TRACKING, R.drawable.ic_neko_portal_neko, Color(0xFF34D399)),
+	QuickPortal("Comic", PanelKind.COMIC, R.drawable.avatar_hd_comic, Color(0xFF8B5CF6)),
+	QuickPortal("Novel", PanelKind.NOVEL, R.drawable.avatar_hd_novel, Color(0xFFA855F7)),
+	QuickPortal("Anime", PanelKind.ANIME, R.drawable.avatar_hd_anime, Color(0xFF38BDF8)),
+	QuickPortal("Donghua", PanelKind.DONGHUA, R.drawable.avatar_hd_donghua, Color(0xFFF472B6)),
+	QuickPortal("Drama", PanelKind.DRAMA, R.drawable.avatar_hd_drama, Color(0xFFF59E0B)),
+	QuickPortal("Tracking", PanelKind.TRACKING, R.drawable.avatar_hd_tracker, Color(0xFF34D399)),
 )
 
 @AndroidEntryPoint
@@ -199,7 +200,7 @@ private fun YoMiTsuHubScreen(
 					verticalAlignment = Alignment.CenterVertically,
 				) {
 					Image(
-						painter = painterResource(activeIcon.previewRes),
+						painter = painterResource(R.drawable.ic_emblem_main),
 						contentDescription = "YoMiTsu",
 						contentScale = ContentScale.Crop,
 						modifier = Modifier
@@ -210,7 +211,7 @@ private fun YoMiTsuHubScreen(
 					Spacer(Modifier.width(14.dp))
 					Column(modifier = Modifier.weight(1f)) {
 						Text(
-							text = "MULTI-WORLD PORTAL • v5.0.1",
+							text = "MULTI-WORLD PORTAL • v${BuildConfig.VERSION_NAME}",
 							color = HubSakura,
 							fontSize = 10.sp,
 							fontWeight = FontWeight.Bold,
@@ -265,7 +266,7 @@ private fun YoMiTsuHubScreen(
 						PrimaryHubCard(
 							title = "Global History",
 							subtitle = "Unified read & watch timeline",
-							iconRes = R.drawable.ic_neko_book_heart,
+							iconRes = R.drawable.avatar_hd_one_novel,
 							accent = HubPurple,
 							onClick = onOpenHistory,
 							modifier = Modifier.weight(1f),
@@ -273,7 +274,7 @@ private fun YoMiTsuHubScreen(
 						PrimaryHubCard(
 							title = "Global Statistics",
 							subtitle = "Hours, completed & streaks",
-							iconRes = R.drawable.ic_neko_scholar_neko,
+							iconRes = R.drawable.avatar_hd_tracker,
 							accent = Color(0xFF34D399),
 							onClick = onOpenStats,
 							modifier = Modifier.weight(1f),
@@ -282,8 +283,8 @@ private fun YoMiTsuHubScreen(
 					Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
 						PrimaryHubCard(
 							title = "Global Discussion",
-							subtitle = "Lounge, threads & Discord sync",
-							iconRes = R.drawable.ic_neko_lo_fi_neko,
+							subtitle = "Live Matrix chat & DMs",
+							iconRes = R.drawable.avatar_hd_anime,
 							accent = Color(0xFF38BDF8),
 							onClick = onOpenDiscussion,
 							modifier = Modifier.weight(1f),
@@ -291,7 +292,7 @@ private fun YoMiTsuHubScreen(
 						PrimaryHubCard(
 							title = "Global Settings",
 							subtitle = "Icons, animations, nav & OTA",
-							iconRes = R.drawable.ic_neko_yomitsu_crest,
+							iconRes = R.drawable.ic_emblem_main,
 							accent = HubSakura,
 							onClick = onOpenSettings,
 							modifier = Modifier.weight(1f),

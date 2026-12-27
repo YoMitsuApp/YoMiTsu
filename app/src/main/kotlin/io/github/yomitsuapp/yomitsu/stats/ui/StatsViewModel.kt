@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.take
 import io.github.yomitsuapp.yomitsu.R
 import io.github.yomitsuapp.yomitsu.core.model.FavouriteCategory
+import io.github.yomitsuapp.yomitsu.core.model.MediaWorld
 import io.github.yomitsuapp.yomitsu.core.ui.BaseViewModel
 import io.github.yomitsuapp.yomitsu.core.ui.util.ReversibleAction
 import io.github.yomitsuapp.yomitsu.core.util.ext.MutableEventFlow
@@ -32,6 +33,7 @@ class StatsViewModel @Inject constructor(
 	val range = MutableStateFlow(StatsRange.MONTH)
 	val onActionDone = MutableEventFlow<ReversibleAction>()
 	val selectedCategories = MutableStateFlow<Set<Long>>(emptySet())
+	val selectedPanel = MutableStateFlow<MediaWorld?>(null)
 	val favoriteCategories = favouritesRepository.observeCategories()
 		.take(1)
 
@@ -46,15 +48,27 @@ class StatsViewModel @Inject constructor(
 				range,
 				selectedCategories,
 				favouritesRepository.observeCategories(),
+				selectedPanel,
 				refreshTrigger,
-			) { currentRange, selected, categories, _ ->
-				Triple(currentRange, selected, categories)
-			}.collectLatest { (currentRange, selected, categories) ->
+			) { currentRange, selected, categories, panel, _ ->
+				arrayOf<Any?>(currentRange, selected, categories, panel)
+			}.collectLatest { tuple ->
+				@Suppress("UNCHECKED_CAST")
+				val currentRange = tuple[0] as StatsRange
+				@Suppress("UNCHECKED_CAST")
+				val selected = tuple[1] as Set<Long>
+				@Suppress("UNCHECKED_CAST")
+				val categories = tuple[2] as List<FavouriteCategory>
+				val panel = tuple[3] as MediaWorld?
 				uiState.value = withLoading {
-					repository.getBentoStats(currentRange, categories, selected)
+					repository.getBentoStats(currentRange, categories, selected, panelWorld = panel)
 				}
 			}
 		}
+	}
+
+	fun selectPanel(panel: MediaWorld?) {
+		selectedPanel.value = panel
 	}
 
 	fun selectRange(newRange: StatsRange) {

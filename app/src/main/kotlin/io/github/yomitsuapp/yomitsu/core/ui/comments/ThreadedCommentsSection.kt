@@ -47,7 +47,7 @@ data class ThreadedCommentItem(
 	val downVotes: Int = 0,
 	val isSpoiler: Boolean = false,
 	val parentId: String? = null,
-	val avatarRes: Int = R.drawable.ic_neko_digital_neko,
+	val avatarRes: Int = R.drawable.ic_emblem_main,
 	val fromRemote: Boolean = false,
 )
 

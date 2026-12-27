@@ -1,165 +1,572 @@
 package io.github.yomitsuapp.yomitsu.scrobbling.common.ui.unified
 
-import android.content.res.ColorStateList
-import android.graphics.Color
+import android.content.Intent
 import android.os.Bundle
-import android.view.Menu
-import android.view.MenuInflater
-import android.view.MenuItem
-import android.view.View
-import android.view.ViewGroup
-import android.widget.LinearLayout
+import android.widget.ImageView
+import androidx.activity.compose.setContent
 import androidx.activity.viewModels
-import androidx.core.view.MenuProvider
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.updatePadding
-import com.google.android.material.chip.Chip
+import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import coil3.ImageLoader
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import coil3.target.ImageViewTarget
 import dagger.hilt.android.AndroidEntryPoint
+import io.github.yomitsuapp.yomitsu.BuildConfig
 import io.github.yomitsuapp.yomitsu.R
-import io.github.yomitsuapp.yomitsu.core.exceptions.resolve.SnackbarErrorObserver
 import io.github.yomitsuapp.yomitsu.core.nav.router
-import io.github.yomitsuapp.yomitsu.core.prefs.MediaPanelStore
+import io.github.yomitsuapp.yomitsu.core.onboarding.OnboardingManager
+import io.github.yomitsuapp.yomitsu.core.onboarding.PanelOnboardingBanner
 import io.github.yomitsuapp.yomitsu.core.theme.BrandThemeManager
-import io.github.yomitsuapp.yomitsu.core.ui.BaseActivity
-import io.github.yomitsuapp.yomitsu.core.ui.list.OnListItemClickListener
-import io.github.yomitsuapp.yomitsu.core.ui.theme.GlassViewBackdrop
-import io.github.yomitsuapp.yomitsu.core.util.ext.consumeAllSystemBarsInsets
-import io.github.yomitsuapp.yomitsu.core.util.ext.observe
-import io.github.yomitsuapp.yomitsu.core.util.ext.observeEvent
-import io.github.yomitsuapp.yomitsu.core.util.ext.showOrHide
-import io.github.yomitsuapp.yomitsu.core.util.ext.systemBarsInsets
-import io.github.yomitsuapp.yomitsu.databinding.ActivityUnifiedScrobblingBinding
-import io.github.yomitsuapp.yomitsu.list.ui.adapter.TypedListSpacingDecoration
+import io.github.yomitsuapp.yomitsu.core.ui.menu.GlassMenuAction
+import io.github.yomitsuapp.yomitsu.core.ui.menu.GlassMenuDialog
+import io.github.yomitsuapp.yomitsu.core.ui.theme.GlassCard
+import io.github.yomitsuapp.yomitsu.core.ui.theme.GlassIllustrationBackground
+import io.github.yomitsuapp.yomitsu.core.ui.theme.GlassStateCard
+import io.github.yomitsuapp.yomitsu.core.ui.theme.toComposeShape
+import io.github.yomitsuapp.yomitsu.discussion.ui.GlobalDiscussionActivity
+import io.github.yomitsuapp.yomitsu.main.ui.portal.PortalOverlayActivity
 import io.github.yomitsuapp.yomitsu.scrobbling.common.domain.model.ScrobblerService
+import io.github.yomitsuapp.yomitsu.settings.SettingsActivity
+import io.github.yomitsuapp.yomitsu.settings.appearance.BrandCustomizerActivity
 import javax.inject.Inject
 
 /**
- * YoMiTsu Tracker Hub over `portal_yomitsu_tracker.png` glass backdrop.
- * Lists all 7 live external tracker sources (`MAL`, `ComicK`, `AniList`, `Kitsu`, `Shikimori`,
- * `MangaBaka`, `Hardcover`) for real-time account sync and displays globally tracked series.
+ * Redesigned `YoMiTsu Tracker` multi-nav panel shell matching the unified app design:
+ * - Detached Top Bar (`ic_emblem_tracker` + `YoMiTsu Tracker` + panel-scoped Search + Hamburger + Glass 3-Dot)
+ * - Persistent 5-slot bottom bar: `Home` • `Feed` • `[Portal]` • `Sources` • `History`
+ * - Detached circular Matrix `Discussion` button (`#tracker`)
+ * - All 7 live trackers (`MyAnimeList`, `ComicK`, `AniList`, `Kitsu`, `Shikimori`, `MangaBaka`, `Hardcover`)
  */
 @AndroidEntryPoint
-class UnifiedScrobblingActivity : BaseActivity<ActivityUnifiedScrobblingBinding>(),
-	OnListItemClickListener<UnifiedScrobblingItem> {
+class UnifiedScrobblingActivity : AppCompatActivity() {
 
 	@Inject
 	lateinit var brandThemeManager: BrandThemeManager
 
 	@Inject
-	lateinit var mediaPanelStore: MediaPanelStore
+	lateinit var onboardingManager: OnboardingManager
+
+	@Inject
+	lateinit var imageLoader: ImageLoader
 
 	private val viewModel: UnifiedScrobblingViewModel by viewModels()
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
-		setContentView(ActivityUnifiedScrobblingBinding.inflate(layoutInflater))
+		WindowCompat.setDecorFitsSystemWindows(window, false)
 		val palette = brandThemeManager.getPanelPalette(BrandThemeManager.PANEL_TRACKER)
-		GlassViewBackdrop.attachToActivityContent(this, R.drawable.portal_yomitsu_tracker, palette.primaryHex.toInt(), scrimAlpha = 200)
-		viewBinding.root.setBackgroundColor(Color.TRANSPARENT)
-		viewBinding.recyclerView.setBackgroundColor(Color.TRANSPARENT)
+		val accent = Color(palette.primaryHex)
+		val secondary = Color(palette.secondaryHex)
 
-		title = "YoMiTsu Tracker"
-		setDisplayHomeAsUp(isEnabled = true, showUpAsClose = false)
-		populateLiveTrackerSourcePills()
+		setContent {
+			MaterialTheme {
+				val items by viewModel.trackedItems.collectAsState()
+				val services by viewModel.trackerServices.collectAsState()
+				val searchQuery by viewModel.searchQuery.collectAsState()
+				val isAscending by viewModel.isAscending.collectAsState()
+				val portalShape by brandThemeManager.portalShape.collectAsState()
+				val completedPanels by onboardingManager.completedPanels.collectAsState()
+				var tab by remember { mutableIntStateOf(0) } // 0=Home, 1=Feed, 2=Sources, 3=History
 
-		addMenuProvider(
-			object : MenuProvider {
-				override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
-					val ascending = viewModel.isAscending.value
-					val item = menu.add(
-						Menu.NONE,
-						MENU_SORT,
-						0,
-						if (ascending) R.string.sort_order_asc else R.string.sort_order_desc,
+				val showTrackerMenu = {
+					GlassMenuDialog.show(
+						context = this,
+						title = "YoMiTsu Tracker Menu",
+						subtitle = "v${BuildConfig.VERSION_NAME} • 7 Live Trackers",
+						illustrationRes = R.drawable.portal_yomitsu_tracker,
+						accentHex = palette.primaryHex,
+						secondaryHex = palette.secondaryHex,
+						actions = listOf(
+							GlassMenuAction(
+								label = "Toggle Sort (${if (isAscending) "A → Z" else "Z → A"})",
+								iconRes = if (isAscending) R.drawable.ic_sort_asc else R.drawable.ic_sort_desc,
+								onClick = { viewModel.toggleSortOrder() },
+							),
+							GlassMenuAction(
+								label = "Logo & Brand Studio",
+								subtitle = "Portal shape, colors & RGB/Hex",
+								iconRes = R.drawable.ic_emblem_main,
+								tintIcon = false,
+								onClick = { startActivity(Intent(this, BrandCustomizerActivity::class.java)) },
+							),
+							GlassMenuAction(
+								label = "Global Settings",
+								subtitle = "Tracker accounts, backup & appearance",
+								iconRes = R.drawable.ic_settings,
+								onClick = { startActivity(Intent(this, SettingsActivity::class.java)) },
+							),
+							GlassMenuAction(
+								label = "Return to Main Panel",
+								iconRes = R.drawable.ic_emblem_main,
+								tintIcon = false,
+								onClick = { finish() },
+							),
+						),
 					)
-					item.setIcon(if (ascending) R.drawable.ic_sort_asc else R.drawable.ic_sort_desc)
-					item.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
 				}
 
-				override fun onMenuItemSelected(menuItem: MenuItem): Boolean = when (menuItem.itemId) {
-					MENU_SORT -> {
-						viewModel.toggleSortOrder()
-						true
+				GlassIllustrationBackground(
+					illustrationRes = R.drawable.portal_yomitsu_tracker,
+					accentColor = accent,
+					scrimAlpha = 0.80f,
+				) {
+					Column(
+						modifier = Modifier
+							.fillMaxSize()
+							.statusBarsPadding()
+							.navigationBarsPadding(),
+					) {
+						// Detached Top Bar
+						Row(
+							modifier = Modifier
+								.fillMaxWidth()
+								.padding(horizontal = 10.dp, vertical = 6.dp),
+							verticalAlignment = Alignment.CenterVertically,
+							horizontalArrangement = Arrangement.spacedBy(6.dp),
+						) {
+							Row(
+								modifier = Modifier
+									.clip(CircleShape)
+									.background(Color(0xCC11131E))
+									.border(1.dp, accent.copy(alpha = 0.55f), CircleShape)
+									.clickable { startActivity(PortalOverlayActivity.newIntent(this@UnifiedScrobblingActivity)) }
+									.padding(start = 6.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
+								verticalAlignment = Alignment.CenterVertically,
+							) {
+								Image(
+									painter = painterResource(R.drawable.ic_emblem_tracker),
+									contentDescription = "Tracker",
+									modifier = Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)),
+								)
+								Spacer(Modifier.width(6.dp))
+								Text("Tracker", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+							}
+							Box(
+								modifier = Modifier
+									.weight(1f)
+									.height(40.dp)
+									.clip(CircleShape)
+									.background(Color(0xCC11131E))
+									.border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+									.padding(horizontal = 12.dp),
+								contentAlignment = Alignment.CenterStart,
+							) {
+								if (searchQuery.isEmpty()) {
+									Text("Search tracked…", color = Color(0xFF9C96AF), fontSize = 12.sp)
+								}
+								BasicTextField(
+									value = searchQuery,
+									onValueChange = viewModel::setSearchQuery,
+									singleLine = true,
+									textStyle = TextStyle(color = Color.White, fontSize = 12.5.sp),
+									cursorBrush = SolidColor(accent),
+									modifier = Modifier.fillMaxWidth(),
+								)
+							}
+							IconPill(R.drawable.ic_drawer_menu, accent, showTrackerMenu)
+							IconPill(R.drawable.ic_more_vert, accent, showTrackerMenu)
+						}
+
+						if (!completedPanels.contains("tracker")) {
+							PanelOnboardingBanner(
+								title = "YoMiTsu Tracker",
+								subtitle = "7 Live Syncing Trackers",
+								tips = listOf(
+									"Connect MAL, ComicK, AniList, Kitsu, Shikimori, MangaBaka & Hardcover in Sources",
+									"Tap + Track on any Series Detail page to sync it here automatically",
+								),
+								illustrationRes = R.drawable.portal_yomitsu_tracker,
+								accentHex = palette.primaryHex,
+								secondaryHex = palette.secondaryHex,
+								onDismiss = { onboardingManager.markPanelCompleted("tracker") },
+							)
+						}
+
+						// Tab Content Area
+						Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+							when (tab) {
+								2 -> TrackerSourcesTab(
+									services = services.toList(),
+									accent = accent,
+									secondary = secondary,
+									onOpenService = { svc -> router.openScrobblerSettings(svc) },
+								)
+								1 -> TrackerFeedTab(
+									items = items.toList(),
+									services = services.toList(),
+									accent = accent,
+									secondary = secondary,
+									onOpenSeries = { router.openDetails(it.mangaId) },
+									onOpenSources = { tab = 2 },
+								)
+								3 -> TrackerListTab(
+									imageLoader = imageLoader,
+									headerTitle = "TRACKING HISTORY",
+									headerSubtitle = "${items.size} synced series",
+									items = items.toList(),
+									accent = accent,
+									secondary = secondary,
+									onOpenSeries = { router.openDetails(it.mangaId) },
+									onOpenSources = { tab = 2 },
+								)
+								else -> TrackerListTab(
+									imageLoader = imageLoader,
+									headerTitle = "YOMITSU TRACKER HOME",
+									headerSubtitle = "${services.count { it.isConnected }} of 7 trackers connected • ${items.size} series",
+									items = items.toList(),
+									accent = accent,
+									secondary = secondary,
+									onOpenSeries = { router.openDetails(it.mangaId) },
+									onOpenSources = { tab = 2 },
+								)
+							}
+						}
+
+						// Persistent 5-slot Bottom Navigation Bar + Detached Circular Discussion Button
+						Row(
+							modifier = Modifier
+								.fillMaxWidth()
+								.padding(horizontal = 10.dp, vertical = 8.dp),
+							horizontalArrangement = Arrangement.spacedBy(8.dp),
+							verticalAlignment = Alignment.CenterVertically,
+						) {
+							Surface(
+								shape = RoundedCornerShape(28.dp),
+								color = Color(0xE00F111A),
+								modifier = Modifier
+									.weight(1f)
+									.border(1.dp, accent.copy(alpha = 0.58f), RoundedCornerShape(28.dp)),
+							) {
+								Row(
+									modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
+									horizontalArrangement = Arrangement.SpaceEvenly,
+									verticalAlignment = Alignment.CenterVertically,
+								) {
+									TrackerNavSlot("Home", R.drawable.ic_home, tab == 0, accent) { tab = 0 }
+									TrackerNavSlot("Feed", R.drawable.ic_feed, tab == 1, accent) { tab = 1 }
+									Image(
+										painter = painterResource(R.drawable.ic_emblem_tracker),
+										contentDescription = "Portal",
+										contentScale = ContentScale.Crop,
+										modifier = Modifier
+											.size(40.dp)
+											.clip(portalShape.toComposeShape())
+											.border(1.5.dp, secondary, portalShape.toComposeShape())
+											.clickable {
+												startActivity(PortalOverlayActivity.newIntent(this@UnifiedScrobblingActivity))
+											},
+									)
+									TrackerNavSlot("Sources", R.drawable.ic_manga_source, tab == 2, accent) { tab = 2 }
+									TrackerNavSlot("History", R.drawable.ic_history, tab == 3, accent) { tab = 3 }
+								}
+							}
+							Surface(
+								onClick = {
+									startActivity(GlobalDiscussionActivity.newIntent(this@UnifiedScrobblingActivity, BrandThemeManager.PANEL_TRACKER))
+								},
+								shape = CircleShape,
+								color = Color(0xE60F111A),
+								modifier = Modifier
+									.size(48.dp)
+									.border(1.3.dp, accent.copy(alpha = 0.78f), CircleShape),
+							) {
+								Box(contentAlignment = Alignment.Center) {
+									Icon(
+										painter = painterResource(R.drawable.ic_discussion_bubble),
+										contentDescription = "Tracker Discussion",
+										tint = secondary,
+										modifier = Modifier.size(22.dp),
+									)
+								}
+							}
+						}
 					}
-
-					else -> false
-				}
-			},
-		)
-
-		val listAdapter = UnifiedScrobblingAdapter(this)
-		with(viewBinding.recyclerView) {
-			adapter = listAdapter
-			setHasFixedSize(true)
-			addItemDecoration(TypedListSpacingDecoration(context, false))
-		}
-
-		viewModel.content.observe(this, listAdapter)
-		viewModel.isAscending.observe(this) {
-			invalidateMenu()
-		}
-		viewModel.isLoading.observe(this) { isLoading ->
-			viewBinding.progressBar.showOrHide(isLoading)
-		}
-		viewModel.onError.observeEvent(this, SnackbarErrorObserver(viewBinding.recyclerView, null))
-	}
-
-	private fun populateLiveTrackerSourcePills() {
-		val container = viewBinding.trackerSourcesContainer
-		container.removeAllViews()
-		val d = resources.displayMetrics.density
-		val liveServices = listOf(
-			ScrobblerService.MAL to 0xFF2E51A2L,
-			ScrobblerService.COMICK to 0xFF9D4EDDL,
-			ScrobblerService.ANILIST to 0xFF38BDF8L,
-			ScrobblerService.KITSU to 0xFFFF6B4AL,
-			ScrobblerService.SHIKIMORI to 0xFF2ECC71L,
-			ScrobblerService.MANGABAKA to 0xFFF5C542L,
-			ScrobblerService.HARDCOVER to 0xFFF472B6L,
-		)
-		liveServices.forEach { (service, colorHex) ->
-			val chip = Chip(this).apply {
-				text = getString(service.titleResId)
-				setChipIconResource(service.iconResId)
-				isChipIconVisible = true
-				setTextColor(Color.WHITE)
-				chipBackgroundColor = ColorStateList.valueOf(Color.argb(195, 14, 16, 26))
-				chipStrokeColor = ColorStateList.valueOf(colorHex.toInt())
-				chipStrokeWidth = 1.3f * d
-				layoutParams = LinearLayout.LayoutParams(
-					ViewGroup.LayoutParams.WRAP_CONTENT,
-					ViewGroup.LayoutParams.WRAP_CONTENT,
-				).apply { marginEnd = (8 * d).toInt() }
-				setOnClickListener {
-					router.openScrobblerSettings(service)
 				}
 			}
-			container.addView(chip)
 		}
 	}
+}
 
-	override fun onApplyWindowInsets(v: View, insets: WindowInsetsCompat): WindowInsetsCompat {
-		val barsInsets = insets.systemBarsInsets
-		val basePadding = v.resources.getDimensionPixelOffset(R.dimen.list_spacing_normal)
-		viewBinding.appbar.updatePadding(
-			top = barsInsets.top,
-			left = barsInsets.left,
-			right = barsInsets.right,
-		)
-		viewBinding.recyclerView.setPadding(
-			barsInsets.left + basePadding,
-			basePadding,
-			barsInsets.right + basePadding,
-			barsInsets.bottom + basePadding,
-		)
-		return insets.consumeAllSystemBarsInsets()
+@Composable
+private fun IconPill(iconRes: Int, accent: Color, onClick: () -> Unit) {
+	Box(
+		modifier = Modifier
+			.size(38.dp)
+			.clip(CircleShape)
+			.background(Color(0xCC11131E))
+			.border(1.dp, accent.copy(alpha = 0.45f), CircleShape)
+			.clickable(onClick = onClick),
+		contentAlignment = Alignment.Center,
+	) {
+		Icon(painterResource(iconRes), contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
 	}
+}
 
-	override fun onItemClick(item: UnifiedScrobblingItem, view: View) {
-		router.openDetails(item.mangaId)
+@Composable
+private fun TrackerNavSlot(label: String, iconRes: Int, selected: Boolean, accent: Color, onClick: () -> Unit) {
+	Column(
+		modifier = Modifier
+			.clip(RoundedCornerShape(16.dp))
+			.background(if (selected) accent.copy(alpha = 0.22f) else Color.Transparent)
+			.clickable(onClick = onClick)
+			.padding(horizontal = 8.dp, vertical = 5.dp),
+		horizontalAlignment = Alignment.CenterHorizontally,
+	) {
+		Icon(
+			painter = painterResource(iconRes),
+			contentDescription = label,
+			tint = if (selected) accent else Color(0xFFD0C9DF),
+			modifier = Modifier.size(19.dp),
+		)
+		Text(label, color = if (selected) Color.White else Color(0xFFB7B0C9), fontSize = 9.5.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
 	}
+}
 
-	companion object {
-		private const val MENU_SORT = 1001
+@Composable
+private fun TrackerListTab(
+	imageLoader: ImageLoader,
+	headerTitle: String,
+	headerSubtitle: String,
+	items: List<UnifiedScrobblingItem>,
+	accent: Color,
+	secondary: Color,
+	onOpenSeries: (UnifiedScrobblingItem) -> Unit,
+	onOpenSources: () -> Unit,
+) {
+	LazyColumn(
+		modifier = Modifier.fillMaxSize(),
+		contentPadding = PaddingValues(14.dp),
+		verticalArrangement = Arrangement.spacedBy(10.dp),
+	) {
+		item {
+			GlassCard(accentColor = accent) {
+				Text(headerTitle, color = secondary, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
+				Text(headerSubtitle, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+			}
+		}
+		if (items.isEmpty()) {
+			item {
+				GlassStateCard(
+					title = "No Tracked Series Yet",
+					message = "Connect any of the 7 tracking services or tap + Track on a Series Detail page.",
+					accentColor = accent,
+					actionLabel = "Open Tracker Sources",
+					onAction = onOpenSources,
+				)
+			}
+		} else {
+			items(items, key = { it.mangaId }) { item ->
+				GlassCard(
+					accentColor = accent,
+					modifier = Modifier.clickable { onOpenSeries(item) },
+				) {
+					Row(verticalAlignment = Alignment.CenterVertically) {
+						Box(
+							modifier = Modifier.size(width = 48.dp, height = 66.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF151829)),
+						) {
+							val cover = item.coverUrl
+							if (!cover.isNullOrBlank()) {
+								AndroidView(
+									factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP } },
+									update = { iv ->
+										val req = ImageRequest.Builder(iv.context)
+											.data(cover)
+											.target(ImageViewTarget(iv))
+											.crossfade(true)
+											.build()
+										imageLoader.enqueue(req)
+									},
+									modifier = Modifier.fillMaxSize(),
+								)
+							}
+						}
+						Spacer(Modifier.width(12.dp))
+						Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+							Text(item.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+							Text(
+								text = buildString {
+									item.status?.let { append(it.name.replace('_', ' ')) }
+									if (item.rating > 0f) {
+										if (isNotEmpty()) append(" • ")
+										append("Score ${(item.rating * 100).toInt()}%")
+									}
+								}.ifBlank { "Tracked" },
+								color = secondary,
+								fontSize = 11.sp,
+							)
+							Text(item.services.joinToString(" • ") { it.name }, color = accent, fontSize = 10.sp)
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+@Composable
+private fun TrackerFeedTab(
+	items: List<UnifiedScrobblingItem>,
+	services: List<TrackerServiceStatus>,
+	accent: Color,
+	secondary: Color,
+	onOpenSeries: (UnifiedScrobblingItem) -> Unit,
+	onOpenSources: () -> Unit,
+) {
+	LazyColumn(
+		modifier = Modifier.fillMaxSize(),
+		contentPadding = PaddingValues(14.dp),
+		verticalArrangement = Arrangement.spacedBy(10.dp),
+	) {
+		item {
+			GlassCard(accentColor = secondary) {
+				Text("LIVE ACTIVITY FEED", color = secondary, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
+				Text(
+					text = "Synced across ${services.count { it.isConnected }} connected tracker(s)",
+					color = Color.White,
+					fontSize = 14.sp,
+					fontWeight = FontWeight.Bold,
+				)
+			}
+		}
+		if (items.isEmpty()) {
+			item {
+				GlassStateCard(
+					title = "Feed Is Quiet",
+					message = "Connect MAL, ComicK, AniList, Kitsu, Shikimori, MangaBaka or Hardcover to stream live tracking updates.",
+					accentColor = secondary,
+					actionLabel = "Connect Trackers",
+					onAction = onOpenSources,
+				)
+			}
+		} else {
+			items(items, key = { "feed_${it.mangaId}" }) { item ->
+				GlassCard(accentColor = accent, modifier = Modifier.clickable { onOpenSeries(item) }) {
+					Text("${item.services.joinToString(", ") { it.name }} • Active Sync", color = secondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+					Spacer(Modifier.height(2.dp))
+					Text(item.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+					Text("Tap to view details & sync progress", color = Color(0xFFC8C1D8), fontSize = 11.sp)
+				}
+			}
+		}
+	}
+}
+
+@Composable
+private fun TrackerSourcesTab(
+	services: List<TrackerServiceStatus>,
+	accent: Color,
+	secondary: Color,
+	onOpenService: (ScrobblerService) -> Unit,
+) {
+	LazyColumn(
+		modifier = Modifier.fillMaxSize(),
+		contentPadding = PaddingValues(14.dp),
+		verticalArrangement = Arrangement.spacedBy(10.dp),
+	) {
+		item {
+			GlassCard(accentColor = accent) {
+				Text("TRACKING SOURCES", color = secondary, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
+				Text("Tap any service to view live tracking lists & manage login.", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+			}
+		}
+		items(services, key = { it.service.id }) { status ->
+			GlassCard(
+				accentColor = if (status.isConnected) Color(0xFF2ECC71) else accent,
+				modifier = Modifier.clickable { onOpenService(status.service) },
+			) {
+				Row(verticalAlignment = Alignment.CenterVertically) {
+					AndroidView(
+						factory = { ctx ->
+							ImageView(ctx).apply {
+								scaleType = ImageView.ScaleType.FIT_CENTER
+							}
+						},
+						update = { iv ->
+							if (iv.tag != status.service.iconResId) {
+								iv.tag = status.service.iconResId
+								iv.setImageResource(status.service.iconResId)
+							}
+						},
+						modifier = Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)),
+					)
+					Spacer(Modifier.width(12.dp))
+					Column(modifier = Modifier.weight(1f)) {
+						Text(
+							text = stringResource(status.service.titleResId),
+							color = Color.White,
+							fontSize = 15.sp,
+							fontWeight = FontWeight.Bold,
+						)
+						Text(
+							text = if (status.isConnected) "Connected • ${status.itemCount} tracked item(s)" else "Tap to connect & sync live list",
+							color = if (status.isConnected) Color(0xFF2ECC71) else Color(0xFFC8C1D8),
+							fontSize = 11.sp,
+						)
+					}
+					Box(
+						modifier = Modifier
+							.clip(CircleShape)
+							.background(if (status.isConnected) Color(0x332ECC71) else accent.copy(alpha = 0.22f))
+							.border(1.dp, if (status.isConnected) Color(0xFF2ECC71) else accent, CircleShape)
+							.padding(horizontal = 10.dp, vertical = 5.dp),
+					) {
+						Text(
+							text = if (status.isConnected) "Open List" else "Connect",
+							color = Color.White,
+							fontSize = 10.sp,
+							fontWeight = FontWeight.Bold,
+						)
+					}
+				}
+			}
+		}
 	}
 }

@@ -5,8 +5,19 @@ import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import android.util.LruCache
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import io.github.yomitsuapp.yomitsu.R
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -59,14 +70,56 @@ private val fullClipPath: Path by lazy {
 	Path().apply { addOval(Rect(0f, 0f, 100f, 100f)) }
 }
 
+private fun yomitsuAvatarDrawableRes(spec: AvatarSpec): Int? = when (spec.family) {
+	AvatarFamily.YOMITSU_HEROES -> when (spec.state.getOrElse(0) { 0 }) {
+		0 -> R.drawable.ic_emblem_main
+		1 -> R.drawable.avatar_hd_one_novel
+		2 -> R.drawable.avatar_hd_novel
+		3 -> R.drawable.avatar_hd_comic
+		4 -> R.drawable.avatar_hd_anime
+		5 -> R.drawable.avatar_hd_donghua
+		6 -> R.drawable.avatar_hd_drama
+		else -> R.drawable.avatar_hd_tracker
+	}
+	AvatarFamily.YOMITSU_EMBLEMS -> when (spec.state.getOrElse(0) { 0 }) {
+		0 -> R.drawable.ic_emblem_main
+		1 -> R.drawable.ic_emblem_one_novel
+		2 -> R.drawable.ic_emblem_novel
+		3 -> R.drawable.ic_emblem_comic
+		4 -> R.drawable.ic_emblem_anime
+		5 -> R.drawable.ic_emblem_donghua
+		6 -> R.drawable.ic_emblem_drama
+		else -> R.drawable.ic_emblem_tracker
+	}
+	else -> null
+}
+
 @Composable
 fun CommunityAvatar(
 	spec: AvatarSpec,
 	modifier: Modifier = Modifier,
 	showBorder: Boolean = true,
 ) {
-	Canvas(modifier = modifier) {
-		drawAvatar(spec = spec, showBorder = showBorder)
+	val hdRes = yomitsuAvatarDrawableRes(spec)
+	if (hdRes != null) {
+		val ringColor = YOMITSU_RING_COLORS[spec.state.getOrElse(1) { 0 }.coerceIn(0, YOMITSU_RING_COLORS.lastIndex)]
+		Box(
+			modifier = modifier
+				.clip(CircleShape)
+				.background(Color(0xFF0D0F18))
+				.let { if (showBorder || spec.frame != AvatarFrame.NONE) it.border(2.dp, ringColor, CircleShape) else it },
+		) {
+			Image(
+				painter = painterResource(hdRes),
+				contentDescription = spec.family.displayName,
+				contentScale = ContentScale.Crop,
+				modifier = Modifier.fillMaxSize(),
+			)
+		}
+	} else {
+		Canvas(modifier = modifier) {
+			drawAvatar(spec = spec, showBorder = showBorder)
+		}
 	}
 }
 
@@ -82,11 +135,33 @@ object AvatarDrawableCache {
 		val density = context.resources.displayMetrics.density
 		val sizePx = (sizeDp * density).toInt().coerceAtLeast(1)
 		val key = "${spec.encode()}@$sizePx"
-		val bitmap = bitmaps.get(key) ?: renderBitmap(spec, sizePx, density).also { bitmaps.put(key, it) }
+		val bitmap = bitmaps.get(key) ?: renderBitmap(context, spec, sizePx, density).also { bitmaps.put(key, it) }
 		return BitmapDrawable(context.resources, bitmap)
 	}
 
-	private fun renderBitmap(spec: AvatarSpec, sizePx: Int, density: Float): Bitmap {
+	private fun renderBitmap(context: Context, spec: AvatarSpec, sizePx: Int, density: Float): Bitmap {
+		val hdRes = yomitsuAvatarDrawableRes(spec)
+		if (hdRes != null) {
+			val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+			val androidCanvas = android.graphics.Canvas(bmp)
+			val clip = android.graphics.Path().apply {
+				addCircle(sizePx / 2f, sizePx / 2f, sizePx / 2f, android.graphics.Path.Direction.CW)
+			}
+			androidCanvas.clipPath(clip)
+			androidCanvas.drawColor(android.graphics.Color.rgb(13, 15, 24))
+			androidx.core.content.ContextCompat.getDrawable(context, hdRes)?.let { d ->
+				d.setBounds(0, 0, sizePx, sizePx)
+				d.draw(androidCanvas)
+			}
+			val ring = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+				style = android.graphics.Paint.Style.STROKE
+				strokeWidth = (2f * density).coerceAtLeast(2f)
+				val c = YOMITSU_RING_COLORS[spec.state.getOrElse(1) { 0 }.coerceIn(0, YOMITSU_RING_COLORS.lastIndex)]
+				color = android.graphics.Color.argb(255, (c.red * 255).toInt(), (c.green * 255).toInt(), (c.blue * 255).toInt())
+			}
+			androidCanvas.drawCircle(sizePx / 2f, sizePx / 2f, sizePx / 2f - ring.strokeWidth / 2f, ring)
+			return bmp
+		}
 		val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
 		val imageBitmap: ImageBitmap = bmp.asImageBitmap()
 		val canvas = ComposeCanvas(imageBitmap)
@@ -112,8 +187,11 @@ fun DrawScope.drawAvatar(spec: AvatarSpec, showBorder: Boolean = true) {
 	) {
 		scale(scaleX = factor, scaleY = factor, pivot = Offset.Zero) {
 			when (spec.family) {
-				AvatarFamily.KOTOTORO -> drawKototoro(spec.state)
-				AvatarFamily.GEOMETRIC_CAT -> drawGeometricCat(spec.state)
+				AvatarFamily.YOMITSU_HEROES, AvatarFamily.YOMITSU_EMBLEMS -> drawCircle(
+					color = YOMITSU_RING_COLORS[spec.state.getOrElse(1) { 0 }.coerceIn(0, YOMITSU_RING_COLORS.lastIndex)].copy(alpha = 0.25f),
+					radius = 48f,
+					center = Offset(50f, 50f),
+				)
 				AvatarFamily.FANTASY_FOLK -> drawFantasyFolk(spec.state)
 				AvatarFamily.FANTASY_CREATURES -> drawFamiliar(spec.state)
 			}
@@ -314,7 +392,7 @@ private fun DrawScope.drawStarlightHalo(bg: Color) {
 	drawOvalShape(50f, 16f, 11f, 2.4f, fill = bg, stroke = null)
 }
 
-// -- 1. KOTOTORO (faithful launcher-icon silhouette + rotated reading items) --------------------
+// -- 1. LEGACY DRAW HELPERS (unused; YoMiTsu Heroes/Emblems render HD drawables) --------------
 
 private fun DrawScope.drawKototoro(state: List<Int>) {
 	val tone = state[0]
@@ -728,20 +806,7 @@ private const val CURVED_CROWN_PATH = "M34 14L43 19L50 8L57 19L66 14L62 28Q50 25
 
 private fun DrawScope.drawUniversalCrown(spec: AvatarSpec) {
 	when (spec.family) {
-		AvatarFamily.KOTOTORO -> {
-			// Kototoro lies sideways facing left; forehead curve between ears sits at x=68..71, y=54..81.
-			// Seated snugly into the forehead (base at x=66.6, zero floating gap), tips pointing right.
-			translate(73.5f, 67f) {
-				rotate(90f, pivot = Offset.Zero) {
-					scale(0.86f, 0.86f, pivot = Offset.Zero) {
-						translate(-50f, -20f) {
-							drawSvgPath(CURVED_CROWN_PATH, fill = Gold, stroke = Ink)
-						}
-					}
-				}
-			}
-		}
-		AvatarFamily.GEOMETRIC_CAT -> {
+		AvatarFamily.YOMITSU_HEROES, AvatarFamily.YOMITSU_EMBLEMS -> {
 			drawSvgPath("M34 13L43 18L50 8L57 18L66 13L62 27Q50 24 38 27Z", fill = Gold, stroke = Ink)
 		}
 		AvatarFamily.FANTASY_FOLK -> {

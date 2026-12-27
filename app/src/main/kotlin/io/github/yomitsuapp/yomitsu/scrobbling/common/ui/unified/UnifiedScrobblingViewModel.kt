@@ -2,15 +2,6 @@ package io.github.yomitsuapp.yomitsu.scrobbling.common.ui.unified
 
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.onStart
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.plus
 import io.github.yomitsuapp.yomitsu.R
 import io.github.yomitsuapp.yomitsu.core.db.MangaDatabase
 import io.github.yomitsuapp.yomitsu.core.model.MangaSource
@@ -23,7 +14,24 @@ import io.github.yomitsuapp.yomitsu.scrobbling.common.data.ScrobblingWithManga
 import io.github.yomitsuapp.yomitsu.scrobbling.common.domain.Scrobbler
 import io.github.yomitsuapp.yomitsu.scrobbling.common.domain.model.ScrobblerService
 import io.github.yomitsuapp.yomitsu.scrobbling.common.domain.model.ScrobblingStatus
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.plus
 import javax.inject.Inject
+
+data class TrackerServiceStatus(
+	val service: ScrobblerService,
+	val isEnabled: Boolean,
+	val isConnected: Boolean,
+	val itemCount: Int,
+)
 
 @HiltViewModel
 class UnifiedScrobblingViewModel @Inject constructor(
@@ -37,25 +45,59 @@ class UnifiedScrobblingViewModel @Inject constructor(
 	private val _isAscending = MutableStateFlow(settings.isUnifiedScrobblerSortAscending)
 	val isAscending: StateFlow<Boolean> = _isAscending.asStateFlow()
 
-	val content: StateFlow<List<ListModel>> = combine(
-		db.getScrobblingDao().observeAllWithManga()
-			.onStart { loadingCounter.increment() }
-			.onFirst { loadingCounter.decrement() },
+	private val _searchQuery = MutableStateFlow("")
+	val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+	val allRows: StateFlow<List<ScrobblingWithManga>> = db.getScrobblingDao().observeAllWithManga()
+		.onStart { loadingCounter.increment() }
+		.onFirst { loadingCounter.decrement() }
+		.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, emptyList())
+
+	val trackedItems: StateFlow<List<UnifiedScrobblingItem>> = combine(
+		allRows,
 		_isAscending,
-	) { rows, ascending ->
+		_searchQuery,
+	) { rows, ascending, q ->
 		val enabledIds = scrobblers.filter { it.isEnabled }.mapTo(HashSet()) { it.scrobblerService.id }
 		val items = buildUnifiedItems(
 			rows = rows,
-			enabledServiceIds = enabledIds,
+			enabledServiceIds = if (enabledIds.isEmpty()) serviceById.keys else enabledIds,
 			statusResolver = { serviceId, rawStatus ->
 				scrobblersById[serviceId]?.resolveStatus(rawStatus)
 			},
 			ascending = ascending,
 		)
+		val trimmed = q.trim()
+		if (trimmed.isEmpty()) items else items.filter { it.title.contains(trimmed, ignoreCase = true) }
+	}.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, emptyList())
+
+	val trackerServices: StateFlow<List<TrackerServiceStatus>> = allRows.map { rows ->
+		val counts = rows.groupingBy { it.scrobbler }.eachCount()
+		val order = listOf(
+			ScrobblerService.MAL,
+			ScrobblerService.COMICK,
+			ScrobblerService.ANILIST,
+			ScrobblerService.KITSU,
+			ScrobblerService.SHIKIMORI,
+			ScrobblerService.MANGABAKA,
+			ScrobblerService.HARDCOVER,
+		)
+		order.map { svc ->
+			val s = scrobblersById[svc.id]
+			TrackerServiceStatus(
+				service = svc,
+				isEnabled = s?.isEnabled == true,
+				isConnected = s?.isConnected == true,
+				itemCount = counts[svc.id] ?: 0,
+			)
+		}
+	}.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, emptyList())
+
+	val content: StateFlow<List<ListModel>> = trackedItems.map { items ->
 		if (items.isEmpty()) {
 			listOf(
 				EmptyState(
-					icon = R.drawable.ic_empty_glass_scroll,
+					icon = R.drawable.empty_state_hd,
 					textPrimary = R.string.nothing_here,
 					textSecondary = R.string.scrobbling_empty_hint,
 					actionStringRes = 0,
@@ -66,6 +108,10 @@ class UnifiedScrobblingViewModel @Inject constructor(
 		}
 	}.withErrorHandling()
 		.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, emptyList())
+
+	fun setSearchQuery(q: String) {
+		_searchQuery.value = q
+	}
 
 	fun toggleSortOrder() {
 		val next = !_isAscending.value
@@ -119,12 +165,10 @@ class UnifiedScrobblingViewModel @Inject constructor(
 					services = services,
 				)
 			}
-			val comparator = compareBy<UnifiedScrobblingItem, String>(String.CASE_INSENSITIVE_ORDER) { it.title }
-				.thenBy { it.mangaId }
 			return if (ascending) {
-				items.sortedWith(comparator)
+				items.sortedBy { it.title.lowercase() }
 			} else {
-				items.sortedWith(comparator.reversed())
+				items.sortedByDescending { it.title.lowercase() }
 			}
 		}
 	}

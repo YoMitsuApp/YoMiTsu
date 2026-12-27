@@ -69,6 +69,18 @@ class SettingsActivity :
 		setContentView(ActivitySettingsBinding.inflate(layoutInflater))
 		applyGlassBackdrop()
 		setDisplayHomeAsUp(isEnabled = true, showUpAsClose = false)
+		onBackPressedDispatcher.addCallback(
+			this,
+			object : androidx.activity.OnBackPressedCallback(true) {
+				override fun handleOnBackPressed() {
+					if (supportFragmentManager.backStackEntryCount > 0) {
+						supportFragmentManager.popBackStack()
+					} else {
+						finish()
+					}
+				}
+			},
+		)
 		val fm = supportFragmentManager
 		val currentFragment = fm.findFragmentById(R.id.container)
 		if (currentFragment == null || (isMasterDetails && currentFragment is RootSettingsFragment)) {
@@ -84,8 +96,20 @@ class SettingsActivity :
 		viewModel.onNavigateToPreference.observeEvent(this, ::navigateToPreference)
 	}
 
+	override fun onOptionsItemSelected(item: android.view.MenuItem): Boolean {
+		if (item.itemId == android.R.id.home) {
+			if (supportFragmentManager.backStackEntryCount > 0) {
+				supportFragmentManager.popBackStack()
+			} else {
+				finish()
+			}
+			return true
+		}
+		return super.onOptionsItemSelected(item)
+	}
+
 	private fun applyGlassBackdrop() {
-		val panelId = intent.getStringExtra("panel_world_id")
+		val panelId = intent.getStringExtra(EXTRA_PANEL_WORLD_ID)
 		val palette = brandThemeManager.getPanelPalette(panelId ?: BrandThemeManager.PANEL_MAIN)
 		val illus = brandThemeManager.getIllustrationForPanel(panelId)
 		window.setBackgroundDrawableResource(android.R.color.transparent)

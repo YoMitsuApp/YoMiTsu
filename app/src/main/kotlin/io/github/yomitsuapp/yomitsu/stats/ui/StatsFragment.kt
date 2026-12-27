@@ -82,7 +82,7 @@ class StatsFragment : Fragment() {
 				val panelOptions = remember {
 					listOf(null to "All Panels") + MediaWorld.entries.map { it to it.shortLabel }
 				}
-				var selectedPanel by remember { mutableStateOf<MediaWorld?>(null) }
+				val selectedPanel by viewModel.selectedPanel.collectAsState()
 				var menuExpanded by remember { mutableStateOf(false) }
 
 				GlassIllustrationBackground(
@@ -140,9 +140,8 @@ class StatsFragment : Fragment() {
 										DropdownMenuItem(
 											text = { Text(label, color = Color.White, fontSize = 13.sp) },
 											onClick = {
-												selectedPanel = world
+												viewModel.selectPanel(world)
 												menuExpanded = false
-												viewModel.refresh()
 											},
 										)
 									}

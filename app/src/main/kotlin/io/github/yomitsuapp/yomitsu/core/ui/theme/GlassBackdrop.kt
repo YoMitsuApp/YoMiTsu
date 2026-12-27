@@ -166,23 +166,14 @@ fun GlassStateCard(
 			horizontalAlignment = Alignment.CenterHorizontally,
 			verticalArrangement = Arrangement.spacedBy(8.dp),
 		) {
-			Box(
-				modifier = Modifier
-					.size(64.dp)
-					.clip(RoundedCornerShape(18.dp))
-					.background((if (isError) Color(0xFFFF4D5E) else accentColor).copy(alpha = 0.16f))
-					.border(1.dp, (if (isError) Color(0xFFFF4D5E) else accentColor).copy(alpha = 0.55f), RoundedCornerShape(18.dp)),
-				contentAlignment = Alignment.Center,
-			) {
-				Icon(
-					painter = painterResource(
-						if (isError) R.drawable.ic_error_glass_compass else R.drawable.ic_empty_glass_scroll,
-					),
-					contentDescription = null,
-					tint = if (isError) Color(0xFFFF6B7A) else accentColor,
-					modifier = Modifier.size(34.dp),
-				)
-			}
+			Image(
+				painter = painterResource(
+					if (isError) R.drawable.error_state_hd else R.drawable.empty_state_hd,
+				),
+				contentDescription = null,
+				contentScale = ContentScale.Fit,
+				modifier = Modifier.size(124.dp),
+			)
 			Spacer(Modifier.height(2.dp))
 			Text(
 				text = title,

@@ -31,6 +31,7 @@ import com.google.android.material.card.MaterialCardView
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 import dagger.hilt.android.AndroidEntryPoint
+import io.github.yomitsuapp.yomitsu.BuildConfig
 import io.github.yomitsuapp.yomitsu.R
 import io.github.yomitsuapp.yomitsu.core.nav.AppRouter
 import io.github.yomitsuapp.yomitsu.core.db.MangaDatabase
@@ -135,7 +136,7 @@ class PortalOverlayActivity : AppCompatActivity() {
 		}
 		titleCol.addView(
 			TextView(this).apply {
-				text = "YOMITSU PORTAL • v5.0.1"
+				text = "YOMITSU PORTAL • v${BuildConfig.VERSION_NAME}"
 				textSize = 11f
 				letterSpacing = 0.14f
 				setTextColor(Color.parseColor("#F5C542"))

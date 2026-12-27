@@ -47,80 +47,71 @@ enum class AvatarFamily(
 	val presets: List<AvatarPreset>,
 	val supporterPresets: List<AvatarPreset> = emptyList(),
 ) {
-	KOTOTORO(
-		prefix = "koto1:",
-		displayName = "Midnight Neko",
-		shortLabel = "Neko",
+	YOMITSU_HEROES(
+		prefix = "ymh1:",
+		displayName = "YoMiTsu Heroes",
+		shortLabel = "Heroes",
 		layers = listOf(
 			AvatarLayer(
-				name = "Palette",
+				name = "Character",
 				options = listOf(
-					"Midnight Purple", "Sakura Night", "Moonlight Lavender", "Shrine Crimson", "Neon Indigo", "Cloud Slate",
-					"Royal Gold", "Obsidian Velvet", "Astral Pearl", "Rose Gold",
+					"YoMiTsu Emblem", "One Novel", "Novel Sage", "Comic Blade",
+					"Anime Spark", "Donghua Lotus", "Drama Fan", "Tracker Star",
 				),
-				freeCount = 6,
+				freeCount = 8,
 			),
-			AvatarLayer("Coat", listOf("Midnight", "Tuxedo", "Spots", "Patch")),
-			AvatarLayer("Eyes", listOf("Half moons", "Bright", "Happy", "Sleepy")),
-			AvatarLayer("Reading", listOf("Phone", "Manga", "Tablet", "Laptop")),
 			AvatarLayer(
-				name = "Sky",
-				options = listOf("Quiet", "Moon", "Sakura", "Portal", "Solar Eclipse"),
-				freeCount = 4,
+				name = "Glow",
+				options = listOf("Cyan", "Gold", "Violet", "Emerald", "Crimson", "Sakura"),
+				freeCount = 6,
 			),
 		),
 		presets = listOf(
-			AvatarPreset("Digital Neko", listOf(0, 0, 1, 3, 2)),
-			AvatarPreset("Midnight Reader", listOf(0, 1, 0, 1, 1)),
-			AvatarPreset("Moonlight Cat", listOf(2, 0, 3, 2, 1)),
-			AvatarPreset("Shrine Neko", listOf(3, 1, 1, 1, 1)),
-			AvatarPreset("Hoodie Neko", listOf(4, 0, 0, 0, 3)),
-			AvatarPreset("Gamer Neko", listOf(4, 2, 1, 3, 0)),
-			AvatarPreset("Sakura Cat", listOf(1, 3, 2, 1, 2)),
-			AvatarPreset("Cloud Neko", listOf(5, 0, 3, 2, 1)),
+			AvatarPreset("YoMiTsu Crest", listOf(0, 0)),
+			AvatarPreset("One Novel", listOf(1, 1)),
+			AvatarPreset("Novel Sage", listOf(2, 0)),
+			AvatarPreset("Comic Blade", listOf(3, 2)),
+			AvatarPreset("Anime Spark", listOf(4, 4)),
+			AvatarPreset("Donghua Lotus", listOf(5, 3)),
+			AvatarPreset("Drama Fan", listOf(6, 4)),
+			AvatarPreset("Tracker Guide", listOf(7, 0)),
 		),
 		supporterPresets = listOf(
-			AvatarPreset("Neko Monarch", listOf(6, 0, 0, 1, 2), hasCrown = true),
-			AvatarPreset("Eclipse Neko", listOf(7, 1, 3, 3, 4), hasCrown = true),
-			AvatarPreset("Pearl Moon", listOf(8, 2, 1, 3, 1), hasCrown = false),
+			AvatarPreset("Golden Crest", listOf(0, 1), hasCrown = true),
+			AvatarPreset("Sovereign Blade", listOf(3, 1), hasCrown = true),
 		),
 	),
-	GEOMETRIC_CAT(
-		prefix = "gcat1:",
-		displayName = "Geometric Cat",
-		shortLabel = "Cat",
+	YOMITSU_EMBLEMS(
+		prefix = "yme1:",
+		displayName = "YoMiTsu Emblems",
+		shortLabel = "Emblems",
 		layers = listOf(
 			AvatarLayer(
-				name = "Palette",
+				name = "Emblem",
 				options = listOf(
-					"Mulberry", "Honey", "Lilac", "Coral", "Mint", "Dusk",
-					"Royal Gold", "Obsidian Velvet", "Astral Pearl", "Rose Gold",
+					"Main Crest", "One Novel", "Novel", "Comic",
+					"Anime", "Donghua", "Drama", "Tracker",
 				),
-				freeCount = 6,
+				freeCount = 8,
 			),
-			AvatarLayer("Face", listOf("Chubby", "Fluffy", "Oval", "Mochi")),
-			AvatarLayer("Ears", listOf("Pointed", "Petite", "Folded", "Rounded")),
-			AvatarLayer("Coat", listOf("Solid", "Tabby", "Patch", "Tuxedo")),
-			AvatarLayer("Eyes", listOf("Sparkle", "Joy", "Dreamy", "Wink")),
-			AvatarLayer("Mouth", listOf("Classic :3", "Happy", "Blep", "Surprised")),
 			AvatarLayer(
-				name = "Accessory",
-				options = listOf("Bell", "Scarf", "Bow", "Medallion", "Starlight Halo", "Velvet Cloak"),
-				freeCount = 4,
+				name = "Ring",
+				options = listOf("Cyan", "Gold", "Violet", "Emerald", "Crimson", "Sakura"),
+				freeCount = 6,
 			),
 		),
 		presets = listOf(
-			AvatarPreset("Honey Bun", listOf(1, 0, 0, 1, 0, 0, 0)),
-			AvatarPreset("Cloud Puff", listOf(2, 1, 1, 3, 1, 2, 2)),
-			AvatarPreset("Pepper", listOf(3, 2, 2, 2, 3, 1, 1)),
-			AvatarPreset("Mint Mochi", listOf(4, 3, 3, 0, 0, 3, 3)),
-			AvatarPreset("Plum Jam", listOf(0, 0, 2, 1, 2, 0, 1)),
-			AvatarPreset("Bluebell", listOf(5, 1, 0, 3, 0, 2, 0)),
+			AvatarPreset("Main Crest", listOf(0, 0)),
+			AvatarPreset("One Novel", listOf(1, 1)),
+			AvatarPreset("Novel Emblem", listOf(2, 0)),
+			AvatarPreset("Comic Emblem", listOf(3, 2)),
+			AvatarPreset("Anime Emblem", listOf(4, 4)),
+			AvatarPreset("Donghua Emblem", listOf(5, 3)),
+			AvatarPreset("Drama Emblem", listOf(6, 4)),
+			AvatarPreset("Tracker Emblem", listOf(7, 0)),
 		),
 		supporterPresets = listOf(
-			AvatarPreset("Honey Monarch", listOf(6, 0, 0, 1, 0, 0, 1), hasCrown = true),
-			AvatarPreset("Velvet Prince", listOf(7, 1, 1, 3, 2, 0, 5), hasCrown = false),
-			AvatarPreset("Star Mochi", listOf(8, 3, 3, 0, 1, 2, 4), hasCrown = false),
+			AvatarPreset("Royal Crest", listOf(0, 1), hasCrown = true),
 		),
 	),
 	FANTASY_FOLK(
@@ -206,7 +197,7 @@ enum class AvatarFamily(
 		state.size == layerSizes.size && state.indices.all { i -> state[i] in 0 until layerSizes[i] }
 
 	fun swatchColor(paletteIndex: Int): Color = when (this) {
-		KOTOTORO -> KOTO_PALETTES[paletteIndex.coerceIn(0, KOTO_PALETTES.lastIndex)].main
+		YOMITSU_HEROES, YOMITSU_EMBLEMS -> YOMITSU_RING_COLORS[paletteIndex.coerceIn(0, YOMITSU_RING_COLORS.lastIndex)]
 		else -> SHARED_PALETTES[paletteIndex.coerceIn(0, SHARED_PALETTES.lastIndex)].primary
 	}
 }
@@ -244,13 +235,8 @@ data class AvatarSpec(
 		if (!requiresSupporter) return this
 		val s = state.toMutableList()
 		when (family) {
-			AvatarFamily.KOTOTORO -> {
-				s[0] = mapKotoPaletteToFree(s[0])
-				if (s[4] >= 4) s[4] = 1
-			}
-			AvatarFamily.GEOMETRIC_CAT -> {
-				s[0] = mapSharedPaletteToFree(s[0])
-				s[6] = mapCompanionAccessoryToFree(s[6])
+			AvatarFamily.YOMITSU_HEROES, AvatarFamily.YOMITSU_EMBLEMS -> {
+				// All YoMiTsu HD avatars are free; only strip crown/frame.
 			}
 			AvatarFamily.FANTASY_FOLK -> {
 				s[0] = mapSharedPaletteToFree(s[0])
@@ -300,7 +286,7 @@ object AvatarCodec {
 
 	const val MAX_LENGTH = 24
 
-	val Default: AvatarSpec = AvatarSpec(AvatarFamily.KOTOTORO, AvatarFamily.KOTOTORO.defaultState)
+	val Default: AvatarSpec = AvatarSpec(AvatarFamily.YOMITSU_HEROES, AvatarFamily.YOMITSU_HEROES.defaultState)
 
 	fun encode(spec: AvatarSpec): String = buildString {
 		append(spec.family.prefix)
@@ -316,6 +302,10 @@ object AvatarCodec {
 		if (raw.isNullOrBlank()) return null
 		val trimmed = raw.trim()
 		if (trimmed.length > MAX_LENGTH) return null
+		if (trimmed.startsWith("koto1:") || trimmed.startsWith("gcat1:")) {
+			val hash = trimmed.hashCode().let { if (it == Int.MIN_VALUE) 0 else kotlin.math.abs(it) }
+			return AvatarSpec(AvatarFamily.YOMITSU_HEROES, listOf(hash % 8, (hash / 8) % 6))
+		}
 		val family = AvatarFamily.entries.firstOrNull { trimmed.startsWith(it.prefix) } ?: return null
 		val rest = trimmed.substring(family.prefix.length)
 		val tokens = rest.split('+')
@@ -361,12 +351,9 @@ object AvatarCodec {
 		decode(raw)?.let { return it }
 		if (seed.isEmpty()) return Default
 		val hash = seed.hashCode().let { if (it == Int.MIN_VALUE) 0 else kotlin.math.abs(it) }
-		val palette = hash % 6
-		val coat = (hash / 6) % 4
-		val eyes = (hash / 24) % 4
-		val reading = (hash / 96) % 4
-		val sky = (hash / 384) % 4
-		return AvatarSpec(AvatarFamily.KOTOTORO, listOf(palette, coat, eyes, reading, sky))
+		val charIdx = hash % 8
+		val glowIdx = (hash / 8) % 6
+		return AvatarSpec(AvatarFamily.YOMITSU_HEROES, listOf(charIdx, glowIdx))
 	}
 
 	fun random(
@@ -401,6 +388,15 @@ internal data class SharedPalette(
 	val highlight: Color,
 	val accent: Color,
 	val skin: Color,
+)
+
+internal val YOMITSU_RING_COLORS = listOf(
+	Color(0xFF38BDF8),
+	Color(0xFFF5C542),
+	Color(0xFF8B5CF6),
+	Color(0xFF2ECC71),
+	Color(0xFFFF4D5E),
+	Color(0xFFF472B6),
 )
 
 internal val KOTO_PALETTES = listOf(

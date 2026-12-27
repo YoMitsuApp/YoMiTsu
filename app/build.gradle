@@ -29,7 +29,21 @@ def readSecret = { String fileKey, String envKey ->
 	if (file.exists()) {
 		file.withInputStream { props.load(it) }
 	}
-	def value = (props.getProperty(fileKey) ?: System.getenv(envKey) ?: '').trim()
+	def envMap = [:]
+	def dotEnv = rootProject.file('.env')
+	if (dotEnv.exists()) {
+		dotEnv.eachLine('UTF-8') { raw ->
+			def line = raw.trim()
+			if (!line.isEmpty() && !line.startsWith('#') && line.contains('=')) {
+				def idx = line.indexOf('=')
+				def k = line.substring(0, idx).trim()
+				def v = line.substring(idx + 1).trim()
+				if (k.startsWith('export ')) k = k.substring(7).trim()
+				envMap[k] = v
+			}
+		}
+	}
+	def value = (props.getProperty(fileKey) ?: System.getenv(envKey) ?: envMap[envKey] ?: '').trim()
 	while (value.length() > 1 && (value.startsWith("'") || value.startsWith('"'))
 		&& value.charAt(0) == value.charAt(value.length() - 1)) {
 		value = value.substring(1, value.length() - 1).trim()
@@ -54,8 +68,8 @@ android {
 		applicationId 'io.github.yomitsuapp.yomitsu'
 		minSdk = 23
 		targetSdk = 37
-		versionCode = 5001
-        versionName = '5.0.1'
+		versionCode = 5002
+        versionName = '5.0.2'
 		generatedDensities = []
 		ndk {
 			// ARM only. x86 and x86_64 devices - Intel Chromebooks, emulators, BlueStacks - run these
@@ -106,6 +120,14 @@ android {
 		buildConfigField 'String', 'PARSERS_BUNDLE_KEY', "\"${parsersBundleKey}\""
 		buildConfigField 'String', 'GOOGLE_OAUTH_CLIENT_ID', "\"${readSecret('google_oauth_client_id', 'GOOGLE_OAUTH_CLIENT_ID')}\""
 		buildConfigField 'String', 'GITHUB_OAUTH_CLIENT_ID', "\"${readSecret('github_oauth_client_id', 'GITHUB_OAUTH_CLIENT_ID')}\""
+		def githubUpdatesRepo = readSecret('github_updates_repo', 'GITHUB_UPDATES_REPO') ?: 'YoMitsuApp/YoMiTsu'
+		buildConfigField 'String', 'GITHUB_UPDATES_REPO', "\"${githubUpdatesRepo.replace('\\', '\\\\').replace('"', '\\"')}\""
+		def matrixHomeserver = readSecret('matrix_homeserver_url', 'MATRIX_HOMESERVER_URL') ?: 'https://matrix.org'
+		buildConfigField 'String', 'MATRIX_HOMESERVER_URL', "\"${matrixHomeserver.replace('\\', '\\\\').replace('"', '\\"')}\""
+		def tgTelemetryToken = readSecret('telegram_bot_token', 'TELEGRAM_BOT_TOKEN')
+		def tgTelemetryChatId = readSecret('telegram_chat_id', 'TELEGRAM_CHAT_ID')
+		buildConfigField 'String', 'TELEGRAM_BOT_TOKEN', "\"${tgTelemetryToken.replace('\\', '\\\\').replace('"', '\\"')}\""
+		buildConfigField 'String', 'TELEGRAM_CHAT_ID', "\"${tgTelemetryChatId.replace('\\', '\\\\').replace('"', '\\"')}\""
 	}
 	signingConfigs {
 		def keyPropsFile = rootProject.file('key.properties')

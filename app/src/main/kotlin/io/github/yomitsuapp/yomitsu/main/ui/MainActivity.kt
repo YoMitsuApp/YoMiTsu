@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.os.Build
 import android.os.Bundle
+import android.view.Menu
 import android.view.View
 import android.view.ViewGroup.MarginLayoutParams
 import androidx.activity.result.contract.ActivityResultContracts
@@ -30,8 +31,21 @@ import io.github.yomitsuapp.yomitsu.core.theme.BrandThemeManager
 import io.github.yomitsuapp.yomitsu.core.ui.menu.YoMiTsuMenuSheet
 import io.github.yomitsuapp.yomitsu.discussion.ui.GlobalDiscussionActivity
 import kotlinx.coroutines.flow.combine
+import io.github.yomitsuapp.yomitsu.core.github.AppUpdateRepository
+import io.github.yomitsuapp.yomitsu.core.github.AppVersion
+import io.github.yomitsuapp.yomitsu.core.github.AutoUpdateModalOverlay
+import io.github.yomitsuapp.yomitsu.core.matrix.MatrixClient
+import io.github.yomitsuapp.yomitsu.core.onboarding.GlobalOnboardingOverlay
+import io.github.yomitsuapp.yomitsu.core.onboarding.OnboardingManager
+import io.github.yomitsuapp.yomitsu.core.onboarding.PanelOnboardingBanner
+import io.github.yomitsuapp.yomitsu.core.telemetry.AppHealthTelemetryManager
+import io.github.yomitsuapp.yomitsu.core.ui.menu.GlassMenuAction
+import io.github.yomitsuapp.yomitsu.core.ui.menu.GlassMenuDialog
+import io.github.yomitsuapp.yomitsu.core.startup.StartupAnimationEntry
 import io.github.yomitsuapp.yomitsu.core.startup.StartupAnimationOverlay
 import io.github.yomitsuapp.yomitsu.core.startup.StartupAnimationPrefs
+import io.github.yomitsuapp.yomitsu.settings.appearance.BrandCustomizerActivity
+import io.github.yomitsuapp.yomitsu.scrobbling.common.ui.unified.UnifiedScrobblingActivity
 import io.github.yomitsuapp.yomitsu.main.ui.portal.PortalSwitcherSheet
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -177,6 +191,21 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 	@Inject
 	lateinit var brandThemeManager: BrandThemeManager
 
+	@Inject
+	lateinit var onboardingManager: OnboardingManager
+
+	@Inject
+	lateinit var appUpdateRepository: AppUpdateRepository
+
+	@Inject
+	lateinit var appHealthTelemetryManager: AppHealthTelemetryManager
+
+	@Inject
+	lateinit var matrixClient: MatrixClient
+
+	private var pendingStartupAnim: StartupAnimationEntry? = null
+	private var pendingUpdateModal: AppVersion? = null
+
 	private val viewModel by viewModels<MainViewModel>()
 	private val searchSuggestionViewModel by viewModels<SearchSuggestionViewModel>()
 
@@ -271,6 +300,18 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 
 		myCommentsBadge = OptionsMenuBadgeHelper(viewBinding.searchBar, R.id.action_my_comments)
 		isCommunityEnabled = communitySettings.isEnabled
+		viewBinding.brandLockup?.setOnClickListener {
+			portalLauncher.launch(PortalOverlayActivity.newIntent(this@MainActivity))
+			@Suppress("DEPRECATION")
+			overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+		}
+		viewBinding.buttonHamburger?.setOnClickListener {
+			YoMiTsuMenuSheet.show(supportFragmentManager)
+		}
+		viewBinding.buttonOverflowGlass?.setOnClickListener {
+			showGlassTopOverflowMenu()
+		}
+
 		addMenuProvider(
 			MainMenuProvider(
 				context = this,
@@ -287,6 +328,7 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 				onOpenHamburgerMenu = {
 					YoMiTsuMenuSheet.show(supportFragmentManager)
 				},
+				hideBarActions = { viewBinding.topBarRow != null },
 			),
 		)
 		communitySettings.observeEnabled().onEach { enabled ->
@@ -302,6 +344,9 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 			}
 		}.launchIn(lifecycleScope)
 		viewBinding.searchBar.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+			if (viewBinding.topBarRow != null) {
+				hideInlineSearchBarMenu()
+			}
 			val w = v.width
 			if (w != lastSearchBarWidth) {
 				lastSearchBarWidth = w
@@ -311,8 +356,27 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 			}
 		}
 
-		// No blocking cold-start popups/modals: app boots straight into a responsive, scrollable Home screen.
-		// Community onboarding, donation prompts, and avatar picker remain available on demand inside Settings/Community.
+		// Privacy-safe async Telegram install/heartbeat/crash reporter (zero blocking on startup)
+		appHealthTelemetryManager.reportStartupTelemetryAsync()
+
+		// Re-enable non-blocking, tap-to-skip startup animation; then one-time onboarding; then auto-update modal
+		pendingStartupAnim = if (savedInstanceState == null) {
+			startupAnimationPrefs.resolveForLaunch(
+				isFreshCreate = true,
+				pairedIconAnimationId = appIconManager.activeIcon.value.id,
+			)
+		} else null
+		renderMainOverlays()
+		lifecycleScope.launch {
+			val update = withContext(Dispatchers.IO) {
+				runCatching { appUpdateRepository.fetchUpdate() }.getOrNull()
+			}
+			if (update != null && !isFinishing && !isDestroyed) {
+				pendingUpdateModal = update
+				renderMainOverlays()
+			}
+		}
+
 		sourceScoreSyncScheduler.schedule()
 		communityReplyNotifier.watchWhileOpen(this)
 		if (savedInstanceState == null) {
@@ -368,11 +432,12 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 					emblemRes = emblemRes,
 				)
 				viewBinding.searchBar.hint = if (world == null) {
-					"YoMiTsu • Search all panels…"
+					"Search all…"
 				} else {
-					"${world.headerTitle} • Search…"
+					"Search…"
 				}
-				updateHeaderEmblem(emblemRes)
+				updateHeaderEmblem(world, emblemRes)
+				renderPanelOnboardingBanner(world)
 			}
 		}
 		searchSuggestionViewModel.isIncognitoModeEnabled.observe(this, this::onIncognitoModeChanged)
@@ -382,7 +447,18 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 		initSearch()
 	}
 
-	private fun updateHeaderEmblem(iconRes: Int) {
+	private fun updateHeaderEmblem(world: MediaWorld?, iconRes: Int) {
+		val standaloneImg = viewBinding.imageViewPanelEmblem
+		val standaloneTitle = viewBinding.textViewPanelBrand
+		if (standaloneImg != null && standaloneTitle != null) {
+			standaloneImg.setImageResource(iconRes)
+			standaloneImg.clearColorFilter()
+			androidx.core.widget.ImageViewCompat.setImageTintList(standaloneImg, null)
+			standaloneTitle.text = world?.headerTitle ?: "YoMiTsu"
+			viewBinding.searchBar.navigationIcon = ContextCompat.getDrawable(this, R.drawable.ic_text_search)
+			hideInlineSearchBarMenu()
+			return
+		}
 		val px = (28f * resources.displayMetrics.density).toInt().coerceAtLeast(24)
 		val raw = ContextCompat.getDrawable(this@MainActivity, iconRes) ?: return
 		val bmp = android.graphics.Bitmap.createBitmap(px, px, android.graphics.Bitmap.Config.ARGB_8888)
@@ -395,18 +471,213 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 		raw.draw(canvas)
 		val iconDrawable = android.graphics.drawable.BitmapDrawable(resources, bmp)
 		viewBinding.searchBar.navigationIcon = iconDrawable
-		viewBinding.searchBar.post {
-			for (i in 0 until viewBinding.searchBar.childCount) {
-				val child = viewBinding.searchBar.getChildAt(i)
-				if (child is android.widget.ImageButton) {
-					androidx.core.widget.ImageViewCompat.setImageTintList(child, null)
-					child.clearColorFilter()
-					child.setImageDrawable(android.graphics.drawable.BitmapDrawable(resources, bmp))
-				}
-			}
-		}
 		viewBinding.searchBar.setNavigationOnClickListener {
 			portalLauncher.launch(PortalOverlayActivity.newIntent(this@MainActivity))
+		}
+	}
+
+	override fun onPrepareOptionsMenu(menu: Menu): Boolean {
+		val result = super.onPrepareOptionsMenu(menu)
+		if (viewBinding.topBarRow != null) {
+			hideInlineSearchBarMenu()
+		}
+		return result
+	}
+
+	private fun hideInlineSearchBarMenu() {
+		viewBinding.searchBar.menu.clear()
+		for (i in 0 until viewBinding.searchBar.childCount) {
+			val child = viewBinding.searchBar.getChildAt(i)
+			if (child is androidx.appcompat.widget.ActionMenuView) {
+				child.visibility = View.GONE
+			}
+		}
+	}
+
+	private fun showGlassTopOverflowMenu() {
+		val world = mediaPanelStore.activeWorld.value
+		val palette = brandThemeManager.getEffectivePalette(world)
+		val illus = brandThemeManager.getIllustrationForWorld(world)
+		val panelName = world?.headerTitle ?: "YoMiTsu"
+		val actions = buildList {
+			add(
+				GlassMenuAction(
+					label = "List Options & View Mode",
+					subtitle = "Card, Grid, Compact, Sort & Incognito",
+					iconRes = R.drawable.ic_grid,
+					onClick = { YoMiTsuMenuSheet.show(supportFragmentManager) },
+				),
+			)
+			if (world == null) {
+				add(
+					GlassMenuAction(
+						label = "Statistics",
+						subtitle = "Per-panel reading & watching analytics",
+						iconRes = R.drawable.ic_chart,
+						onClick = { openNavTab(R.id.nav_stats) },
+					),
+				)
+			}
+			add(
+				GlassMenuAction(
+					label = "YoMiTsu Tracker",
+					subtitle = "MAL, AniList, Kitsu, ComicK & more",
+					iconRes = R.drawable.ic_emblem_tracker,
+					tintIcon = false,
+					onClick = { startActivity(Intent(this@MainActivity, UnifiedScrobblingActivity::class.java)) },
+				),
+			)
+			add(
+				GlassMenuAction(
+					label = "Logo & Brand Studio",
+					subtitle = "Portal shape, colors & RGB/Hex",
+					iconRes = R.drawable.ic_emblem_main,
+					tintIcon = false,
+					onClick = { startActivity(Intent(this@MainActivity, BrandCustomizerActivity::class.java)) },
+				),
+			)
+			add(
+				GlassMenuAction(
+					label = "Check for Updates",
+					subtitle = "Current: v${io.github.yomitsuapp.yomitsu.BuildConfig.VERSION_NAME}",
+					iconRes = R.drawable.ic_app_update,
+					onClick = {
+						lifecycleScope.launch {
+							val latest = withContext(Dispatchers.IO) { runCatching { appUpdateRepository.fetchUpdate() }.getOrNull() }
+							if (latest != null) {
+								pendingUpdateModal = latest
+								renderMainOverlays()
+							} else {
+								android.widget.Toast.makeText(
+									this@MainActivity,
+									"You are on the latest version (v${io.github.yomitsuapp.yomitsu.BuildConfig.VERSION_NAME})",
+									android.widget.Toast.LENGTH_SHORT,
+								).show()
+							}
+						}
+					},
+				),
+			)
+			add(
+				GlassMenuAction(
+					label = if (world == null) "Settings" else "${world.shortLabel} Settings",
+					subtitle = if (world == null) "Global preferences & full controls" else "Scoped to ${world.headerTitle}",
+					iconRes = R.drawable.ic_settings,
+					onClick = {
+						val intent = if (world != null) SettingsActivity.newPanelIntent(this@MainActivity, world)
+						else Intent(this@MainActivity, SettingsActivity::class.java)
+						startActivity(intent)
+					},
+				),
+			)
+		}
+		GlassMenuDialog.show(
+			context = this,
+			title = "$panelName Options",
+			subtitle = "v${io.github.yomitsuapp.yomitsu.BuildConfig.VERSION_NAME} • Instant apply",
+			illustrationRes = illus,
+			accentHex = palette.primaryHex,
+			secondaryHex = palette.secondaryHex,
+			actions = actions,
+		)
+	}
+
+	private fun renderMainOverlays() {
+		val host = viewBinding.overlayHostCompose ?: return
+		val anim = pendingStartupAnim
+		val showGlobalOnboarding = anim == null && !onboardingManager.globalCompleted.value
+		val update = if (anim == null && !showGlobalOnboarding) pendingUpdateModal else null
+		if (anim == null && !showGlobalOnboarding && update == null) {
+			host.visibility = View.GONE
+			host.setContent {}
+			return
+		}
+		host.visibility = View.VISIBLE
+		host.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+		host.setContent {
+			when {
+				anim != null -> StartupAnimationOverlay(
+					animation = anim,
+					config = startupAnimationPrefs.config.value,
+					onFinished = {
+						pendingStartupAnim = null
+						renderMainOverlays()
+					},
+				)
+				showGlobalOnboarding -> GlobalOnboardingOverlay(
+					initialUsername = matrixClient.getPreferredUsername(),
+					onStartExploring = { chosenName ->
+						if (!chosenName.isNullOrBlank()) {
+							matrixClient.savePreferredUsername(chosenName)
+							communitySettings.nickname = chosenName
+						}
+						onboardingManager.markGlobalCompleted()
+						renderMainOverlays()
+					},
+					onSkipAsGuest = {
+						onboardingManager.markGlobalCompleted()
+						renderMainOverlays()
+					},
+				)
+				update != null -> AutoUpdateModalOverlay(
+					version = update,
+					onDismiss = {
+						pendingUpdateModal = null
+						renderMainOverlays()
+					},
+				)
+			}
+		}
+	}
+
+	private fun renderPanelOnboardingBanner(world: MediaWorld?) {
+		val slot = viewBinding.panelOnboardingSlot ?: return
+		if (world == null || onboardingManager.isPanelCompleted(world.id)) {
+			slot.visibility = View.GONE
+			slot.setContent {}
+			return
+		}
+		val tips = when (world) {
+			MediaWorld.ONE_NOVEL -> listOf(
+				"Direct links to YouTube, Dailymotion, Patreon & BuyMeACoffee in Sources",
+				"Use + Add Sources to pin your custom translation portals",
+			)
+			MediaWorld.NOVEL -> listOf(
+				"Continuous auto-appending chapter reader — scroll down to keep reading",
+				"Use 3-dot glass menu for typography, TTS & instant switching",
+			)
+			MediaWorld.COMIC -> listOf(
+				"Switch cleanly between Manga/Manhwa/Manhua and Hentai 18+ sources",
+				"Full Kotatsu-Redo reader & settings isolated inside YoMiTsu Comic",
+			)
+			MediaWorld.ANIME -> listOf(
+				"Top Video Player with Server Dropdown & Pills + Download links",
+				"Switch Episode lists between Compact, List, Button & Icon views",
+			)
+			MediaWorld.DONGHUA -> listOf(
+				"Multi-server native Media3 streaming with Lights Off theater mode",
+				"Embedded live Matrix discussion below every episode list",
+			)
+			MediaWorld.DRAMA -> listOf(
+				"Asian series with episode view switcher & Auto-Play Next Episode",
+				"Tap Download to open extracted mirror links in the in-app browser",
+			)
+		}
+		slot.visibility = View.VISIBLE
+		slot.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+		slot.setContent {
+			PanelOnboardingBanner(
+				title = world.headerTitle,
+				subtitle = world.badgeText,
+				tips = tips,
+				illustrationRes = world.illustrationRes,
+				accentHex = world.accentHex,
+				secondaryHex = world.secondaryHex,
+				onDismiss = {
+					onboardingManager.markPanelCompleted(world.id)
+					renderPanelOnboardingBanner(world)
+				},
+			)
 		}
 	}
 
@@ -559,12 +830,21 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 		val typeMask = WindowInsetsCompat.Type.systemBars()
 		val barsInsets = insets.getInsets(typeMask)
 		val searchBarDefaultMargin = resources.getDimensionPixelOffset(materialR.dimen.m3_searchbar_margin_horizontal)
-		viewBinding.searchBar.updateLayoutParams<MarginLayoutParams> {
-			marginEnd = searchBarDefaultMargin + barsInsets.end(v)
-			marginStart = if (viewBinding.navRail != null) {
-				searchBarDefaultMargin
-			} else {
-				searchBarDefaultMargin + barsInsets.start(v)
+		val topBarRow = viewBinding.topBarRow
+		if (topBarRow != null) {
+			val baseH = (10 * resources.displayMetrics.density).toInt()
+			topBarRow.updatePadding(
+				left = baseH + barsInsets.start(v),
+				right = baseH + barsInsets.end(v),
+			)
+		} else {
+			viewBinding.searchBar.updateLayoutParams<MarginLayoutParams> {
+				marginEnd = searchBarDefaultMargin + barsInsets.end(v)
+				marginStart = if (viewBinding.navRail != null) {
+					searchBarDefaultMargin
+				} else {
+					searchBarDefaultMargin + barsInsets.start(v)
+				}
 			}
 		}
 		viewBinding.bottomNav?.let { nav ->

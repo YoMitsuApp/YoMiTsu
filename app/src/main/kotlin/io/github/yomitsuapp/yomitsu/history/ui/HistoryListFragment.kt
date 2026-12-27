@@ -47,15 +47,23 @@ class HistoryListFragment : MangaListFragment() {
 			io.github.yomitsuapp.yomitsu.core.model.MediaWorld.DRAMA.id to "Drama",
 			io.github.yomitsuapp.yomitsu.core.prefs.MediaPanelStore.CATEGORY_TRACKING to "Tracking",
 		)
-		binding.buttonHistoryCategory.setOnClickListener { anchor ->
-			val popup = android.widget.PopupMenu(requireContext(), anchor)
-			categories.forEachIndexed { idx, (_, label) -> popup.menu.add(0, idx, idx, label) }
-			popup.setOnMenuItemClickListener { item ->
-				val (catKey, _) = categories[item.itemId]
-				viewModel.setHistoryCategoryFilter(catKey)
-				true
-			}
-			popup.show()
+		binding.buttonHistoryCategory.setOnClickListener {
+			val activeCat = viewModel.historyCategoryFilter.value
+			io.github.yomitsuapp.yomitsu.core.ui.menu.GlassMenuDialog.show(
+				context = requireContext(),
+				title = "Filter Global History",
+				subtitle = "Choose a panel category",
+				illustrationRes = R.drawable.portal_yomitsu_tracker,
+				accentHex = 0xFF38BDF8L,
+				secondaryHex = 0xFFF5C542L,
+				actions = categories.map { (catKey, label) ->
+					io.github.yomitsuapp.yomitsu.core.ui.menu.GlassMenuAction(
+						label = label,
+						selected = catKey == activeCat,
+						onClick = { viewModel.setHistoryCategoryFilter(catKey) },
+					)
+				},
+			)
 		}
 		binding.buttonModeCard.setOnClickListener { viewModel.setListMode(io.github.yomitsuapp.yomitsu.core.prefs.ListMode.LIST) }
 		binding.buttonModeGrid.setOnClickListener { viewModel.setListMode(io.github.yomitsuapp.yomitsu.core.prefs.ListMode.GRID) }

@@ -37,9 +37,13 @@ import dagger.hilt.android.AndroidEntryPoint
 import io.github.yomitsuapp.parsers.model.Manga
 import io.github.yomitsuapp.parsers.model.MangaChapter
 import io.github.yomitsuapp.parsers.model.MangaPage
+import io.github.yomitsuapp.yomitsu.BuildConfig
 import io.github.yomitsuapp.yomitsu.R
 import io.github.yomitsuapp.yomitsu.core.model.mediaWorld
 import io.github.yomitsuapp.yomitsu.core.nav.AppRouter
+import io.github.yomitsuapp.yomitsu.core.ui.menu.GlassMenuAction
+import io.github.yomitsuapp.yomitsu.core.ui.menu.GlassMenuDialog
+import io.github.yomitsuapp.yomitsu.discussion.ui.GlobalDiscussionActivity
 import io.github.yomitsuapp.yomitsu.core.nav.MangaIntent
 import io.github.yomitsuapp.yomitsu.core.nav.ReaderIntent
 import io.github.yomitsuapp.yomitsu.core.parser.MangaDataRepository
@@ -95,8 +99,10 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 	private var allChapters: List<MangaChapter> = emptyList()
 	private var currentChapter: MangaChapter? = null
 	private var servers: List<MangaPage> = emptyList()
+	private var downloadLinks: List<MangaPage> = emptyList()
 	private var selectedServerIndex: Int = 0
 	private var lightsOff: Boolean = false
+	private var episodeViewMode: String = "list" // compact | list | button | icon
 	private val watchComments = mutableStateListOf<ThreadedCommentItem>()
 
 	override fun onCreate(savedInstanceState: Bundle?) {
@@ -113,6 +119,18 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 		viewBinding.buttonDownload.setOnClickListener { openDownloadInAppBrowser() }
 		viewBinding.buttonPrevEpisode.setOnClickListener { stepEpisode(-1) }
 		viewBinding.buttonNextEpisode.setOnClickListener { stepEpisode(+1) }
+		viewBinding.buttonOpenMatrixRoom.setOnClickListener {
+			val m = manga ?: return@setOnClickListener
+			val epLabel = currentChapter?.title ?: "Watch"
+			startActivity(
+				GlobalDiscussionActivity.newIntent(
+					this,
+					panelId = "series_${m.id}",
+					roomTitle = "${m.title} • $epLabel",
+				),
+			)
+		}
+		renderEpisodeViewModePills()
 
 		systemUiController.setSystemUiVisible(true)
 		initPlayer()
@@ -127,7 +145,7 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 
 	private fun initPlayer() {
 		val dataSourceFactory = DefaultHttpDataSource.Factory()
-			.setUserAgent("YoMiTsu/5.0.1 (Android; Media3)")
+			.setUserAgent("YoMiTsu/${BuildConfig.VERSION_NAME} (Android; Media3)")
 			.setAllowCrossProtocolRedirects(true)
 		val exo = ExoPlayer.Builder(this)
 			.setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
@@ -202,13 +220,18 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 		lifecycleScope.launch {
 			viewBinding.progressLoading.isVisible = true
 			viewBinding.fallbackPanel.isVisible = false
-			val pages = withContext(Dispatchers.IO) {
+			val allPages = withContext(Dispatchers.IO) {
 				runCatching { repo.getPages(chapter) }.getOrDefault(emptyList())
 			}
-			servers = pages
-			val hasDownload = pages.any { it.url.contains("download", true) || it.url.contains(".mp4", true) } || chapter.url.startsWith("http")
+			// Split extracted download links ("dl:" prefix from yomitsu-parsers) from streaming servers
+			val dls = allPages.filter { it.url.startsWith("dl:") }.map { it.copy(url = it.url.removePrefix("dl:")) }
+			val streams = allPages.filterNot { it.url.startsWith("dl:") }
+			downloadLinks = dls
+			servers = if (streams.isNotEmpty()) streams else allPages
+			renderServerPills()
+			val hasDownload = downloadLinks.isNotEmpty() || servers.any { it.url.contains("download", true) || it.url.contains(".mp4", true) } || chapter.url.startsWith("http")
 			viewBinding.buttonDownload.isVisible = hasDownload
-			if (pages.isEmpty()) {
+			if (servers.isEmpty()) {
 				showFallback(getString(R.string.video_playback_error))
 				return@launch
 			}
@@ -229,6 +252,7 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 		selectedServerIndex = index
 		val serverLabel = serverDisplayName(index, page)
 		viewBinding.buttonServer.text = "$serverLabel ▾"
+		renderServerPills()
 		viewBinding.fallbackPanel.isVisible = false
 		viewBinding.progressLoading.isVisible = true
 
@@ -256,15 +280,87 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 	}
 
 	private fun showServerMenu(anchor: View) {
-		val popup = PopupMenu(this, anchor)
+		val world = manga?.mediaWorld
+		GlassMenuDialog.show(
+			context = this,
+			title = "Select Streaming Server",
+			subtitle = "${servers.size} mirror(s) available",
+			illustrationRes = world?.illustrationRes ?: R.drawable.portal_donghua,
+			accentHex = world?.accentHex ?: 0xFF2ECC71L,
+			secondaryHex = world?.secondaryHex ?: 0xFFF5C542L,
+			actions = servers.mapIndexed { idx, page ->
+				GlassMenuAction(
+					label = serverDisplayName(idx, page),
+					subtitle = page.url.removePrefix("https://").substringBefore("/"),
+					selected = idx == selectedServerIndex,
+					onClick = { playServer(idx) },
+				)
+			},
+		)
+	}
+
+	private fun renderServerPills() {
+		val row = viewBinding.serverPillsContainer
+		row.removeAllViews()
+		val d = resources.displayMetrics.density
+		fun dp(v: Int): Int = (v * d).toInt()
+		val accent = manga?.mediaWorld?.accentHex?.toInt() ?: Color.parseColor("#38BDF8")
 		servers.forEachIndexed { idx, page ->
-			popup.menu.add(0, idx, idx, serverDisplayName(idx, page))
+			val active = idx == selectedServerIndex
+			val pill = TextView(this).apply {
+				text = serverDisplayName(idx, page)
+				textSize = 11f
+				setTypeface(typeface, if (active) Typeface.BOLD else Typeface.NORMAL)
+				setTextColor(if (active) Color.parseColor("#0A0A10") else Color.WHITE)
+				setPadding(dp(12), dp(6), dp(12), dp(6))
+				background = GradientDrawable().apply {
+					shape = GradientDrawable.RECTANGLE
+					cornerRadius = 999f
+					setColor(if (active) accent else Color.parseColor("#181B2B"))
+					setStroke(dp(1), if (active) accent else Color.parseColor("#3A3D58"))
+				}
+				layoutParams = LinearLayout.LayoutParams(
+					ViewGroup.LayoutParams.WRAP_CONTENT,
+					ViewGroup.LayoutParams.WRAP_CONTENT,
+				).apply { marginEnd = dp(6) }
+				setOnClickListener { playServer(idx) }
+			}
+			row.addView(pill)
 		}
-		popup.setOnMenuItemClickListener { item ->
-			playServer(item.itemId)
-			true
+	}
+
+	private fun renderEpisodeViewModePills() {
+		val row = viewBinding.episodeViewModeContainer
+		row.removeAllViews()
+		val d = resources.displayMetrics.density
+		fun dp(v: Int): Int = (v * d).toInt()
+		val modes = listOf("compact" to "Cmp", "list" to "List", "button" to "Btn", "icon" to "Icon")
+		modes.forEach { (id, label) ->
+			val active = id == episodeViewMode
+			val chip = TextView(this).apply {
+				text = label
+				textSize = 10.5f
+				setTypeface(typeface, if (active) Typeface.BOLD else Typeface.NORMAL)
+				setTextColor(if (active) Color.parseColor("#0A0A10") else Color.parseColor("#D0C9DF"))
+				setPadding(dp(9), dp(4), dp(9), dp(4))
+				background = GradientDrawable().apply {
+					shape = GradientDrawable.RECTANGLE
+					cornerRadius = 999f
+					setColor(if (active) Color.parseColor("#38BDF8") else Color.parseColor("#181B2B"))
+					setStroke(dp(1), if (active) Color.parseColor("#38BDF8") else Color.parseColor("#3A3D58"))
+				}
+				layoutParams = LinearLayout.LayoutParams(
+					ViewGroup.LayoutParams.WRAP_CONTENT,
+					ViewGroup.LayoutParams.WRAP_CONTENT,
+				).apply { marginStart = dp(4) }
+				setOnClickListener {
+					episodeViewMode = id
+					renderEpisodeViewModePills()
+					renderEpisodesList()
+				}
+			}
+			row.addView(chip)
 		}
-		popup.show()
 	}
 
 	private fun toggleLightsOff() {
@@ -286,41 +382,109 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 		fun dp(v: Int): Int = (v * d).toInt()
 		val currentId = currentChapter?.id
 		val accent = manga?.mediaWorld?.accentHex?.toInt() ?: Color.parseColor("#8B5CF6")
-
-		allChapters.take(120).forEachIndexed { idx, ch ->
-			val active = ch.id == currentId
-			val row = LinearLayout(this).apply {
-				orientation = LinearLayout.HORIZONTAL
-				gravity = Gravity.CENTER_VERTICAL
-				setPadding(dp(14), dp(12), dp(14), dp(12))
-				background = GradientDrawable().apply {
-					shape = GradientDrawable.RECTANGLE
-					cornerRadius = 14f * d
-					setColor(if (active) Color.parseColor("#3B3560") else Color.parseColor("#161826"))
-					setStroke(dp(1), if (active) accent else Color.parseColor("#2A2D42"))
+		val items = allChapters.take(180)
+		when (episodeViewMode) {
+			"button", "icon" -> {
+				val cols = if (episodeViewMode == "icon") 4 else 3
+				items.chunked(cols).forEach { chunk ->
+					val rowLine = LinearLayout(this).apply {
+						orientation = LinearLayout.HORIZONTAL
+						layoutParams = LinearLayout.LayoutParams(
+							ViewGroup.LayoutParams.MATCH_PARENT,
+							ViewGroup.LayoutParams.WRAP_CONTENT,
+						).apply { bottomMargin = dp(8) }
+					}
+					chunk.forEach { ch ->
+						val active = ch.id == currentId
+						val epNum = ch.title?.let { Regex("(\\d+)").find(it)?.groupValues?.getOrNull(1) } ?: "${items.indexOf(ch) + 1}"
+						val btn = TextView(this).apply {
+							text = if (episodeViewMode == "icon") "▶ $epNum" else (ch.title ?: "Ep $epNum").take(14)
+							textSize = 11.5f
+							gravity = Gravity.CENTER
+							setTypeface(typeface, if (active) Typeface.BOLD else Typeface.NORMAL)
+							setTextColor(if (active) Color.parseColor("#0A0A10") else Color.WHITE)
+							setPadding(dp(8), dp(10), dp(8), dp(10))
+							background = GradientDrawable().apply {
+								shape = GradientDrawable.RECTANGLE
+								cornerRadius = 12f * d
+								setColor(if (active) accent else Color.parseColor("#181A2A"))
+								setStroke(dp(1), if (active) accent else Color.parseColor("#2E3148"))
+							}
+							layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+								marginEnd = dp(6)
+							}
+							setOnClickListener { playChapter(ch) }
+						}
+						rowLine.addView(btn)
+					}
+					repeat(cols - chunk.size) {
+						rowLine.addView(View(this).apply {
+							layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+						})
+					}
+					container.addView(rowLine)
 				}
-				layoutParams = LinearLayout.LayoutParams(
-					ViewGroup.LayoutParams.MATCH_PARENT,
-					ViewGroup.LayoutParams.WRAP_CONTENT,
-				).apply { bottomMargin = dp(8) }
-				setOnClickListener { playChapter(ch) }
 			}
-			val playIcon = TextView(this).apply {
-				text = if (active) "▶" else "▷"
-				textSize = 15f
-				setTextColor(if (active) Color.WHITE else Color.parseColor("#B5AFC8"))
-				layoutParams = LinearLayout.LayoutParams(dp(28), ViewGroup.LayoutParams.WRAP_CONTENT)
+			"compact" -> {
+				items.forEachIndexed { idx, ch ->
+					val active = ch.id == currentId
+					val row = TextView(this).apply {
+						text = "${if (active) "▶ " else ""}${ch.title ?: "Episode ${idx + 1}"}"
+						textSize = 12.5f
+						setTypeface(typeface, if (active) Typeface.BOLD else Typeface.NORMAL)
+						setTextColor(if (active) accent else Color.WHITE)
+						setPadding(dp(12), dp(8), dp(12), dp(8))
+						background = GradientDrawable().apply {
+							shape = GradientDrawable.RECTANGLE
+							cornerRadius = 10f * d
+							setColor(if (active) Color.parseColor("#2A2644") else Color.parseColor("#131522"))
+						}
+						layoutParams = LinearLayout.LayoutParams(
+							ViewGroup.LayoutParams.MATCH_PARENT,
+							ViewGroup.LayoutParams.WRAP_CONTENT,
+						).apply { bottomMargin = dp(4) }
+						setOnClickListener { playChapter(ch) }
+					}
+					container.addView(row)
+				}
 			}
-			row.addView(playIcon)
-			val titleTv = TextView(this).apply {
-				text = ch.title ?: "Episode ${idx + 1}"
-				textSize = 13.5f
-				setTypeface(typeface, if (active) Typeface.BOLD else Typeface.NORMAL)
-				setTextColor(Color.WHITE)
-				layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+			else -> {
+				items.forEachIndexed { idx, ch ->
+					val active = ch.id == currentId
+					val row = LinearLayout(this).apply {
+						orientation = LinearLayout.HORIZONTAL
+						gravity = Gravity.CENTER_VERTICAL
+						setPadding(dp(14), dp(12), dp(14), dp(12))
+						background = GradientDrawable().apply {
+							shape = GradientDrawable.RECTANGLE
+							cornerRadius = 14f * d
+							setColor(if (active) Color.parseColor("#3B3560") else Color.parseColor("#161826"))
+							setStroke(dp(1), if (active) accent else Color.parseColor("#2A2D42"))
+						}
+						layoutParams = LinearLayout.LayoutParams(
+							ViewGroup.LayoutParams.MATCH_PARENT,
+							ViewGroup.LayoutParams.WRAP_CONTENT,
+						).apply { bottomMargin = dp(8) }
+						setOnClickListener { playChapter(ch) }
+					}
+					val playIcon = TextView(this).apply {
+						text = if (active) "▶" else "▷"
+						textSize = 15f
+						setTextColor(if (active) Color.WHITE else Color.parseColor("#B5AFC8"))
+						layoutParams = LinearLayout.LayoutParams(dp(28), ViewGroup.LayoutParams.WRAP_CONTENT)
+					}
+					row.addView(playIcon)
+					val titleTv = TextView(this).apply {
+						text = ch.title ?: "Episode ${idx + 1}"
+						textSize = 13.5f
+						setTypeface(typeface, if (active) Typeface.BOLD else Typeface.NORMAL)
+						setTextColor(Color.WHITE)
+						layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+					}
+					row.addView(titleTv)
+					container.addView(row)
+				}
 			}
-			row.addView(titleTv)
-			container.addView(row)
 		}
 	}
 
@@ -333,11 +497,11 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 			watchComments.add(
 				ThreadedCommentItem(
 					id = "seed_${detailed.id}",
-					authorTag = "Midnight Neko#core",
-					body = "Discussing ${detailed.title}. Tap Reply to start a thread or toggle the eye icon for spoilers!",
+					authorTag = "@shadowknightak:matrix.org",
+					body = "Discussing ${detailed.title}. Tap Reply to start a thread or Open Live Matrix Room above!",
 					timestamp = "Pinned",
 					upVotes = 3,
-					avatarRes = R.drawable.ic_neko_digital_neko,
+					avatarRes = R.drawable.ic_emblem_main,
 				),
 			)
 		}
@@ -383,7 +547,7 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 						timestamp = "Just now",
 						isSpoiler = isSpoiler,
 						parentId = parentId,
-						avatarRes = R.drawable.ic_neko_night_streamer,
+						avatarRes = R.drawable.avatar_hd_anime,
 					)
 					watchComments.add(item)
 					saveWatchComment(key, item)
@@ -458,7 +622,28 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 	}
 
 	private fun openDownloadInAppBrowser() {
-		val dl = servers.firstOrNull { it.url.contains("download", true) || it.url.contains(".mp4", true) }?.url
+		if (downloadLinks.size > 1) {
+			val world = manga?.mediaWorld
+			GlassMenuDialog.show(
+				context = this,
+				title = "Download Links",
+				subtitle = "${downloadLinks.size} extracted mirror(s)",
+				illustrationRes = world?.illustrationRes ?: R.drawable.portal_donghua,
+				accentHex = 0xFF2ECC71L,
+				secondaryHex = 0xFFF5C542L,
+				actions = downloadLinks.mapIndexed { idx, dl ->
+					GlassMenuAction(
+						label = "Download Mirror ${idx + 1}",
+						subtitle = dl.url.removePrefix("https://").substringBefore("/"),
+						iconRes = R.drawable.ic_download,
+						onClick = { startActivity(AppRouter.browserIntent(this, dl.url, manga?.source, "Download")) },
+					)
+				},
+			)
+			return
+		}
+		val dl = downloadLinks.firstOrNull()?.url
+			?: servers.firstOrNull { it.url.contains("download", true) || it.url.contains(".mp4", true) }?.url
 			?: currentChapter?.url ?: return
 		startActivity(AppRouter.browserIntent(this, dl, manga?.source, "Download"))
 	}

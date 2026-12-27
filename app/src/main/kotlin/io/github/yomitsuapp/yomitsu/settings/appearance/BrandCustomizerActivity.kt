@@ -153,15 +153,14 @@ private fun BrandCustomizerScreen(
 					Text("Updates the center Portal anchor across Main Panel & all 7 Worlds.", color = Color(0xFFC8C1D8), fontSize = 11.sp)
 					Spacer(Modifier.height(12.dp))
 					Row(
-						modifier = Modifier
-							.fillMaxWidth()
-							.horizontalScroll(rememberScrollState()),
-						horizontalArrangement = Arrangement.spacedBy(10.dp),
+						modifier = Modifier.fillMaxWidth(),
+						horizontalArrangement = Arrangement.spacedBy(6.dp),
 					) {
 						PortalShape.entries.forEach { shape ->
 							val selected = portalShape == shape
 							Column(
 								modifier = Modifier
+									.weight(1f)
 									.clip(RoundedCornerShape(14.dp))
 									.background(if (selected) liveAccent.copy(alpha = 0.24f) else Color(0x66121420))
 									.border(
@@ -170,11 +169,11 @@ private fun BrandCustomizerScreen(
 										RoundedCornerShape(14.dp),
 									)
 									.clickable { brandThemeManager.setPortalShape(shape) }
-									.padding(horizontal = 12.dp, vertical = 10.dp),
+									.padding(horizontal = 4.dp, vertical = 10.dp),
 								horizontalAlignment = Alignment.CenterHorizontally,
 							) {
-								Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-									Canvas(modifier = Modifier.size(40.dp)) {
+								Box(modifier = Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+									Canvas(modifier = Modifier.size(36.dp)) {
 										if (shape == PortalShape.CIRCLE) {
 											drawCircle(liveAccent.copy(alpha = 0.25f))
 											drawCircle(liveAccent, style = Stroke(3f))
@@ -208,7 +207,7 @@ private fun BrandCustomizerScreen(
 										painter = painterResource(R.drawable.ic_emblem_main),
 										contentDescription = shape.label,
 										modifier = Modifier
-											.size(26.dp)
+											.size(24.dp)
 											.clip(shape.toComposeShape()),
 										contentScale = ContentScale.Crop,
 									)
@@ -217,7 +216,8 @@ private fun BrandCustomizerScreen(
 								Text(
 									text = shape.label.substringBefore(" "),
 									color = if (selected) Color.White else Color(0xFFD0C9DF),
-									fontSize = 11.sp,
+									fontSize = 10.sp,
+									maxLines = 1,
 									fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
 								)
 							}

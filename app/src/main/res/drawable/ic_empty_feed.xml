@@ -1,11 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-	<item android:width="128dp" android:height="128dp">
-		<shape android:shape="rectangle">
-			<solid android:color="#161324" />
-			<corners android:radius="28dp" />
-			<stroke android:width="2dp" android:color="#C4A7E7" />
-		</shape>
-	</item>
-	<item android:drawable="@drawable/ic_neko_sakura_crescent" android:inset="8dp" />
-</layer-list>
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
+	android:gravity="center"
+	android:src="@drawable/empty_state_hd" />

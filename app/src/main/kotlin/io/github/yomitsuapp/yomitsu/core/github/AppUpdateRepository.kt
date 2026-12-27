@@ -39,7 +39,7 @@ class AppUpdateRepository @Inject constructor(
 	private val availableUpdate = MutableStateFlow<AppVersion?>(null)
 	private val releasesUrl = buildString {
 		append("https://api.github.com/repos/")
-		append(context.getString(R.string.github_updates_repo))
+		append(BuildConfig.GITHUB_UPDATES_REPO.ifBlank { context.getString(R.string.github_updates_repo) })
 		append("/releases?page=1&per_page=10")
 	}
 

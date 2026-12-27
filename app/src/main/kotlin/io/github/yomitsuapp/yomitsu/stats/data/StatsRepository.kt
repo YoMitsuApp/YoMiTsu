@@ -14,6 +14,8 @@ import io.github.yomitsuapp.yomitsu.core.db.entity.MangaPrefsEntity
 import io.github.yomitsuapp.yomitsu.core.db.entity.toManga
 import io.github.yomitsuapp.yomitsu.core.model.FavouriteCategory
 import io.github.yomitsuapp.yomitsu.core.model.MangaSource
+import io.github.yomitsuapp.yomitsu.core.model.MediaWorld
+import io.github.yomitsuapp.yomitsu.core.model.mediaWorld
 import io.github.yomitsuapp.yomitsu.core.model.getTitle
 import io.github.yomitsuapp.yomitsu.core.model.withOverride
 import io.github.yomitsuapp.yomitsu.core.prefs.AppSettings
@@ -102,6 +104,7 @@ class StatsRepository @Inject constructor(
 		range: StatsRange,
 		categories: List<FavouriteCategory>,
 		selectedCategories: Set<Long>,
+		panelWorld: MediaWorld? = null,
 	): StatsUiState {
 		val dao = db.getStatsDao()
 		val now = System.currentTimeMillis()
@@ -109,18 +112,21 @@ class StatsRepository @Inject constructor(
 		val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
 		val fromMillis = range.fromMillis(now, zone)
 
-		val rows = dao.getSessionRows(fromMillis, null, selectedCategories)
+		fun List<StatsSessionRow>.filterWorld(): List<StatsSessionRow> =
+			if (panelWorld == null) this else filter { MangaSource(it.source).mediaWorld == panelWorld }
+
+		val rows = dao.getSessionRows(fromMillis, null, selectedCategories).filterWorld()
 		val previousMinutes = when (range) {
 			StatsRange.ALL -> null
 			StatsRange.DAY -> {
 				val yesterdayStart = today.minusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-				val prevRows = dao.getSessionRows(yesterdayStart, fromMillis, selectedCategories)
+				val prevRows = dao.getSessionRows(yesterdayStart, fromMillis, selectedCategories).filterWorld()
 				(prevRows.sumOf { it.duration } / 60_000L).toInt()
 			}
 
 			else -> {
 				val spanMs = TimeUnit.DAYS.toMillis(range.days.toLong())
-				val prevRows = dao.getSessionRows((fromMillis - spanMs).coerceAtLeast(0L), fromMillis, selectedCategories)
+				val prevRows = dao.getSessionRows((fromMillis - spanMs).coerceAtLeast(0L), fromMillis, selectedCategories).filterWorld()
 				(prevRows.sumOf { it.duration } / 60_000L).toInt()
 			}
 		}
@@ -136,7 +142,7 @@ class StatsRepository @Inject constructor(
 
 		// Last 84 days activity (for lastSevenDays bars & streak dots)
 		val days84Start = today.minusDays(83).atStartOfDay(zone).toInstant().toEpochMilli()
-		val recentRows = if (fromMillis <= days84Start) rows else dao.getSessionRows(days84Start, null, selectedCategories)
+		val recentRows = if (fromMillis <= days84Start) rows else dao.getSessionRows(days84Start, null, selectedCategories).filterWorld()
 		val byDateDuration = HashMap<LocalDate, Long>()
 		val byDatePages = HashMap<LocalDate, Int>()
 		val hourlyMs = LongArray(24)
@@ -159,8 +165,12 @@ class StatsRepository @Inject constructor(
 			)
 		}
 
-		// Streaks from all recorded reading dates
-		val allTimestamps = dao.getAllSessionTimestamps()
+		// Streaks from filtered recorded reading dates (panel-scoped when panelWorld != null)
+		val allTimestamps = if (panelWorld == null) {
+			dao.getAllSessionTimestamps()
+		} else {
+			dao.getSessionRows(0L, null, selectedCategories).filterWorld().filter { it.duration > 0L }.map { it.startedAt }.sorted()
+		}
 		val activeDates = allTimestamps.mapTo(HashSet()) { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
 		var currentStreak = 0
 		var cursor = if (today in activeDates) today else today.minusDays(1)

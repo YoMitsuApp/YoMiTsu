@@ -153,10 +153,10 @@ class ExploreFragment :
 			container.removeAllViews()
 			val d = resources.displayMetrics.density
 			val builtins = listOf(
-				Triple("YouTube", "https://www.youtube.com/@ShadowKnightAK", 0xFFFF4D5EL),
-				Triple("Dailymotion", "https://www.dailymotion.com", 0xFF38BDF8L),
-				Triple("Patreon", "https://www.patreon.com/shadowknightak", 0xFFFB923CL),
-				Triple("BuyMeACoffee", "https://buymeacoffee.com/shadowknightak", 0xFFF5C542L),
+				Triple("YouTube", "https://www.youtube.com/channel/UCYbxMgm7-zuEc5Y58L3KbLA/", 0xFFFF4D5EL),
+				Triple("Dailymotion", "https://www.dailymotion.com/user/ONENOVEL", 0xFF38BDF8L),
+				Triple("Patreon", "https://www.patreon.com/cw/Shadow_Knight_AK", 0xFFFB923CL),
+				Triple("BuyMeACoffee", "https://buymeacoffee.com/shadow_knight_ak", 0xFFF5C542L),
 			)
 			val all = builtins + customList.map { Triple(it.first, it.second, 0xFF2CE6C8L) }
 			all.forEach { (name, url, color) ->
@@ -254,26 +254,32 @@ class ExploreFragment :
 
 	private fun showPresetsPopup(anchor: View) {
 		val presets = viewModel.presets.value
-		val popup = PopupMenu(requireContext(), anchor)
-		popup.menu.add(Menu.NONE, 0, 0, R.string.default_sources)
-		presets.forEachIndexed { index, preset ->
-			popup.menu.add(Menu.NONE, index + 1, index + 1, preset.title)
-		}
-		popup.setOnMenuItemClickListener { menuItem ->
-			val position = menuItem.itemId
-			if (position == 0) {
-				viewModel.setActivePreset(0L)
-			} else {
-				val preset = presets[position - 1]
-				if (viewModel.activePresetId == preset.id) {
-					viewModel.setActivePreset(0L)
-				} else {
-					viewModel.setActivePreset(preset.id)
-				}
-			}
-			true
-		}
-		popup.show()
+		val world = viewModel.activeWorld.value
+		val activeId = viewModel.activePresetId
+		io.github.yomitsuapp.yomitsu.core.ui.menu.GlassMenuDialog.show(
+			context = requireContext(),
+			title = "Source Presets",
+			subtitle = "Switch curated source groups",
+			illustrationRes = world?.illustrationRes ?: R.drawable.portal_comic,
+			accentHex = world?.accentHex ?: 0xFF9D4EDDL,
+			secondaryHex = world?.secondaryHex ?: 0xFFF5C542L,
+			actions = listOf(
+				io.github.yomitsuapp.yomitsu.core.ui.menu.GlassMenuAction(
+					label = getString(R.string.default_sources),
+					selected = activeId == 0L,
+					onClick = { viewModel.setActivePreset(0L) },
+				),
+			) + presets.map { preset ->
+				io.github.yomitsuapp.yomitsu.core.ui.menu.GlassMenuAction(
+					label = preset.title,
+					selected = activeId == preset.id,
+					onClick = {
+						if (activeId == preset.id) viewModel.setActivePreset(0L)
+						else viewModel.setActivePreset(preset.id)
+					},
+				)
+			},
+		)
 	}
 
 	override fun onItemClick(item: MangaSourceItem, view: View) {

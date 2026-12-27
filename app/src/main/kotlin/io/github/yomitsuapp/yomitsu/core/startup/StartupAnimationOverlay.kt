@@ -157,14 +157,14 @@ fun StartupAnimationOverlay(
 		) {
 			Box(
 				modifier = Modifier
-					.size(116.dp)
+					.size(124.dp)
 					.scale(iconScale)
 					.alpha((p * 1.8f).coerceIn(0f, 1f))
-					.clip(RoundedCornerShape(28.dp)),
+					.clip(RoundedCornerShape(30.dp)),
 				contentAlignment = Alignment.Center,
 			) {
 				Image(
-					painter = painterResource(animation.previewIconRes),
+					painter = painterResource(io.github.yomitsuapp.yomitsu.R.drawable.ic_emblem_main),
 					contentDescription = animation.title,
 					modifier = Modifier.fillMaxSize(),
 				)

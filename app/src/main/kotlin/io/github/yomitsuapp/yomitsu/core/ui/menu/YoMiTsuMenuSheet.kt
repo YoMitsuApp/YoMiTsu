@@ -51,6 +51,7 @@ import androidx.fragment.app.FragmentManager
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import dagger.hilt.android.AndroidEntryPoint
+import io.github.yomitsuapp.yomitsu.BuildConfig
 import io.github.yomitsuapp.yomitsu.R
 import io.github.yomitsuapp.yomitsu.core.model.MediaWorld
 import io.github.yomitsuapp.yomitsu.core.model.mediaWorld
@@ -170,7 +171,7 @@ class YoMiTsuMenuSheet : BottomSheetDialogFragment() {
 									fontWeight = FontWeight.ExtraBold,
 								)
 								Text(
-									text = if (world == null) "Global Command Menu • v5.0.1" else "Panel Menu • Strict Isolation",
+									text = if (world == null) "Global Command Menu • v${BuildConfig.VERSION_NAME}" else "Panel Menu • v${BuildConfig.VERSION_NAME} • Isolated",
 									color = secondary,
 									fontSize = 11.sp,
 									fontWeight = FontWeight.Medium,

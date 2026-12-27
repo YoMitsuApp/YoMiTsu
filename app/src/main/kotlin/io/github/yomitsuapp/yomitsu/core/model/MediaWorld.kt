@@ -135,10 +135,10 @@ enum class MediaWorld(
 
 	companion object {
 		val ONE_NOVEL_SUPPORT_PILLS = listOf(
-			SupportPill("BuyMeACoffee", "https://buymeacoffee.com/shadowknightak", 0xFFF5C542),
-			SupportPill("YouTube", "https://www.youtube.com/@ShadowKnightAK", 0xFFFF4D5E),
-			SupportPill("Patreon", "https://www.patreon.com/shadowknightak", 0xFFFB923C),
-			SupportPill("Dailymotion", "https://www.dailymotion.com", 0xFF38BDF8),
+			SupportPill("YouTube", "https://www.youtube.com/channel/UCYbxMgm7-zuEc5Y58L3KbLA/", 0xFFFF4D5E),
+			SupportPill("Dailymotion", "https://www.dailymotion.com/user/ONENOVEL", 0xFF38BDF8),
+			SupportPill("Patreon", "https://www.patreon.com/cw/Shadow_Knight_AK", 0xFFFB923C),
+			SupportPill("BuyMeACoffee", "https://buymeacoffee.com/shadow_knight_ak", 0xFFF5C542),
 			SupportPill("Discord", "https://discord.gg", 0xFF5865F2),
 			SupportPill("Telegram", "https://t.me/+QL-ESawMITQ0M2I1", 0xFF2AABEE),
 		)

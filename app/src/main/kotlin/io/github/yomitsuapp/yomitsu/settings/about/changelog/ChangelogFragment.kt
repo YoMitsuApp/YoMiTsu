@@ -70,6 +70,23 @@ private data class ReleaseCard(
 
 private val Releases = listOf(
 	ReleaseCard(
+		version = "v${io.github.yomitsuapp.yomitsu.BuildConfig.VERSION_NAME}",
+		codename = "Matrix Live, Modular Streaming & HD Brand",
+		date = "2026-12-27",
+		iconRes = R.drawable.ic_emblem_main,
+		highlights = listOf(
+			ChangeBullet(ChangeBadge.NEW, "Pure-Kotlin Matrix (matrix.org) live public panel/series/episode rooms + Private Chats & Invites tab with bottom-pinned imePadding() composer."),
+			ChangeBullet(ChangeBadge.NEW, "One-time game-style illustrated Global & Per-Panel onboarding cards + automatic cold-start GitHub Release in-app APK updater."),
+			ChangeBullet(ChangeBadge.NEW, "Upgraded 29 modular YoMiTsu streaming parsers (KissKH JSON API + Base64 AnimeShinobi mirror decoder + download link extraction)."),
+			ChangeBullet(ChangeBadge.NEW, "Watch Screen episode view mode switcher (Compact, List, Button, Icon), quick server pills, download mirror picker & live Matrix room button."),
+			ChangeBullet(ChangeBadge.NEW, "Full multi-nav YoMiTsu Tracker panel shell (Home, Feed, Portal, Sources, History + detached Discussion) across all 7 trackers."),
+			ChangeBullet(ChangeBadge.NEW, "Privacy-safe Telegram live install, 24h health heartbeat & next-launch crash reporter via BuildConfig secrets."),
+			ChangeBullet(ChangeBadge.IMPROVED, "Detached top bar brand lockup, HD non-star YoMiTsu emblem, HD empty/error artwork, YoMiTsu Heroes/Emblems avatars & frosted glass 3-dot menus."),
+			ChangeBullet(ChangeBadge.IMPROVED, "Dynamic BuildConfig.VERSION_NAME everywhere, real MediaWiki character portraits + 7 categorized lore cards & SQLite per-panel Statistics filtering."),
+			ChangeBullet(ChangeBadge.FIXED, "Portal Octagon right-edge clipping, Settings single-tap back-navigation & exact YoMiTsu One Novel creator links."),
+		),
+	),
+	ReleaseCard(
 		version = "v5.0.1",
 		codename = "Multi-World Glass Portal",
 		date = "2026-12-27",

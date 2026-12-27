@@ -20,6 +20,7 @@ class MainMenuProvider(
 	private val canShowMyCommentsInBar: (competingActionCount: Int) -> Boolean,
 	private val onMyCommentsMenuPrepared: (visible: Boolean, shownInBar: Boolean, unreadCount: Int) -> Unit,
 	private val onOpenHamburgerMenu: () -> Unit = {},
+	private val hideBarActions: () -> Boolean = { false },
 ) : MenuProvider {
 
 	override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
@@ -27,13 +28,15 @@ class MainMenuProvider(
 	}
 
 	override fun onPrepareMenu(menu: Menu) {
+		val hideInline = hideBarActions()
+		menu.findItem(R.id.action_hamburger_menu)?.isVisible = !hideInline
 		menu.findItem(R.id.action_incognito)?.isChecked =
 			viewModel.isIncognitoModeEnabled.value
 		val hasAppUpdate = viewModel.appUpdate.value != null
-		menu.findItem(R.id.action_app_update)?.isVisible = hasAppUpdate
+		menu.findItem(R.id.action_app_update)?.isVisible = hasAppUpdate && !hideInline
 
 		val myCommentsItem = menu.findItem(R.id.action_my_comments)
-		val enabled = isCommunityEnabled()
+		val enabled = isCommunityEnabled() && !hideInline
 		val unread = if (enabled) unreadRepliesCount().coerceAtLeast(0) else 0
 		if (myCommentsItem != null) {
 			myCommentsItem.isVisible = enabled
