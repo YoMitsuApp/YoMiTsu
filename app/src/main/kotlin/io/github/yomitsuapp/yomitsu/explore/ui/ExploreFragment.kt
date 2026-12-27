@@ -14,6 +14,7 @@ import android.view.ViewGroup
 import android.widget.PopupMenu
 import androidx.appcompat.view.ActionMode
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.isVisible
 import androidx.fragment.app.viewModels
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -22,6 +23,8 @@ import dagger.hilt.android.AndroidEntryPoint
 import io.github.yomitsuapp.yomitsu.R
 import io.github.yomitsuapp.yomitsu.core.exceptions.resolve.SnackbarErrorObserver
 import io.github.yomitsuapp.yomitsu.core.model.LocalMangaSource
+import io.github.yomitsuapp.yomitsu.core.model.MediaWorld
+import io.github.yomitsuapp.yomitsu.core.ui.widgets.GlowingPillStyle
 import io.github.yomitsuapp.yomitsu.core.nav.router
 import io.github.yomitsuapp.yomitsu.core.parser.external.ExternalMangaSource
 import io.github.yomitsuapp.yomitsu.core.ui.BaseFragment
@@ -87,6 +90,113 @@ class ExploreFragment :
 		addMenuProvider(ExploreMenuProvider(requireContext(), router))
 		binding.mediaPanelSwitcher.onDomainSelected = viewModel::selectDomain
 		viewModel.activeDomain.observe(viewLifecycleOwner, binding.mediaPanelSwitcher::setSelectedDomain)
+		viewModel.activeWorld.observe(viewLifecycleOwner) { world ->
+			binding.mediaPanelSwitcher.isVisible = world == null
+			val isComic = world == MediaWorld.COMIC || (world == null && viewModel.activeDomain.value == io.github.yomitsuapp.parsers.model.MediaDomain.COMIC)
+			val isAnime = world == MediaWorld.ANIME
+			val isOneNovel = world == MediaWorld.ONE_NOVEL
+			binding.comicTierChips.isVisible = isComic || isAnime
+			binding.oneNovelSourcesScroll.isVisible = isOneNovel
+			binding.fabAddSources.isVisible = isOneNovel
+			if (isComic) {
+				binding.chipComicGeneral.text = "Manga / Manhwa / Manhua"
+				binding.chipComic18plus.text = "Hentai 18+"
+			} else if (isAnime) {
+				binding.chipComicGeneral.text = "General"
+				binding.chipComic18plus.text = "18+"
+			}
+			if (world != null) {
+				io.github.yomitsuapp.yomitsu.core.ui.theme.GlassViewBackdrop.attach(
+					binding.root,
+					world.illustrationRes,
+					world.accentHex.toInt(),
+					scrimAlpha = 205,
+				)
+			}
+		}
+		binding.chipComic18plus.isVisible = !viewModel.isNsfwContentDisabled
+		binding.chipComicGeneral.setOnClickListener {
+			if (viewModel.activeWorld.value == MediaWorld.ANIME) {
+				viewModel.setAnimeShow18Plus(false)
+			} else {
+				viewModel.setComicShow18Plus(false)
+			}
+		}
+		binding.chipComic18plus.setOnClickListener {
+			if (viewModel.activeWorld.value == MediaWorld.ANIME) {
+				viewModel.setAnimeShow18Plus(true)
+			} else {
+				viewModel.setComicShow18Plus(true)
+			}
+		}
+		viewModel.comicShow18Plus.observe(viewLifecycleOwner) { show18Plus ->
+			if (viewModel.activeWorld.value != MediaWorld.ANIME) {
+				val safe18 = show18Plus && !viewModel.isNsfwContentDisabled
+				binding.chipComicGeneral.isChecked = !safe18
+				binding.chipComic18plus.isChecked = safe18
+				GlowingPillStyle.applyToChip(binding.chipComicGeneral, "Manga / Manhwa / Manhua", !safe18)
+				GlowingPillStyle.applyToChip(binding.chipComic18plus, "Hentai 18+", safe18)
+			}
+		}
+		viewModel.animeShow18Plus.observe(viewLifecycleOwner) { show18Plus ->
+			if (viewModel.activeWorld.value == MediaWorld.ANIME) {
+				val safe18 = show18Plus && !viewModel.isNsfwContentDisabled
+				binding.chipComicGeneral.isChecked = !safe18
+				binding.chipComic18plus.isChecked = safe18
+				GlowingPillStyle.applyToChip(binding.chipComicGeneral, "General", !safe18)
+				GlowingPillStyle.applyToChip(binding.chipComic18plus, "18+", safe18)
+			}
+		}
+		// YoMiTsu One Novel built-in YouTube, Dailymotion, Patreon, BuyMeACoffee + custom sources
+		viewModel.customOneNovelSources.observe(viewLifecycleOwner) { customList ->
+			val container = binding.oneNovelSourcesContainer
+			container.removeAllViews()
+			val d = resources.displayMetrics.density
+			val builtins = listOf(
+				Triple("YouTube", "https://www.youtube.com/@ShadowKnightAK", 0xFFFF4D5EL),
+				Triple("Dailymotion", "https://www.dailymotion.com", 0xFF38BDF8L),
+				Triple("Patreon", "https://www.patreon.com/shadowknightak", 0xFFFB923CL),
+				Triple("BuyMeACoffee", "https://buymeacoffee.com/shadowknightak", 0xFFF5C542L),
+			)
+			val all = builtins + customList.map { Triple(it.first, it.second, 0xFF2CE6C8L) }
+			all.forEach { (name, url, color) ->
+				val chip = com.google.android.material.chip.Chip(requireContext()).apply {
+					text = name
+					setTextColor(android.graphics.Color.WHITE)
+					chipBackgroundColor = android.content.res.ColorStateList.valueOf(android.graphics.Color.argb(195, 14, 16, 26))
+					chipStrokeColor = android.content.res.ColorStateList.valueOf(color.toInt())
+					chipStrokeWidth = 1.3f * d
+					layoutParams = android.widget.LinearLayout.LayoutParams(
+						ViewGroup.LayoutParams.WRAP_CONTENT,
+						ViewGroup.LayoutParams.WRAP_CONTENT,
+					).apply { marginEnd = (8 * d).toInt() }
+					setOnClickListener {
+						startActivity(io.github.yomitsuapp.yomitsu.core.nav.AppRouter.browserIntent(requireContext(), url, null, name))
+					}
+				}
+				container.addView(chip)
+			}
+		}
+		binding.fabAddSources.setOnClickListener {
+			val ctx = requireContext()
+			val form = android.widget.LinearLayout(ctx).apply {
+				orientation = android.widget.LinearLayout.VERTICAL
+				val pad = (20 * resources.displayMetrics.density).toInt()
+				setPadding(pad, pad / 2, pad, 0)
+			}
+			val nameInput = android.widget.EditText(ctx).apply { hint = "Source Name (e.g. MTL World)" }
+			val urlInput = android.widget.EditText(ctx).apply { hint = "https://example.com" }
+			form.addView(nameInput)
+			form.addView(urlInput)
+			com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+				.setTitle("+ Add Custom Source")
+				.setView(form)
+				.setPositiveButton("Add") { _, _ ->
+					viewModel.addCustomOneNovelSource(nameInput.text.toString(), urlInput.text.toString())
+				}
+				.setNegativeButton(android.R.string.cancel, null)
+				.show()
+		}
 		viewModel.content.observe(viewLifecycleOwner, checkNotNull(exploreAdapter))
 		viewModel.onError.observeEvent(viewLifecycleOwner, SnackbarErrorObserver(binding.recyclerView, this))
 		viewModel.onOpenManga.observeEvent(viewLifecycleOwner, ::onOpenManga)

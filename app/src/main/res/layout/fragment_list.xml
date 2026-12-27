@@ -1,10 +1,69 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout
 	xmlns:android="http://schemas.android.com/apk/res/android"
+	xmlns:app="http://schemas.android.com/apk/res-auto"
 	xmlns:tools="http://schemas.android.com/tools"
 	android:layout_width="match_parent"
 	android:layout_height="match_parent"
 	android:orientation="vertical">
+
+	<LinearLayout
+		android:id="@+id/global_history_controls"
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:gravity="center_vertical"
+		android:orientation="horizontal"
+		android:paddingHorizontal="12dp"
+		android:paddingTop="6dp"
+		android:paddingBottom="4dp"
+		android:visibility="gone"
+		tools:visibility="visible">
+
+		<com.google.android.material.button.MaterialButton
+			android:id="@+id/button_history_category"
+			style="@style/Widget.Material3.Button.TonalButton"
+			android:layout_width="wrap_content"
+			android:layout_height="36dp"
+			android:insetTop="0dp"
+			android:insetBottom="0dp"
+			android:minWidth="0dp"
+			android:paddingHorizontal="12dp"
+			android:text="All ▾"
+			android:textSize="12sp" />
+
+		<View
+			android:layout_width="0dp"
+			android:layout_height="1dp"
+			android:layout_weight="1" />
+
+		<ImageButton
+			android:id="@+id/button_mode_card"
+			android:layout_width="36dp"
+			android:layout_height="36dp"
+			android:background="?attr/selectableItemBackgroundBorderless"
+			android:contentDescription="Card view"
+			android:src="@drawable/ic_list"
+			app:tint="?attr/colorOnSurface" />
+
+		<ImageButton
+			android:id="@+id/button_mode_grid"
+			android:layout_width="36dp"
+			android:layout_height="36dp"
+			android:background="?attr/selectableItemBackgroundBorderless"
+			android:contentDescription="Grid view"
+			android:src="@drawable/ic_grid"
+			app:tint="?attr/colorOnSurface" />
+
+		<ImageButton
+			android:id="@+id/button_mode_compact"
+			android:layout_width="36dp"
+			android:layout_height="36dp"
+			android:background="?attr/selectableItemBackgroundBorderless"
+			android:contentDescription="Compact view"
+			android:src="@drawable/ic_list_detailed"
+			app:tint="?attr/colorOnSurface" />
+
+	</LinearLayout>
 
 	<io.github.yomitsuapp.yomitsu.core.ui.widgets.MediaPanelSwitcherView
 		android:id="@+id/media_panel_switcher"

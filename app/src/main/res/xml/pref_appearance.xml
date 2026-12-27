@@ -42,6 +42,13 @@
 			android:summary="12 black-cat launch animations, pairing &amp; speed"
 			android:title="Startup Animation" />
 
+		<Preference
+			android:icon="@drawable/ic_emblem_main"
+			android:key="brand_customizer_studio"
+			android:persistent="false"
+			android:summary="Portal shape, multi-color logos &amp; per-panel RGB/Hex palettes"
+			android:title="Portal Shape &amp; Brand Colors" />
+
 		<io.github.yomitsuapp.yomitsu.settings.utils.ActivityListPreference
 			android:icon="@drawable/ic_language"
 			android:key="app_locale"

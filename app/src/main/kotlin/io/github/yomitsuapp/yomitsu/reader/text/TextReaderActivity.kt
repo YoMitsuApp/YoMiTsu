@@ -152,6 +152,7 @@ class TextReaderActivity : BaseFullscreenActivity<ActivityTextReaderBinding>(), 
 	private var pullStartY = 0f
 	private var pullEdge = 0 // -1 top (prev), +1 bottom (next)
 	private var pullAccumPx = 0f
+	private var lastAutoAdvancedChapterId: Long = 0L
 
 	/** What the bar at the bottom is for; autoscroll and reading aloud never run together. */
 	private enum class Tool { NONE, AUTOSCROLL, SPEECH }
@@ -564,6 +565,17 @@ class TextReaderActivity : BaseFullscreenActivity<ActivityTextReaderBinding>(), 
 						scheduleReport()
 						updateInfoBar()
 						updateScrubberUI()
+						// v5.0.1: Seamlessly auto-fetch & advance when scrolling down to the end of a chapter
+						if (dy > 0 && isPageReady && !recyclerView.canScrollVertically(1)) {
+							val req = shown
+							if (req != null &&
+								req.index < req.chaptersCount - 1 &&
+								req.chapter.id != lastAutoAdvancedChapterId
+							) {
+								lastAutoAdvancedChapterId = req.chapter.id
+								viewModel.openNext()
+							}
+						}
 					}
 				}
 			})

@@ -24,6 +24,8 @@ enum class NavItem(
 	UPDATED(R.id.nav_updated, R.string.updated, R.drawable.ic_updated_selector),
 	BOOKMARKS(R.id.nav_bookmarks, R.string.bookmarks, R.drawable.ic_bookmark_selector),
 	STATS(R.id.nav_stats, R.string.statistics, R.drawable.ic_chart),
+	WIKI(R.id.nav_wiki, R.string.yomitsu_wiki, R.drawable.ic_book_page),
+	SETTINGS(R.id.nav_settings, R.string.settings, R.drawable.ic_settings),
 	;
 
 	fun isAvailable(settings: AppSettings): Boolean = when (this) {

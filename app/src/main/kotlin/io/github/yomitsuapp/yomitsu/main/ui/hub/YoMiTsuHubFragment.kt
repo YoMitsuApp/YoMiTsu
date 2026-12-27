@@ -41,7 +41,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.rememberNestedScrollInteropConnection
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
@@ -162,6 +164,7 @@ private fun YoMiTsuHubScreen(
 	onOpenPanelSettings: (PanelKind) -> Unit,
 ) {
 	val activeIcon by appIconManager.activeIcon.collectAsState()
+	val nestedScroll = rememberNestedScrollInteropConnection()
 	var stats by remember { mutableStateOf(HubStatsSnapshot()) }
 
 	LaunchedEffect(Unit) {
@@ -179,6 +182,7 @@ private fun YoMiTsuHubScreen(
 
 	Surface(modifier = Modifier.fillMaxSize(), color = HubBg) {
 		LazyColumn(
+			modifier = Modifier.nestedScroll(nestedScroll),
 			contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 124.dp),
 			verticalArrangement = Arrangement.spacedBy(14.dp),
 		) {
@@ -206,7 +210,7 @@ private fun YoMiTsuHubScreen(
 					Spacer(Modifier.width(14.dp))
 					Column(modifier = Modifier.weight(1f)) {
 						Text(
-							text = "MIDNIGHT NEKO • v5.0.0",
+							text = "MULTI-WORLD PORTAL • v5.0.1",
 							color = HubSakura,
 							fontSize = 10.sp,
 							fontWeight = FontWeight.Bold,

@@ -708,6 +708,16 @@
 			android:label="Global Discussion"
 			android:windowSoftInputMode="adjustResize" />
 		<activity
+			android:name="io.github.yomitsuapp.yomitsu.main.ui.portal.PortalOverlayActivity"
+			android:exported="false"
+			android:label="YoMiTsu Portal"
+			android:theme="@style/Theme.YoMiTsu" />
+		<activity
+			android:name="io.github.yomitsuapp.yomitsu.settings.appearance.BrandCustomizerActivity"
+			android:exported="false"
+			android:label="Logo &amp; Brand Studio"
+			android:theme="@style/Theme.YoMiTsu" />
+		<activity
 			android:name="io.github.yomitsuapp.yomitsu.settings.reader.ReaderTapGridConfigActivity"
 			android:label="@string/reader_actions" />
 		<activity

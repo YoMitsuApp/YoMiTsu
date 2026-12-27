@@ -70,6 +70,23 @@ private data class ReleaseCard(
 
 private val Releases = listOf(
 	ReleaseCard(
+		version = "v5.0.1",
+		codename = "Multi-World Glass Portal",
+		date = "2026-12-27",
+		iconRes = R.drawable.ic_emblem_main,
+		highlights = listOf(
+			ChangeBullet(ChangeBadge.NEW, "7 full-res AI character illustrations bundled in drawable-nodpi across the Sliding Portal & frosted glass backdrops."),
+			ChangeBullet(ChangeBadge.NEW, "Customizable Portal shapes (Circle, Rectangle, Diamond, Hexagon, Octagon) & Logo/Brand Color Studio (presets + RGB/Hex)."),
+			ChangeBullet(ChangeBadge.NEW, "Exact 5-slot always-visible bottom bar + detached circular Discussion button (Main: History, Wiki, Portal, Statistics, Settings; Worlds: History, Updates, Portal, Sources, Settings)."),
+			ChangeBullet(ChangeBadge.NEW, "Context-aware Portal self-replacement card (active world becomes YoMiTsu Main Panel) & YoMiTsu One Novel support pills + custom sources."),
+			ChangeBullet(ChangeBadge.NEW, "RPG Codex Wiki Explorer (+ Add Wiki + live MediaWiki search + game-like character sheet) & Global Statistics panel dropdown."),
+			ChangeBullet(ChangeBadge.NEW, "Redesigned Watch Screen (embedded Media3 player, Server dropdown, Lights Off toggle, in-app browser Downloads, Episode List & threaded Comments)."),
+			ChangeBullet(ChangeBadge.NEW, "Global + Track button on Series Detail Pages & live 7-tracker hub (MAL, ComicK, AniList, Kitsu, Shikimori, MangaBaka, Hardcover)."),
+			ChangeBullet(ChangeBadge.IMPROVED, "Seamless auto-appending chapter reader in YoMiTsu Novel & non-destructive Comic (General / Hentai 18+) & Anime (General / 18+) source splits."),
+			ChangeBullet(ChangeBadge.FIXED, "Top bars and bottom navigation bars never auto-hide on scroll; cold-start boots instantly into responsive Global History with zero blocking popups."),
+		),
+	),
+	ReleaseCard(
 		version = "v5.0.0",
 		codename = "Midnight Neko",
 		date = "2026-12-27",

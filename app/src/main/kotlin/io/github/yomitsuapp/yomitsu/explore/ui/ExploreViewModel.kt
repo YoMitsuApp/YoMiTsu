@@ -17,7 +17,10 @@ import kotlinx.coroutines.plus
 import io.github.yomitsuapp.yomitsu.R
 import io.github.yomitsuapp.yomitsu.core.db.MangaDatabase
 import io.github.yomitsuapp.yomitsu.core.model.MangaSourceInfo
+import io.github.yomitsuapp.yomitsu.core.model.MediaWorld
 import io.github.yomitsuapp.yomitsu.core.model.isNsfw
+import io.github.yomitsuapp.yomitsu.core.model.mediaDomain
+import io.github.yomitsuapp.yomitsu.core.model.mediaWorld
 import io.github.yomitsuapp.yomitsu.core.model.mediaDomain
 import io.github.yomitsuapp.yomitsu.core.os.AppShortcutManager
 import io.github.yomitsuapp.yomitsu.core.prefs.AppSettings
@@ -67,9 +70,27 @@ class ExploreViewModel @Inject constructor(
 ) : BaseViewModel() {
 
 	val activeDomain: StateFlow<MediaDomain> = mediaPanelStore.activeDomain
+	val activeWorld: StateFlow<MediaWorld?> = mediaPanelStore.activeWorld
+	val comicShow18Plus: StateFlow<Boolean> = mediaPanelStore.comicShow18Plus
+	val animeShow18Plus: StateFlow<Boolean> = mediaPanelStore.animeShow18Plus
+	val customOneNovelSources: StateFlow<List<Pair<String, String>>> = mediaPanelStore.customOneNovelSources
+	val isNsfwContentDisabled: Boolean
+		get() = settings.isNsfwContentDisabled
 
 	fun selectDomain(domain: MediaDomain) {
 		mediaPanelStore.select(domain)
+	}
+
+	fun setComicShow18Plus(show: Boolean) {
+		mediaPanelStore.setComicShow18Plus(show)
+	}
+
+	fun setAnimeShow18Plus(show: Boolean) {
+		mediaPanelStore.setAnimeShow18Plus(show)
+	}
+
+	fun addCustomOneNovelSource(name: String, url: String) {
+		mediaPanelStore.addCustomOneNovelSource(name, url)
 	}
 
 	val isGrid = settings.observeAsStateFlow(
@@ -189,9 +210,19 @@ class ExploreViewModel @Inject constructor(
 	}
 
 	private fun observeSourcesForDisplay(): Flow<List<MangaSourceInfo>> =
-		combine(activePresetFlow, mediaPanelStore.activeDomain) { preset: SourcePreset?, domain: MediaDomain ->
-			preset to domain
-		}.flatMapLatest { (preset, domain) ->
+		combine(
+			activePresetFlow,
+			mediaPanelStore.activeWorld,
+			mediaPanelStore.activeDomain,
+			mediaPanelStore.comicShow18Plus,
+			mediaPanelStore.animeShow18Plus,
+		) { preset: SourcePreset?, world: MediaWorld?, domain: MediaDomain, comic18: Boolean, anime18: Boolean ->
+			listOf(preset, world ?: MediaWorld.fromDomain(domain), comic18, anime18)
+		}.flatMapLatest { args ->
+			val preset = args[0] as SourcePreset?
+			val effectiveWorld = args[1] as MediaWorld
+			val showComic18 = args[2] as Boolean
+			val showAnime18 = args[3] as Boolean
 			val baseFlow: Flow<List<MangaSourceInfo>> = if (preset != null) {
 				combine(
 					sourcesRepository.observeSourcesSortOrder(),
@@ -203,14 +234,26 @@ class ExploreViewModel @Inject constructor(
 				sourcesRepository.observeEnabledSources()
 			}
 			baseFlow.mapLatest { list ->
-				val filtered = list.filter { it.mangaSource.mediaDomain == domain }
-				if (filtered.isNotEmpty() || domain == MediaDomain.COMIC) {
+				val skipNsfw = settings.isNsfwContentDisabled
+				val matchesWorldAndNsfw: (MangaSourceInfo) -> Boolean = { info ->
+					val src = info.mangaSource
+					val worldMatch = src.mediaWorld == effectiveWorld ||
+						(effectiveWorld == MediaWorld.ONE_NOVEL && src.name.equals("ONENOVEL", ignoreCase = true))
+					val nsfwMatch = when {
+						skipNsfw && src.isNsfw() -> false
+						effectiveWorld == MediaWorld.COMIC -> if (showComic18) src.isNsfw() else !src.isNsfw()
+						effectiveWorld == MediaWorld.ANIME -> if (showAnime18) src.isNsfw() else !src.isNsfw()
+						else -> true
+					}
+					worldMatch && nsfwMatch
+				}
+				val filtered = list.filter(matchesWorldAndNsfw)
+				if (filtered.isNotEmpty()) {
 					filtered
 				} else {
-					val skipNsfw = settings.isNsfwContentDisabled
 					sourcesRepository.allMangaSources
-						.filter { it.mediaDomain == domain && (!skipNsfw || !it.isNsfw()) }
 						.map { MangaSourceInfo(it, isEnabled = true, isPinned = false) }
+						.filter(matchesWorldAndNsfw)
 				}
 			}
 		}

@@ -43,6 +43,7 @@ import io.github.yomitsuapp.yomitsu.explore.ui.ExploreFragment
 import io.github.yomitsuapp.yomitsu.favourites.ui.container.FavouritesContainerFragment
 import io.github.yomitsuapp.yomitsu.history.ui.HistoryListFragment
 import io.github.yomitsuapp.yomitsu.main.ui.hub.YoMiTsuHubFragment
+import io.github.yomitsuapp.yomitsu.main.ui.wiki.WikiFragment
 import io.github.yomitsuapp.yomitsu.local.ui.LocalListFragment
 import io.github.yomitsuapp.yomitsu.stats.ui.StatsFragment
 import io.github.yomitsuapp.yomitsu.suggestions.ui.SuggestionsFragment
@@ -189,7 +190,13 @@ class MainNavigationDelegate(
 		listeners.remove(listener)
 	}
 
+	var onSettingsClick: (() -> Unit)? = null
+
 	private fun onNavigationItemSelected(@IdRes itemId: Int): Boolean {
+		if (itemId == R.id.nav_settings) {
+			onSettingsClick?.invoke()
+			return false
+		}
 		val newFragment = when (itemId) {
 			R.id.nav_hub -> YoMiTsuHubFragment::class.java
 			R.id.nav_history -> HistoryListFragment::class.java
@@ -202,6 +209,7 @@ class MainNavigationDelegate(
 			R.id.nav_bookmarks -> AllBookmarksFragment::class.java
 			R.id.nav_updated -> UpdatesFragment::class.java
 			R.id.nav_stats -> StatsFragment::class.java
+			R.id.nav_wiki -> WikiFragment::class.java
 			else -> return false
 		}
 		if (!setPrimaryFragment(newFragment)) {
@@ -223,6 +231,7 @@ class MainNavigationDelegate(
 		is AllBookmarksFragment -> R.id.nav_bookmarks
 		is UpdatesFragment -> R.id.nav_updated
 		is StatsFragment -> R.id.nav_stats
+		is WikiFragment -> R.id.nav_wiki
 		else -> 0
 	}
 
@@ -268,11 +277,32 @@ class MainNavigationDelegate(
 		return fragmentManager.fragmentFactory.instantiate(classLoader, fragmentClass.name)
 	}
 
+	private var lastAppliedNavIds: List<Int> = emptyList()
+
+	fun applyNavItems(items: List<NavItem>) {
+		val ids = items.map { it.id }
+		if (ids == lastAppliedNavIds && navBar.menu.size > 0) return
+		lastAppliedNavIds = ids
+		navBar.menu.clear()
+		createMenu(items, navBar.menu)
+		if (navBar is FloatingBottomNavigationView) {
+			navBar.setComposeItems(items)
+		}
+		syncSelectedItem()
+	}
+
 	fun selectTab(@IdRes itemId: Int) {
 		if (navBar.menu.findItem(itemId) != null) {
 			navBar.selectedItemId = itemId
 		} else {
 			onNavigationItemSelected(itemId)
+		}
+	}
+
+	fun forceSelectTab(@IdRes itemId: Int) {
+		onNavigationItemSelected(itemId)
+		if (navBar.menu.findItem(itemId) != null && navBar.selectedItemId != itemId) {
+			navBar.selectedItemId = itemId
 		}
 	}
 
@@ -294,10 +324,7 @@ class MainNavigationDelegate(
 					// it separately - the MenuItems themselves only drive the legacy fallback.
 					navBar.setNavigationStyle(navStyle)
 					navBar.setUseLegacyNavigation(!isFloating)
-					navBar.setComposeItems(settings.mainNavItems)
 					navBar.setComposeLabeled(isLabeled)
-					navBar.setComposeItemVisibility(R.id.nav_suggestions, settings.isSuggestionsEnabled)
-					navBar.setComposeItemVisibility(R.id.nav_feed, settings.isTrackerEnabled)
 				}
 				// The floating pill is a bottom-bar concept; the rail on large screens ignores it.
 				setNavbarIsLabeled(

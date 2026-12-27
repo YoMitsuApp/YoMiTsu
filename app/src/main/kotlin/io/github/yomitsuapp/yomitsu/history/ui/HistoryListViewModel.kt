@@ -14,7 +14,10 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.plus
 import io.github.yomitsuapp.yomitsu.R
 import io.github.yomitsuapp.yomitsu.core.model.MangaHistory
+import io.github.yomitsuapp.yomitsu.core.model.MediaWorld
+import io.github.yomitsuapp.yomitsu.core.model.isNsfw
 import io.github.yomitsuapp.yomitsu.core.model.mediaDomain
+import io.github.yomitsuapp.yomitsu.core.model.mediaWorld
 import io.github.yomitsuapp.yomitsu.core.parser.MangaDataRepository
 import io.github.yomitsuapp.yomitsu.core.prefs.AppSettings
 import io.github.yomitsuapp.yomitsu.core.prefs.ListMode
@@ -59,7 +62,7 @@ private const val GENRES_PICKER_LIMIT = 200
 @HiltViewModel
 class HistoryListViewModel @Inject constructor(
 	private val repository: HistoryRepository,
-	settings: AppSettings,
+	private val appSettings: AppSettings,
 	private val mediaPanelStore: MediaPanelStore,
 	private val mangaListMapper: MangaListMapper,
 	private val markAsReadUseCase: MarkAsReadUseCase,
@@ -67,21 +70,21 @@ class HistoryListViewModel @Inject constructor(
 	private val screenSearchQuery: ScreenSearchQuery,
 	mangaDataRepository: MangaDataRepository,
 	@LocalStorageChanges localStorageChanges: SharedFlow<LocalManga?>,
-) : MangaListViewModel(settings, mangaDataRepository, localStorageChanges), QuickFilterListener by quickFilter {
+) : MangaListViewModel(appSettings, mangaDataRepository, localStorageChanges), QuickFilterListener by quickFilter {
 
-	private val sortOrder: StateFlow<ListSortOrder> = settings.observeAsStateFlow(
+	private val sortOrder: StateFlow<ListSortOrder> = appSettings.observeAsStateFlow(
 		scope = viewModelScope + Dispatchers.IO,
 		key = AppSettings.KEY_HISTORY_ORDER,
 		valueProducer = { historySortOrder },
 	)
 
-	override val listMode = settings.observeAsStateFlow(
+	override val listMode = appSettings.observeAsStateFlow(
 		scope = viewModelScope + Dispatchers.Default,
 		key = AppSettings.KEY_LIST_MODE_HISTORY,
 		valueProducer = { historyListMode },
 	)
 
-	private val isGroupingEnabled = settings.observeAsFlow(
+	private val isGroupingEnabled = appSettings.observeAsFlow(
 		key = AppSettings.KEY_HISTORY_GROUPING,
 		valueProducer = { isHistoryGroupingEnabled },
 	).combine(sortOrder) { g, s ->
@@ -91,16 +94,26 @@ class HistoryListViewModel @Inject constructor(
 	private val limit = MutableStateFlow(PAGE_SIZE)
 	private val isPaginationReady = AtomicBoolean(false)
 
-	val isStatsEnabled = settings.observeAsStateFlow(
+	val isStatsEnabled = appSettings.observeAsStateFlow(
 		scope = viewModelScope + Dispatchers.Default,
 		key = AppSettings.KEY_STATS_ENABLED,
 		valueProducer = { isStatsEnabled },
 	)
 
 	val activeDomain: StateFlow<MediaDomain> = mediaPanelStore.activeDomain
+	val activeWorld: StateFlow<MediaWorld?> = mediaPanelStore.activeWorld
+	val historyCategoryFilter: StateFlow<String> = mediaPanelStore.historyCategoryFilter
 
 	fun selectDomain(domain: MediaDomain) {
 		mediaPanelStore.select(domain)
+	}
+
+	fun setHistoryCategoryFilter(category: String) {
+		mediaPanelStore.setHistoryCategoryFilter(category)
+	}
+
+	fun setListMode(mode: ListMode) {
+		appSettings.historyListMode = mode
 	}
 
 	override val content = combine(
@@ -108,10 +121,26 @@ class HistoryListViewModel @Inject constructor(
 		observeHistory(),
 		isGroupingEnabled,
 		observeListModeWithTriggers(),
-		mediaPanelStore.activeDomain,
-	) { filters, list, grouped, mode, domain ->
-		val filtered = list.filter { it.manga.mediaDomain == domain }
-		mapList(filtered, grouped, mode, filters, settings.isIncognitoModeEnabled)
+		combine(
+			mediaPanelStore.activeWorld,
+			mediaPanelStore.historyCategoryFilter,
+			mediaPanelStore.globalTrackedIds,
+		) { world, category, trackedIds -> Triple(world, category, trackedIds) },
+	) { filters, list, grouped, mode, (world, category, trackedIds) ->
+		val skipNsfw = appSettings.isNsfwContentDisabled
+		val filtered = list.filter { item ->
+			if (skipNsfw && item.manga.isNsfw()) return@filter false
+			if (world != null) {
+				item.manga.mediaWorld == world
+			} else {
+				when (category) {
+					MediaPanelStore.CATEGORY_ALL -> true
+					MediaPanelStore.CATEGORY_TRACKING -> item.manga.id in trackedIds
+					else -> item.manga.mediaWorld.id.equals(category, ignoreCase = true)
+				}
+			}
+		}
+		mapList(filtered, grouped, mode, filters, appSettings.isIncognitoModeEnabled)
 	}.distinctUntilChanged().onEach {
 		isPaginationReady.set(true)
 	}.catch { e ->
@@ -266,14 +295,14 @@ class HistoryListViewModel @Inject constructor(
 
 	private fun getEmptyState(hasFilters: Boolean) = if (hasFilters) {
 		EmptyState(
-			icon = R.drawable.ic_empty_history,
+			icon = R.drawable.ic_error_glass_compass,
 			textPrimary = R.string.nothing_found,
 			textSecondary = R.string.text_empty_holder_secondary_filtered,
 			actionStringRes = R.string.reset_filter,
 		)
 	} else {
 		EmptyState(
-			icon = R.drawable.ic_empty_history,
+			icon = R.drawable.ic_empty_glass_scroll,
 			textPrimary = R.string.text_history_holder_primary,
 			textSecondary = R.string.text_history_holder_secondary,
 			actionStringRes = 0,

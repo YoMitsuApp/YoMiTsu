@@ -1,6 +1,7 @@
 package io.github.yomitsuapp.yomitsu.core.db.entity
 
 import io.github.yomitsuapp.yomitsu.core.model.MangaSource
+import io.github.yomitsuapp.yomitsu.core.model.mediaWorld
 import io.github.yomitsuapp.parsers.model.ContentRating
 import io.github.yomitsuapp.parsers.model.Manga
 import io.github.yomitsuapp.parsers.model.MangaChapter
@@ -79,6 +80,7 @@ fun Manga.toEntity() = MangaEntity(
 	state = state?.name,
 	title = title,
 	authors = authors.joinToString(VALUES_DIVIDER.toString()),
+	mediaWorld = mediaWorld.name,
 )
 
 fun MangaTag.toEntity() = TagEntity(

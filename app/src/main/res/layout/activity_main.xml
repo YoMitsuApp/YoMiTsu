@@ -33,7 +33,7 @@
 			android:layout_height="wrap_content"
 			android:layout_gravity="top"
 			android:fitsSystemWindows="true"
-			app:layout_scrollFlags="scroll|enterAlways|snap" />
+			app:layout_scrollFlags="noScroll" />
 
 		<com.google.android.material.search.SearchBar
 			android:id="@+id/search_bar"
@@ -41,7 +41,7 @@
 			android:layout_height="wrap_content"
 			android:hint="Search Comics, Novels, Anime…"
 			app:forceDefaultNavigationOnClickListener="true"
-			app:layout_scrollFlags="scroll|enterAlways|snap" />
+			app:layout_scrollFlags="noScroll" />
 
 	</com.google.android.material.appbar.AppBarLayout>
 

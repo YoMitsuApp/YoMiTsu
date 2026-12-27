@@ -55,7 +55,7 @@ class UnifiedScrobblingViewModel @Inject constructor(
 		if (items.isEmpty()) {
 			listOf(
 				EmptyState(
-					icon = R.drawable.ic_empty_history,
+					icon = R.drawable.ic_empty_glass_scroll,
 					textPrimary = R.string.nothing_here,
 					textSecondary = R.string.scrobbling_empty_hint,
 					actionStringRes = 0,

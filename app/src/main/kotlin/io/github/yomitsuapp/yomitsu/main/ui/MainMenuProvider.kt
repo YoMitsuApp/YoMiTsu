@@ -19,6 +19,7 @@ class MainMenuProvider(
 	private val unreadRepliesCount: () -> Int,
 	private val canShowMyCommentsInBar: (competingActionCount: Int) -> Boolean,
 	private val onMyCommentsMenuPrepared: (visible: Boolean, shownInBar: Boolean, unreadCount: Int) -> Unit,
+	private val onOpenHamburgerMenu: () -> Unit = {},
 ) : MenuProvider {
 
 	override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
@@ -80,6 +81,11 @@ class MainMenuProvider(
 
 		R.id.action_app_update -> {
 			router.openAppUpdate()
+			true
+		}
+
+		R.id.action_hamburger_menu -> {
+			onOpenHamburgerMenu()
 			true
 		}
 

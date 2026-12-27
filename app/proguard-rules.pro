@@ -20,8 +20,15 @@
 -keep class io.github.yomitsuapp.yomitsu.settings.about.changelog.ChangelogFragment { *; }
 -keep class io.github.yomitsuapp.yomitsu.settings.appearance.AppIconPickerFragment { *; }
 -keep class io.github.yomitsuapp.yomitsu.settings.appearance.StartupAnimationPickerFragment { *; }
+-keep class io.github.yomitsuapp.yomitsu.settings.appearance.BrandCustomizerActivity { *; }
+-keep class io.github.yomitsuapp.yomitsu.core.theme.** { *; }
+-keep class io.github.yomitsuapp.yomitsu.core.ui.menu.** { *; }
+-keep class io.github.yomitsuapp.yomitsu.core.ui.theme.** { *; }
+-keep class io.github.yomitsuapp.yomitsu.core.ui.comments.** { *; }
 -keep class io.github.yomitsuapp.yomitsu.main.ui.hub.YoMiTsuHubFragment { *; }
 -keep class io.github.yomitsuapp.yomitsu.main.ui.portal.PortalSwitcherSheet { *; }
+-keep class io.github.yomitsuapp.yomitsu.main.ui.portal.PortalOverlayActivity { *; }
+-keep class io.github.yomitsuapp.yomitsu.main.ui.wiki.WikiFragment { *; }
 -keep class io.github.yomitsuapp.yomitsu.settings.panel.** { *; }
 -keep class io.github.yomitsuapp.yomitsu.discussion.** { *; }
 -keep class io.github.yomitsuapp.yomitsu.core.icons.** { *; }

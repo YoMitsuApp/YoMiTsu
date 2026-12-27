@@ -22,8 +22,10 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.dp
 import com.google.android.material.R as materialR
 import kotlinx.coroutines.flow.MutableStateFlow
+import io.github.yomitsuapp.yomitsu.R
 import io.github.yomitsuapp.yomitsu.core.prefs.NavItem
 import io.github.yomitsuapp.yomitsu.core.prefs.NavigationStyle
+import io.github.yomitsuapp.yomitsu.core.theme.PortalShape
 import io.github.yomitsuapp.yomitsu.core.util.ext.getThemeColor
 import io.github.yomitsuapp.yomitsu.main.ui.nav.FloatingNavBar
 import io.github.yomitsuapp.yomitsu.main.ui.nav.FloatingNavBarColors
@@ -54,8 +56,13 @@ class FloatingBottomNavigationView @JvmOverloads constructor(
 	private val navColorsState = MutableStateFlow(readNavColors())
 	private val continueVisibleState = MutableStateFlow(false)
 	private val navigationStyleState = MutableStateFlow(NavigationStyle.FLOATING_CAPSULE)
+	private val accentColorState = MutableStateFlow(0xFF38BDF8L)
+	private val secondaryColorState = MutableStateFlow(0xFFF5C542L)
+	private val portalShapeState = MutableStateFlow(PortalShape.CIRCLE)
+	private val portalEmblemState = MutableStateFlow(R.drawable.ic_emblem_main)
 	private var continueClickListener: (() -> Unit)? = null
 	private var portalSwitcherClickListener: (() -> Unit)? = null
+	private var discussionClickListener: (() -> Unit)? = null
 	private val sourceItems = mutableListOf<NavItem>()
 	private val hiddenIds = mutableSetOf<Int>()
 	private val badgeCounts = mutableMapOf<Int, Int>()
@@ -74,10 +81,14 @@ class FloatingBottomNavigationView @JvmOverloads constructor(
 				val navColors by navColorsState.collectAsState()
 				val showContinue by continueVisibleState.collectAsState()
 				val navStyle by navigationStyleState.collectAsState()
+				val accentHex by accentColorState.collectAsState()
+				val secondaryHex by secondaryColorState.collectAsState()
+				val portalShape by portalShapeState.collectAsState()
+				val portalEmblem by portalEmblemState.collectAsState()
 				Box(
 					modifier = Modifier
 						.fillMaxWidth()
-						.padding(horizontal = 16.dp, vertical = 6.dp),
+						.padding(horizontal = 10.dp, vertical = 6.dp),
 					contentAlignment = Alignment.Center,
 				) {
 					FloatingNavBar(
@@ -94,7 +105,12 @@ class FloatingBottomNavigationView @JvmOverloads constructor(
 						showContinue = showContinue,
 						onContinueClick = { continueClickListener?.invoke() },
 						navigationStyle = navStyle,
+						accentColorHex = accentHex,
+						secondaryColorHex = secondaryHex,
+						portalShape = portalShape,
+						portalEmblemRes = portalEmblem,
 						onPortalSwitcherClick = portalSwitcherClickListener,
+						onDiscussionClick = discussionClickListener,
 					)
 				}
 			}
@@ -161,10 +177,26 @@ class FloatingBottomNavigationView @JvmOverloads constructor(
 		portalSwitcherClickListener = listener
 	}
 
+	fun setOnDiscussionClickListener(listener: (() -> Unit)?) {
+		discussionClickListener = listener
+	}
+
 	fun setNavigationStyle(style: NavigationStyle) {
 		navigationStyleState.value = style
 		setUseLegacyNavigation(!style.usesComposeDock)
-		isPinned = !style.autoHidesOnScroll
+		// v5.0.1 mandate: bottom navigation bar NEVER auto-hides on scroll.
+		isPinned = true
+	}
+
+	fun setBrandAppearance(accentHex: Long, secondaryHex: Long, portalShape: PortalShape, emblemRes: Int) {
+		accentColorState.value = accentHex
+		secondaryColorState.value = secondaryHex
+		portalShapeState.value = portalShape
+		portalEmblemState.value = emblemRes
+	}
+
+	fun setAccentColorHex(hex: Long) {
+		accentColorState.value = hex
 	}
 
 	/** Falls back to Material's own bar, for when the floating setting is off. */

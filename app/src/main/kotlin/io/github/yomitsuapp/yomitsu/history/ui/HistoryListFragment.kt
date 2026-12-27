@@ -34,9 +34,41 @@ class HistoryListFragment : MangaListFragment() {
 		super.onViewBindingCreated(binding, savedInstanceState)
 		RecyclerScrollKeeper(binding.recyclerView).attach()
 		addMenuProvider(HistoryListMenuProvider(binding.root.context, router, viewModel))
-		binding.mediaPanelSwitcher.isVisible = true
+		binding.mediaPanelSwitcher.isVisible = false
 		binding.mediaPanelSwitcher.onDomainSelected = viewModel::selectDomain
+		binding.globalHistoryControls.isVisible = viewModel.activeWorld.value == null
+		val categories = listOf(
+			io.github.yomitsuapp.yomitsu.core.prefs.MediaPanelStore.CATEGORY_ALL to "All",
+			io.github.yomitsuapp.yomitsu.core.model.MediaWorld.ONE_NOVEL.id to "One Novel",
+			io.github.yomitsuapp.yomitsu.core.model.MediaWorld.NOVEL.id to "Novel",
+			io.github.yomitsuapp.yomitsu.core.model.MediaWorld.COMIC.id to "Comic",
+			io.github.yomitsuapp.yomitsu.core.model.MediaWorld.ANIME.id to "Anime",
+			io.github.yomitsuapp.yomitsu.core.model.MediaWorld.DONGHUA.id to "Donghua",
+			io.github.yomitsuapp.yomitsu.core.model.MediaWorld.DRAMA.id to "Drama",
+			io.github.yomitsuapp.yomitsu.core.prefs.MediaPanelStore.CATEGORY_TRACKING to "Tracking",
+		)
+		binding.buttonHistoryCategory.setOnClickListener { anchor ->
+			val popup = android.widget.PopupMenu(requireContext(), anchor)
+			categories.forEachIndexed { idx, (_, label) -> popup.menu.add(0, idx, idx, label) }
+			popup.setOnMenuItemClickListener { item ->
+				val (catKey, _) = categories[item.itemId]
+				viewModel.setHistoryCategoryFilter(catKey)
+				true
+			}
+			popup.show()
+		}
+		binding.buttonModeCard.setOnClickListener { viewModel.setListMode(io.github.yomitsuapp.yomitsu.core.prefs.ListMode.LIST) }
+		binding.buttonModeGrid.setOnClickListener { viewModel.setListMode(io.github.yomitsuapp.yomitsu.core.prefs.ListMode.GRID) }
+		binding.buttonModeCompact.setOnClickListener { viewModel.setListMode(io.github.yomitsuapp.yomitsu.core.prefs.ListMode.DETAILED_LIST) }
+		viewModel.historyCategoryFilter.observe(viewLifecycleOwner) { cat ->
+			val label = categories.firstOrNull { it.first == cat }?.second ?: "All"
+			binding.buttonHistoryCategory.text = "$label ▾"
+		}
 		viewModel.activeDomain.observe(viewLifecycleOwner, binding.mediaPanelSwitcher::setSelectedDomain)
+		viewModel.activeWorld.observe(viewLifecycleOwner) { world ->
+			binding.mediaPanelSwitcher.isVisible = false
+			binding.globalHistoryControls.isVisible = world == null
+		}
 		viewModel.isStatsEnabled.observe(viewLifecycleOwner, MenuInvalidator(requireActivity()))
 	}
 

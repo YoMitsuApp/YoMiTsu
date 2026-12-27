@@ -61,6 +61,7 @@ import io.github.yomitsuapp.yomitsu.core.nav.router
 import io.github.yomitsuapp.yomitsu.core.os.AppShortcutManager
 import io.github.yomitsuapp.yomitsu.core.parser.favicon.faviconUri
 import io.github.yomitsuapp.yomitsu.core.prefs.AppSettings
+import io.github.yomitsuapp.yomitsu.core.prefs.MediaPanelStore
 import io.github.yomitsuapp.yomitsu.core.ui.BaseActivity
 import io.github.yomitsuapp.yomitsu.core.ui.BaseListAdapter
 import io.github.yomitsuapp.yomitsu.core.ui.dialog.buildAlertDialog
@@ -160,6 +161,9 @@ class DetailsActivity :
 	lateinit var settings: AppSettings
 
 	@Inject
+	lateinit var mediaPanelStore: MediaPanelStore
+
+	@Inject
 	lateinit var suggestionLog: SuggestionLog
 
 	@Inject
@@ -197,6 +201,16 @@ class DetailsActivity :
 		setDisplayHomeAsUp(isEnabled = true, showUpAsClose = false)
 		supportActionBar?.setDisplayShowTitleEnabled(false)
 		viewBinding.chipFavorite.setOnClickListener(this)
+		viewBinding.buttonGlobalTrack?.setOnClickListener {
+			val manga = viewModel.getMangaOrNull() ?: return@setOnClickListener
+			val added = mediaPanelStore.toggleGlobalTrack(manga.id)
+			updateGlobalTrackButton(added)
+			Toast.makeText(
+				this,
+				if (added) "Added to YoMiTsu Tracker" else "Removed from YoMiTsu Tracker",
+				Toast.LENGTH_SHORT,
+			).show()
+		}
 		infoBinding.textViewLocal.setOnClickListener(this)
 		infoBinding.textViewSource.setOnClickListener(this)
 		viewBinding.imageViewCover.setOnClickListener(this)
@@ -228,7 +242,10 @@ class DetailsActivity :
 		// Once per manga, not on every refresh of its details: each bind loads the rating again, and the
 		// refreshes land while the first load is still out.
 		viewModel.mangaDetails.filterNotNull().distinctUntilChangedBy { it.id }
-			.observe(this) { bindCommunityRating(it.toManga()) }
+			.observe(this) {
+				bindCommunityRating(it.toManga())
+				updateGlobalTrackButton(mediaPanelStore.isGloballyTracked(it.id))
+			}
 		viewModel.coverUrl.observe(this, ::loadCover)
 		viewModel.onMangaRemoved.observeEvent(this, ::onMangaRemoved)
 		viewModel.onError
@@ -344,6 +361,15 @@ class DetailsActivity :
 				}.show()
 			}
 		}
+	}
+
+	private fun updateGlobalTrackButton(isTracked: Boolean) {
+		val btn = viewBinding.buttonGlobalTrack ?: return
+		btn.text = getString(
+			if (isTracked) R.string.tracked_global else R.string.track_global,
+		)
+		val bgColor = if (isTracked) Color.parseColor("#2ECC71") else Color.parseColor("#38BDF8")
+		btn.backgroundTintList = android.content.res.ColorStateList.valueOf(bgColor)
 	}
 
 	override fun onAuthorClick(author: String) {

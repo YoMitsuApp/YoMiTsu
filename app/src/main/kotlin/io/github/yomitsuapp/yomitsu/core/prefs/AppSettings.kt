@@ -90,7 +90,7 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
 		get() {
 			val raw = prefs.getString(KEY_NAV_MAIN, null)?.split(',')
 			return if (raw.isNullOrEmpty()) {
-				listOf(NavItem.HUB, NavItem.HISTORY, NavItem.EXPLORE, NavItem.STATS)
+				listOf(NavItem.HISTORY, NavItem.UPDATED, NavItem.WIKI, NavItem.SETTINGS)
 			} else {
 				withStatsTab(raw.mapNotNull { x -> NavItem.entries.find(x) }.ifEmpty { listOf(NavItem.EXPLORE) })
 			}
@@ -326,7 +326,7 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
 		get() = prefs.getEnumValue(KEY_PROGRESS_INDICATORS, ProgressIndicatorMode.PERCENT_READ)
 
 	var incognitoModeForNsfw: TriStateOption
-		get() = prefs.getEnumValue(KEY_INCOGNITO_NSFW, TriStateOption.ASK)
+		get() = prefs.getEnumValue(KEY_INCOGNITO_NSFW, TriStateOption.ENABLED)
 		set(value) = prefs.edit { putEnumValue(KEY_INCOGNITO_NSFW, value) }
 
 	fun isNsfwIncognitoDisabledFor(mangaId: Long): Boolean {

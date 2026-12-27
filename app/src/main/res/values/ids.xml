@@ -20,5 +20,9 @@
 	<item name="nav_bookmarks" type="id" />
 	<item name="nav_stats" type="id" />
 	<item name="nav_hub" type="id" />
+	<item name="nav_wiki" type="id" />
+	<item name="nav_settings" type="id" />
+	<item name="nav_discussion" type="id" />
+	<item name="action_hamburger_menu" type="id" />
 	<item name="button_wrap" type="id" />
 </resources>

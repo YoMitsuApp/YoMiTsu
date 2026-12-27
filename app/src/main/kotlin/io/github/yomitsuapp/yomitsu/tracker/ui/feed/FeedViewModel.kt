@@ -15,8 +15,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.plus
 import io.github.yomitsuapp.yomitsu.R
+import io.github.yomitsuapp.yomitsu.core.model.isNsfw
+import io.github.yomitsuapp.yomitsu.core.model.mediaWorld
 import io.github.yomitsuapp.yomitsu.core.prefs.AppSettings
 import io.github.yomitsuapp.yomitsu.core.prefs.ListMode
+import io.github.yomitsuapp.yomitsu.core.prefs.MediaPanelStore
 import io.github.yomitsuapp.yomitsu.core.prefs.observeAsFlow
 import io.github.yomitsuapp.yomitsu.core.prefs.observeAsStateFlow
 import io.github.yomitsuapp.yomitsu.core.ui.BaseViewModel
@@ -47,6 +50,7 @@ private const val PAGE_SIZE = 20
 @HiltViewModel
 class FeedViewModel @Inject constructor(
 	private val settings: AppSettings,
+	private val mediaPanelStore: MediaPanelStore,
 	private val repository: TrackingRepository,
 	private val scheduler: TrackWorker.Scheduler,
 	private val mangaListMapper: MangaListMapper,
@@ -73,7 +77,13 @@ class FeedViewModel @Inject constructor(
 		quickFilter.appliedOptions,
 		combine(limit, quickFilter.appliedOptions.combineWithSettings(), ::Pair)
 			.flatMapLatest { repository.observeTrackingLog(it.first, it.second) },
-	) { header, filters, list ->
+		mediaPanelStore.activeWorld,
+	) { header, filters, rawList, activeWorld ->
+		val skipNsfw = settings.isNsfwContentDisabled
+		val list = rawList.filter { item ->
+			if (skipNsfw && item.manga.isNsfw()) return@filter false
+			if (activeWorld == null) true else item.manga.mediaWorld == activeWorld
+		}
 		val result = ArrayList<ListModel>((list.size * 1.4).toInt().coerceAtLeast(3))
 		quickFilter.filterItem(filters)?.let(result::add)
 		if (header != null) {

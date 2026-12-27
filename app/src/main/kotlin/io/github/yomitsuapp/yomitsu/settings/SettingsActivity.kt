@@ -20,6 +20,11 @@ import dagger.hilt.android.AndroidEntryPoint
 import io.github.yomitsuapp.yomitsu.R
 import io.github.yomitsuapp.yomitsu.backups.ui.periodical.PeriodicalBackupSettingsFragment
 import io.github.yomitsuapp.yomitsu.core.model.MangaSource
+import io.github.yomitsuapp.yomitsu.core.model.MediaWorld
+import io.github.yomitsuapp.yomitsu.core.theme.BrandThemeManager
+import io.github.yomitsuapp.yomitsu.core.ui.theme.GlassViewBackdrop
+import io.github.yomitsuapp.yomitsu.settings.panel.PanelSettingsFragment
+import javax.inject.Inject
 import io.github.yomitsuapp.yomitsu.core.nav.AppRouter
 import io.github.yomitsuapp.yomitsu.core.ui.BaseActivity
 import io.github.yomitsuapp.yomitsu.core.util.ext.buildBundle
@@ -54,11 +59,15 @@ class SettingsActivity :
 	private val isMasterDetails
 		get() = viewBinding.containerMaster != null
 
+	@Inject
+	lateinit var brandThemeManager: BrandThemeManager
+
 	private val viewModel: SettingsSearchViewModel by viewModels()
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
 		setContentView(ActivitySettingsBinding.inflate(layoutInflater))
+		applyGlassBackdrop()
 		setDisplayHomeAsUp(isEnabled = true, showUpAsClose = false)
 		val fm = supportFragmentManager
 		val currentFragment = fm.findFragmentById(R.id.container)
@@ -73,6 +82,18 @@ class SettingsActivity :
 		}
 		viewModel.isSearchActive.observe(this, ::toggleSearchMode)
 		viewModel.onNavigateToPreference.observeEvent(this, ::navigateToPreference)
+	}
+
+	private fun applyGlassBackdrop() {
+		val panelId = intent.getStringExtra("panel_world_id")
+		val palette = brandThemeManager.getPanelPalette(panelId ?: BrandThemeManager.PANEL_MAIN)
+		val illus = brandThemeManager.getIllustrationForPanel(panelId)
+		window.setBackgroundDrawableResource(android.R.color.transparent)
+		viewBinding.root.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+		viewBinding.container.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+		viewBinding.containerMaster?.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+		viewBinding.appbar.setBackgroundColor(android.graphics.Color.argb(170, 10, 12, 20))
+		GlassViewBackdrop.attachToActivityContent(this, illus, palette.primaryHex.toInt(), scrimAlpha = 200)
 	}
 
 	override fun onApplyWindowInsets(v: View, insets: WindowInsetsCompat): WindowInsetsCompat {
@@ -144,7 +165,10 @@ class SettingsActivity :
 	}
 
 	private fun openDefaultFragment() {
-		val fragment = when (intent?.action) {
+		val panelWorld = intent?.getStringExtra(EXTRA_PANEL_WORLD_ID)?.let { MediaWorld.fromId(it) }
+		val fragment = if (panelWorld != null) {
+			PanelSettingsFragment.newInstance(panelWorld)
+		} else when (intent?.action) {
 			AppRouter.ACTION_READER -> ReaderSettingsFragment()
 			AppRouter.ACTION_HIDDEN_IMAGES -> HiddenImagesFragment()
 			AppRouter.ACTION_SUGGESTIONS -> SuggestionsSettingsFragment()
@@ -188,5 +212,9 @@ class SettingsActivity :
 		private const val HOST_ABOUT = "about"
 		private const val HOST_SYNC_SETTINGS = "sync-settings"
 		const val ARG_PREF_KEY = "pref_key"
+		const val EXTRA_PANEL_WORLD_ID = "extra_panel_world_id"
+
+		fun newPanelIntent(context: android.content.Context, world: MediaWorld): Intent =
+			Intent(context, SettingsActivity::class.java).putExtra(EXTRA_PANEL_WORLD_ID, world.id)
 	}
 }

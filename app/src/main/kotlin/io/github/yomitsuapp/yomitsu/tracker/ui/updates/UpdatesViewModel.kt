@@ -11,9 +11,12 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.plus
 import io.github.yomitsuapp.yomitsu.R
+import io.github.yomitsuapp.yomitsu.core.model.isNsfw
+import io.github.yomitsuapp.yomitsu.core.model.mediaWorld
 import io.github.yomitsuapp.yomitsu.core.parser.MangaDataRepository
 import io.github.yomitsuapp.yomitsu.core.prefs.AppSettings
 import io.github.yomitsuapp.yomitsu.core.prefs.ListMode
+import io.github.yomitsuapp.yomitsu.core.prefs.MediaPanelStore
 import io.github.yomitsuapp.yomitsu.core.prefs.observeAsFlow
 import io.github.yomitsuapp.yomitsu.core.ui.model.DateTimeAgo
 import io.github.yomitsuapp.yomitsu.core.util.ext.calculateTimeAgo
@@ -39,6 +42,7 @@ import kotlinx.coroutines.flow.SharedFlow
 class UpdatesViewModel @Inject constructor(
 	private val repository: TrackingRepository,
 	settings: AppSettings,
+	private val mediaPanelStore: MediaPanelStore,
 	private val mangaListMapper: MangaListMapper,
 	private val quickFilter: UpdatesListQuickFilter,
 	mangaDataRepository: MangaDataRepository,
@@ -55,19 +59,29 @@ class UpdatesViewModel @Inject constructor(
 		quickFilter.appliedOptions,
 		settings.observeAsFlow(AppSettings.KEY_UPDATED_GROUPING) { isUpdatedGroupingEnabled },
 		observeListModeWithTriggers(),
-	) { mangaList, filters, grouping, mode ->
+		mediaPanelStore.activeWorld,
+	) { mangaList, filters, grouping, mode, world ->
+		val skipNsfw = settings.isNsfwContentDisabled
+		// Strict panel isolation + grouped single-card deduplication (1 card per series showing latest release)
+		val deduped = mangaList
+			.filter { item ->
+				if (skipNsfw && item.manga.isNsfw()) return@filter false
+				if (world == null) true else item.manga.mediaWorld == world
+			}
+			.sortedByDescending { it.lastChapterDate?.toEpochMilli() ?: 0L }
+			.distinctBy { it.manga.id }
 		when {
-			mangaList.isEmpty() -> listOfNotNull(
+			deduped.isEmpty() -> listOfNotNull(
 				quickFilter.filterItem(filters),
 				EmptyState(
-					icon = R.drawable.ic_empty_history,
+					icon = R.drawable.ic_empty_glass_scroll,
 					textPrimary = R.string.text_history_holder_primary,
 					textSecondary = R.string.text_history_holder_secondary,
 					actionStringRes = 0,
 				),
 			)
 
-			else -> mangaList.toUi(mode, filters, grouping)
+			else -> deduped.toUi(mode, filters, grouping)
 		}
 	}.onStart {
 		loadingCounter.increment()

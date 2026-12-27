@@ -128,7 +128,7 @@ private fun BentoContent(
 	Column(
 		modifier
 			.fillMaxSize()
-			.background(cs.surface)
+			.background(if (applyStatusBarsPadding) cs.surface else Color.Transparent)
 			.nestedScroll(nestedScroll)
 			.verticalScroll(rememberScrollState())
 			.then(if (applyStatusBarsPadding) Modifier.statusBarsPadding() else Modifier)

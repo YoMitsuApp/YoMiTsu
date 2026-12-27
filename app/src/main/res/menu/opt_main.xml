@@ -21,16 +21,25 @@
 		app:showAsAction="ifRoom" />
 
 	<item
+		android:id="@id/action_hamburger_menu"
+		android:icon="@drawable/ic_drawer_menu"
+		android:orderInCategory="95"
+		android:title="Menu"
+		app:showAsAction="always" />
+
+	<item
 		android:id="@+id/action_incognito"
 		android:checkable="true"
 		android:orderInCategory="90"
 		android:title="@string/incognito_mode"
+		android:visible="false"
 		app:showAsAction="never" />
 
 	<item
 		android:id="@+id/action_settings"
 		android:orderInCategory="90"
 		android:title="@string/settings"
+		android:visible="false"
 		app:showAsAction="never" />
 
 </menu>

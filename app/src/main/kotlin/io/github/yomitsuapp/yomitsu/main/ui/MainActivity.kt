@@ -9,7 +9,11 @@ import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup.MarginLayoutParams
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import io.github.yomitsuapp.yomitsu.core.model.MediaWorld
+import io.github.yomitsuapp.yomitsu.main.ui.portal.PortalOverlayActivity
+import io.github.yomitsuapp.yomitsu.settings.SettingsActivity
 import androidx.appcompat.view.ActionMode
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -22,6 +26,10 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.view.MenuProvider
 import io.github.yomitsuapp.yomitsu.core.icons.AppIconManager
 import io.github.yomitsuapp.yomitsu.core.prefs.MediaPanelStore
+import io.github.yomitsuapp.yomitsu.core.theme.BrandThemeManager
+import io.github.yomitsuapp.yomitsu.core.ui.menu.YoMiTsuMenuSheet
+import io.github.yomitsuapp.yomitsu.discussion.ui.GlobalDiscussionActivity
+import kotlinx.coroutines.flow.combine
 import io.github.yomitsuapp.yomitsu.core.startup.StartupAnimationOverlay
 import io.github.yomitsuapp.yomitsu.core.startup.StartupAnimationPrefs
 import io.github.yomitsuapp.yomitsu.main.ui.portal.PortalSwitcherSheet
@@ -166,6 +174,9 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 	@Inject
 	lateinit var mediaPanelStore: MediaPanelStore
 
+	@Inject
+	lateinit var brandThemeManager: BrandThemeManager
+
 	private val viewModel by viewModels<MainViewModel>()
 	private val searchSuggestionViewModel by viewModels<SearchSuggestionViewModel>()
 
@@ -177,6 +188,15 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 	private val voiceInputLauncher = registerForActivityResult(VoiceInputContract()) { result ->
 		if (result != null) {
 			viewBinding.searchView.setText(result)
+		}
+	}
+	private val portalLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+		val data = result.data ?: return@registerForActivityResult
+		if (data.getBooleanExtra(PortalOverlayActivity.RESULT_RETURN_HOME, false)) {
+			mediaPanelStore.returnHome()
+			navigationDelegate.forceSelectTab(R.id.nav_history)
+		} else if (data.hasExtra(PortalOverlayActivity.RESULT_WORLD_ID)) {
+			navigationDelegate.forceSelectTab(R.id.nav_history)
 		}
 	}
 	private lateinit var navigationDelegate: MainNavigationDelegate
@@ -216,10 +236,14 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 				viewModel.openLastReader()
 			}
 			setOnPortalSwitcherClickListener {
-				PortalSwitcherSheet.show(supportFragmentManager) { domain ->
-					mediaPanelStore.select(domain)
-					openNavTab(R.id.nav_sources)
-				}
+				val intent = PortalOverlayActivity.newIntent(this@MainActivity)
+				portalLauncher.launch(intent)
+				@Suppress("DEPRECATION")
+				overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+			}
+			setOnDiscussionClickListener {
+				val panelId = mediaPanelStore.activeWorld.value?.id ?: BrandThemeManager.PANEL_MAIN
+				startActivity(GlobalDiscussionActivity.newIntent(this@MainActivity, panelId))
 			}
 		}
 		fadingAppbarMediator =
@@ -230,6 +254,15 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 			fragmentManager = supportFragmentManager,
 			settings = settings,
 		)
+		navigationDelegate.onSettingsClick = {
+			val activeWorld = mediaPanelStore.activeWorld.value
+			val intent = if (activeWorld != null) {
+				SettingsActivity.newPanelIntent(this, activeWorld)
+			} else {
+				Intent(this, SettingsActivity::class.java)
+			}
+			startActivity(intent)
+		}
 		navigationDelegate.addOnFragmentChangedListener(this)
 		navigationDelegate.onCreate(this, savedInstanceState)
 		viewBinding.textViewTitle?.let { tv ->
@@ -250,6 +283,9 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 					viewBinding.searchBar.post {
 						myCommentsBadge.setBadgeVisible(visible && shownInBar && unread > 0)
 					}
+				},
+				onOpenHamburgerMenu = {
+					YoMiTsuMenuSheet.show(supportFragmentManager)
 				},
 			),
 		)
@@ -275,22 +311,11 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 			}
 		}
 
-		// The community features introduce themselves once, on the first launch that reaches the main
-		// screen. Nothing is created before the user answers: the identity is generated lazily, so
-		// declining means no request is ever made and no row exists anywhere.
-		CommunityOnboardingDialog.showIfNeeded(this, communitySettings, supportFragmentManager)
-		// Idempotent, and reads the toggles - so it also cancels the job when the feature is off.
+		// No blocking cold-start popups/modals: app boots straight into a responsive, scrollable Home screen.
+		// Community onboarding, donation prompts, and avatar picker remain available on demand inside Settings/Community.
 		sourceScoreSyncScheduler.schedule()
-		// Polled while the app is open rather than pushed: push would mean a device token and a third
-		// party learning when this user opens a manga app, to save a request that costs nothing.
 		communityReplyNotifier.watchWhileOpen(this)
 		if (savedInstanceState == null) {
-			// One thing at a time: not over the introduction, or a thread the reader came here to see
-			if (!CommunityOnboardingDialog.isNeeded(communitySettings)
-				&& intent?.action != CommunityReplyNotifier.ACTION_OPEN_COMMENTS
-			) {
-				showDonationReminderIfDue()
-			}
 			openCommentsFromNotification(intent)
 		}
 
@@ -314,43 +339,40 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 		viewModel.isResumeEnabled.observe(this, this::onResumeEnabledChanged)
 		viewModel.feedCounter.observe(this, ::onFeedCounterChanged)
 		viewModel.appUpdate.observe(this, MenuInvalidator(this))
-		viewModel.onFirstStart.observeEvent(this) { router.showWelcomeSheet() }
 		viewModel.isBottomNavPinned.observe(this, ::setNavbarPinned)
 		settings.observe(AppSettings.KEY_FLOATING_NAV, AppSettings.KEY_NAV_STYLE).onEach {
 			viewBinding.root.requestApplyInsets()
 			setNavbarPinned(settings.isNavBarPinned)
 		}.launchIn(lifecycleScope)
-		// Subtle active Midnight Neko emblem in the persistent header bar (28dp rounded BitmapDrawable so ConstantState is non-null for Material SearchView)
+		// Reactively switch between YoMiTsu Main Panel (5 slots: History • Wiki • [Portal] • Statistics • Settings)
+		// and isolated World Panels (5 slots: History • Updates • [Portal] • Sources • Settings)
+		// plus the detached circular Discussion button beside the bar.
 		lifecycleScope.launch {
-			appIconManager.activeIcon.collect { entry ->
-				val px = (28f * resources.displayMetrics.density).toInt().coerceAtLeast(24)
-				val raw = androidx.core.content.ContextCompat.getDrawable(this@MainActivity, entry.previewRes)
-				if (raw != null) {
-					val bmp = android.graphics.Bitmap.createBitmap(px, px, android.graphics.Bitmap.Config.ARGB_8888)
-					val canvas = android.graphics.Canvas(bmp)
-					val clipPath = android.graphics.Path().apply {
-						addRoundRect(0f, 0f, px.toFloat(), px.toFloat(), px * 0.28f, px * 0.28f, android.graphics.Path.Direction.CW)
-					}
-					canvas.clipPath(clipPath)
-					raw.setBounds(0, 0, px, px)
-					raw.draw(canvas)
-					val iconDrawable = android.graphics.drawable.BitmapDrawable(resources, bmp)
-					viewBinding.searchBar.navigationIcon = iconDrawable
-					// MaterialToolbar mutates navigationIcon tint in-place; swap a clean untinted BitmapDrawable on the ImageButton.
-					viewBinding.searchBar.post {
-						for (i in 0 until viewBinding.searchBar.childCount) {
-							val child = viewBinding.searchBar.getChildAt(i)
-							if (child is android.widget.ImageButton) {
-								androidx.core.widget.ImageViewCompat.setImageTintList(child, null)
-								child.clearColorFilter()
-								child.setImageDrawable(android.graphics.drawable.BitmapDrawable(resources, bmp))
-							}
-						}
-					}
+			combine(
+				mediaPanelStore.activeWorld,
+				brandThemeManager.portalShape,
+				brandThemeManager.themeVersion,
+			) { world, shape, _ -> world to shape }.collect { (world, shape) ->
+				val navItems = if (world == null) {
+					listOf(NavItem.HISTORY, NavItem.WIKI, NavItem.STATS, NavItem.SETTINGS)
+				} else {
+					listOf(NavItem.HISTORY, NavItem.UPDATED, NavItem.SOURCES, NavItem.SETTINGS)
 				}
-				viewBinding.searchBar.setNavigationOnClickListener {
-					openNavTab(R.id.nav_hub)
+				navigationDelegate.applyNavItems(navItems)
+				val palette = brandThemeManager.getEffectivePalette(world)
+				val emblemRes = world?.emblemRes ?: R.drawable.ic_emblem_main
+				(viewBinding.bottomNav as? FloatingBottomNavigationView)?.setBrandAppearance(
+					accentHex = palette.primaryHex,
+					secondaryHex = palette.secondaryHex,
+					portalShape = shape,
+					emblemRes = emblemRes,
+				)
+				viewBinding.searchBar.hint = if (world == null) {
+					"YoMiTsu • Search all panels…"
+				} else {
+					"${world.headerTitle} • Search…"
 				}
+				updateHeaderEmblem(emblemRes)
 			}
 		}
 		searchSuggestionViewModel.isIncognitoModeEnabled.observe(this, this::onIncognitoModeChanged)
@@ -358,37 +380,33 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 		viewBinding.searchView.addTransitionListener(this)
 		viewBinding.searchView.addTransitionListener(exitCallback)
 		initSearch()
-		// Stage 2: Non-blocking hardware-accelerated Startup Animation Studio overlay
-		val launchAnim = startupAnimationPrefs.resolveForLaunch(
-			isFreshCreate = savedInstanceState == null,
-			pairedIconAnimationId = appIconManager.getCurrentIcon().pairedAnimationId,
-		)
-		if (launchAnim != null) {
-			val rootGroup = viewBinding.root as? android.view.ViewGroup
-			if (rootGroup != null) {
-				var overlayView: ComposeView? = null
-				overlayView = ComposeView(this).apply {
-					setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
-					elevation = 100f * resources.displayMetrics.density
-					setContent {
-						val cfg by startupAnimationPrefs.config.collectAsState()
-						StartupAnimationOverlay(
-							animation = launchAnim,
-							config = cfg,
-							onFinished = {
-								overlayView?.let { v -> rootGroup.removeView(v) }
-							},
-						)
-					}
+	}
+
+	private fun updateHeaderEmblem(iconRes: Int) {
+		val px = (28f * resources.displayMetrics.density).toInt().coerceAtLeast(24)
+		val raw = ContextCompat.getDrawable(this@MainActivity, iconRes) ?: return
+		val bmp = android.graphics.Bitmap.createBitmap(px, px, android.graphics.Bitmap.Config.ARGB_8888)
+		val canvas = android.graphics.Canvas(bmp)
+		val clipPath = android.graphics.Path().apply {
+			addRoundRect(0f, 0f, px.toFloat(), px.toFloat(), px * 0.28f, px * 0.28f, android.graphics.Path.Direction.CW)
+		}
+		canvas.clipPath(clipPath)
+		raw.setBounds(0, 0, px, px)
+		raw.draw(canvas)
+		val iconDrawable = android.graphics.drawable.BitmapDrawable(resources, bmp)
+		viewBinding.searchBar.navigationIcon = iconDrawable
+		viewBinding.searchBar.post {
+			for (i in 0 until viewBinding.searchBar.childCount) {
+				val child = viewBinding.searchBar.getChildAt(i)
+				if (child is android.widget.ImageButton) {
+					androidx.core.widget.ImageViewCompat.setImageTintList(child, null)
+					child.clearColorFilter()
+					child.setImageDrawable(android.graphics.drawable.BitmapDrawable(resources, bmp))
 				}
-				rootGroup.addView(
-					overlayView,
-					android.view.ViewGroup.LayoutParams(
-						android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-						android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-					),
-				)
 			}
+		}
+		viewBinding.searchBar.setNavigationOnClickListener {
+			portalLauncher.launch(PortalOverlayActivity.newIntent(this@MainActivity))
 		}
 	}
 
@@ -713,13 +731,8 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 	}
 
 	private fun adjustSearchUI(isOpened: Boolean) {
-		val appBarScrollFlags = if (isOpened) {
-			SCROLL_FLAG_NO_SCROLL
-		} else {
-			SCROLL_FLAG_SCROLL or SCROLL_FLAG_ENTER_ALWAYS or SCROLL_FLAG_SNAP
-		}
 		viewBinding.insetsHolder.updateLayoutParams<AppBarLayout.LayoutParams> {
-			scrollFlags = appBarScrollFlags
+			scrollFlags = SCROLL_FLAG_NO_SCROLL
 		}
 		adjustFabVisibility(isSearchOpened = isOpened)
 		bottomNav?.showOrHide(!isOpened)
@@ -791,20 +804,13 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 			.attachToRecyclerView(viewBinding.recyclerViewSearch)
 	}
 
-	private fun setNavbarPinned(isPinned: Boolean) {
+	private fun setNavbarPinned(@Suppress("UNUSED_PARAMETER") isPinned: Boolean) {
+		// v5.0.1 mandate: top bars and bottom nav bars NEVER auto-hide on scroll on any panel.
 		val bottomNavBar = viewBinding.bottomNav
-		val style = settings.navigationStyle
-		bottomNavBar?.isPinned = when {
-			style.autoHidesOnScroll -> false
-			else -> isPinned || settings.isFloatingNavBar
-		}
+		bottomNavBar?.isPinned = true
 		for (view in viewBinding.appbar.children) {
 			val lp = view.layoutParams as? AppBarLayout.LayoutParams ?: continue
-			val scrollFlags = if (isPinned) {
-				lp.scrollFlags and SCROLL_FLAG_SCROLL.inv()
-			} else {
-				lp.scrollFlags or SCROLL_FLAG_SCROLL
-			}
+			val scrollFlags = lp.scrollFlags and SCROLL_FLAG_SCROLL.inv()
 			if (scrollFlags != lp.scrollFlags) {
 				lp.scrollFlags = scrollFlags
 				view.layoutParams = lp

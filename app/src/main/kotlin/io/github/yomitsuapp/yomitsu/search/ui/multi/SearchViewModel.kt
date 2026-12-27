@@ -22,7 +22,10 @@ import kotlinx.coroutines.sync.withPermit
 import io.github.yomitsuapp.yomitsu.R
 import io.github.yomitsuapp.yomitsu.core.model.LocalMangaSource
 import io.github.yomitsuapp.yomitsu.core.model.UnknownMangaSource
+import io.github.yomitsuapp.yomitsu.core.model.MediaWorld
 import io.github.yomitsuapp.yomitsu.core.model.isNsfw
+import io.github.yomitsuapp.yomitsu.core.model.mediaWorld
+import io.github.yomitsuapp.yomitsu.core.prefs.MediaPanelStore
 import io.github.yomitsuapp.yomitsu.core.nav.AppRouter
 import io.github.yomitsuapp.yomitsu.core.prefs.ListMode
 import io.github.yomitsuapp.yomitsu.core.ui.BaseViewModel
@@ -66,6 +69,7 @@ class SearchViewModel @Inject constructor(
 	private val historyRepository: HistoryRepository,
 	private val favouritesRepository: FavouritesRepository,
 	private val settings: AppSettings,
+	private val mediaPanelStore: MediaPanelStore,
 	private val presetsRepository: SourcePresetsRepository,
 	private val sourceRanker: SourceRanker,
 ) : BaseViewModel() {
@@ -216,16 +220,20 @@ class SearchViewModel @Inject constructor(
 			appendResult(searchHistory(activeFilter))
 			appendResult(searchFavorites(activeFilter))
 			appendResult(searchLocal(activeFilter))
+			val activeWorld = mediaPanelStore.activeWorld.value
+			val skipNsfw = settings.isNsfwContentDisabled
+			val matchesWorld: (MangaSource) -> Boolean = { src ->
+				(!skipNsfw || !src.isNsfw()) && (activeWorld == null || src.mediaWorld == activeWorld)
+			}
 			val enabledSources = getPresetSourcesOrDefault()
-				.filter { activeFilter.matchesSource(it) }
+				.filter { activeFilter.matchesSource(it) && matchesWorld(it) }
 			val selection = resolveSearchSources(
 				filter = activeFilter,
 				pinnedOnly = pinnedOnly.value,
 				enabledSources = enabledSources,
 				fallbackSources = {
-					val skipNsfw = settings.isNsfwContentDisabled
 					sourcesRepository.allMangaSources.filter { source ->
-						activeFilter.matchesSource(source) && (!skipNsfw || !source.isNsfw())
+						activeFilter.matchesSource(source) && matchesWorld(source)
 					}
 				},
 			)
@@ -290,7 +298,12 @@ class SearchViewModel @Inject constructor(
 	)
 
 	private suspend fun searchHistory(filter: SearchContentFilter): SearchResultsListModel? = runCatchingCancellable {
-		historyRepository.search(query, kind, Int.MAX_VALUE).filter { filter.matchesManga(it) }
+		historyRepository.search(query, kind, Int.MAX_VALUE).filter {
+			val activeWorld = mediaPanelStore.activeWorld.value
+			filter.matchesManga(it) &&
+				(!settings.isNsfwContentDisabled || !it.isNsfw()) &&
+				(activeWorld == null || it.mediaWorld == activeWorld)
+		}
 	}.fold(
 		onSuccess = { result ->
 			if (result.isNotEmpty()) {
@@ -319,7 +332,12 @@ class SearchViewModel @Inject constructor(
 	)
 
 	private suspend fun searchFavorites(filter: SearchContentFilter): SearchResultsListModel? = runCatchingCancellable {
-		favouritesRepository.search(query, kind, Int.MAX_VALUE).filter { filter.matchesManga(it) }
+		favouritesRepository.search(query, kind, Int.MAX_VALUE).filter {
+			val activeWorld = mediaPanelStore.activeWorld.value
+			filter.matchesManga(it) &&
+				(!settings.isNsfwContentDisabled || !it.isNsfw()) &&
+				(activeWorld == null || it.mediaWorld == activeWorld)
+		}
 	}.fold(
 		onSuccess = { result ->
 			if (result.isNotEmpty()) {

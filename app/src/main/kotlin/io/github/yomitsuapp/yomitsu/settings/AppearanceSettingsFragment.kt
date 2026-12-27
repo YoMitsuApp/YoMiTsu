@@ -34,6 +34,8 @@ import io.github.yomitsuapp.yomitsu.core.icons.AppIconManager
 import io.github.yomitsuapp.yomitsu.core.prefs.NavigationStyle
 import io.github.yomitsuapp.yomitsu.core.startup.StartupAnimationCatalog
 import io.github.yomitsuapp.yomitsu.core.startup.StartupAnimationPrefs
+import io.github.yomitsuapp.yomitsu.core.theme.BrandThemeManager
+import io.github.yomitsuapp.yomitsu.settings.appearance.BrandCustomizerActivity
 import io.github.yomitsuapp.yomitsu.settings.utils.ActivityListPreference
 import io.github.yomitsuapp.yomitsu.settings.utils.MultiSummaryProvider
 import io.github.yomitsuapp.yomitsu.settings.utils.PercentSummaryProvider
@@ -56,6 +58,9 @@ class AppearanceSettingsFragment :
 
 	@Inject
 	lateinit var startupAnimationPrefs: StartupAnimationPrefs
+
+	@Inject
+	lateinit var brandThemeManager: BrandThemeManager
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         addPreferencesFromResource(R.xml.pref_appearance)
@@ -113,6 +118,13 @@ class AppearanceSettingsFragment :
             val anim = StartupAnimationCatalog.findById(cfg.selectedAnimationId)
             pref.summary = "${anim.title} • ${cfg.persistenceMode.label} • ${cfg.speedMultiplier}x"
         }
+        findPreference<Preference>("brand_customizer_studio")?.let { pref ->
+            pref.summary = "Portal: ${brandThemeManager.portalShape.value.label} • Custom logo colors"
+            pref.setOnPreferenceClickListener {
+                startActivity(Intent(requireContext(), BrandCustomizerActivity::class.java))
+                true
+            }
+        }
         bindNavSummary()
     }
 
@@ -156,6 +168,13 @@ class AppearanceSettingsFragment :
             val anim = StartupAnimationCatalog.findById(cfg.selectedAnimationId)
             pref.summary = "${anim.title} • ${cfg.persistenceMode.label} • ${cfg.speedMultiplier}x"
         }
+        findPreference<Preference>("brand_customizer_studio")?.let { pref ->
+            pref.summary = "Portal: ${brandThemeManager.portalShape.value.label} • Custom logo colors"
+            pref.setOnPreferenceClickListener {
+                startActivity(Intent(requireContext(), BrandCustomizerActivity::class.java))
+                true
+            }
+        }
         bindNavSummary()
             }
 
@@ -180,6 +199,8 @@ class AppearanceSettingsFragment :
             val anim = StartupAnimationCatalog.findById(cfg.selectedAnimationId)
             pref.summary = "${anim.title} • ${cfg.persistenceMode.label} • ${cfg.speedMultiplier}x"
         }
+        findPreference<Preference>("brand_customizer_studio")?.summary =
+            "Portal: ${brandThemeManager.portalShape.value.label} • Custom logo colors"
     }
 
     private fun postRestart() {

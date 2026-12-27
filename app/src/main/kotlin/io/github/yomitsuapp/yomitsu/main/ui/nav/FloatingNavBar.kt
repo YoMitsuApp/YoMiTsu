@@ -14,6 +14,14 @@ import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,6 +29,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import io.github.yomitsuapp.yomitsu.core.prefs.NavigationStyle
+import io.github.yomitsuapp.yomitsu.core.theme.PortalShape
+import io.github.yomitsuapp.yomitsu.core.ui.theme.toComposeShape
+import androidx.compose.ui.graphics.Path
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -95,7 +109,12 @@ fun FloatingNavBar(
 	showContinue: Boolean = false,
 	onContinueClick: () -> Unit = {},
 	navigationStyle: NavigationStyle = NavigationStyle.FLOATING_CAPSULE,
+	accentColorHex: Long = 0xFF38BDF8,
+	secondaryColorHex: Long = 0xFFF5C542,
+	portalShape: PortalShape = PortalShape.CIRCLE,
+	portalEmblemRes: Int = R.drawable.ic_emblem_main,
 	onPortalSwitcherClick: (() -> Unit)? = null,
+	onDiscussionClick: (() -> Unit)? = null,
 ) {
 	if (items.isEmpty()) return
 	val selectedTitle = stringResource(items.firstOrNull { it.id == selectedId }?.titleRes ?: items.first().titleRes)
@@ -104,65 +123,48 @@ fun FloatingNavBar(
 	val density = LocalDensity.current
 	val selectedLabelExtra = with(density) {
 		textMeasurer.measure(text = selectedTitle, style = labelStyle).size.width.toDp()
-	} + 8.dp
+	} + 6.dp
 
 	BoxWithConstraints(
 		modifier = modifier.fillMaxWidth(),
 		contentAlignment = Alignment.Center,
 	) {
-		val portalExtra = if (onPortalSwitcherClick != null) 54.dp else 0.dp
-		// 48dp per destination is the minimum accessible touch target. Calculate before composing
-		// the children so a long translated label cannot consume the Continue button's width.
-		val iconOnlyBarWidth = 16.dp + portalExtra +
-			(48.dp * items.size) +
-			(4.dp * (items.size - 1).coerceAtLeast(0))
-		val continueWidth = 56.dp + 8.dp
-		val stackContinue = showContinue && iconOnlyBarWidth + continueWidth > maxWidth
-		val availableBarWidth = if (showContinue && !stackContinue) {
-			maxWidth - continueWidth
-		} else {
-			maxWidth
-		}
+		val portalExtra = if (onPortalSwitcherClick != null) 50.dp else 0.dp
+		val discussionExtra = if (onDiscussionClick != null) 56.dp else 0.dp
+		val iconOnlyBarWidth = 12.dp + portalExtra +
+			(44.dp * items.size) +
+			(2.dp * (items.size - 1).coerceAtLeast(0))
+		val continueWidth = if (onDiscussionClick == null && showContinue) 56.dp + 8.dp else 0.dp
+		val availableBarWidth = (maxWidth - discussionExtra - continueWidth).coerceAtLeast(220.dp)
 		val showSelectedLabel = showLabels &&
 			iconOnlyBarWidth + selectedLabelExtra <= availableBarWidth
 
-		if (stackContinue) {
-			Column(
-				horizontalAlignment = Alignment.End,
-				verticalArrangement = Arrangement.spacedBy(4.dp),
-			) {
-				FloatingContinueVisibility(
-					visible = true,
-					colors = colors,
-					onContinueClick = onContinueClick,
+		Row(
+			modifier = Modifier.wrapContentWidth(),
+			horizontalArrangement = Arrangement.spacedBy(8.dp),
+			verticalAlignment = Alignment.CenterVertically,
+		) {
+			FloatingNavItemsSurface(
+				items = items,
+				selectedId = selectedId,
+				showSelectedLabel = showSelectedLabel,
+				colors = colors,
+				navigationStyle = navigationStyle,
+				accentColorHex = accentColorHex,
+				secondaryColorHex = secondaryColorHex,
+				portalShape = portalShape,
+				portalEmblemRes = portalEmblemRes,
+				onPortalSwitcherClick = onPortalSwitcherClick,
+				onItemSelected = onItemSelected,
+				onItemReselected = onItemReselected,
+			)
+			if (onDiscussionClick != null) {
+				DetachedDiscussionButton(
+					accent = Color(accentColorHex),
+					secondary = Color(secondaryColorHex),
+					onClick = onDiscussionClick,
 				)
-				FloatingNavItemsSurface(
-					items = items,
-					selectedId = selectedId,
-					showSelectedLabel = showSelectedLabel,
-					colors = colors,
-					navigationStyle = navigationStyle,
-					onPortalSwitcherClick = onPortalSwitcherClick,
-					onItemSelected = onItemSelected,
-					onItemReselected = onItemReselected,
-				)
-			}
-		} else {
-			Row(
-				modifier = Modifier.wrapContentWidth(),
-				horizontalArrangement = Arrangement.spacedBy(8.dp),
-				verticalAlignment = Alignment.CenterVertically,
-			) {
-				FloatingNavItemsSurface(
-					items = items,
-					selectedId = selectedId,
-					showSelectedLabel = showSelectedLabel,
-					colors = colors,
-					navigationStyle = navigationStyle,
-					onPortalSwitcherClick = onPortalSwitcherClick,
-					onItemSelected = onItemSelected,
-					onItemReselected = onItemReselected,
-				)
+			} else {
 				FloatingContinueVisibility(
 					visible = showContinue,
 					colors = colors,
@@ -180,21 +182,23 @@ private fun FloatingNavItemsSurface(
 	showSelectedLabel: Boolean,
 	colors: FloatingNavBarColors,
 	navigationStyle: NavigationStyle,
+	accentColorHex: Long,
+	secondaryColorHex: Long,
+	portalShape: PortalShape,
+	portalEmblemRes: Int,
 	onPortalSwitcherClick: (() -> Unit)?,
 	onItemSelected: (Int) -> Unit,
 	onItemReselected: (Int) -> Unit,
 ) {
+	val accent = Color(accentColorHex)
+	val secondary = Color(secondaryColorHex)
 	val isFrosted = navigationStyle.isTranslucent
 	val containerColor = if (isFrosted) {
-		Color(0xFF161324).copy(alpha = 0.74f)
+		Color(0xFF0F111A).copy(alpha = 0.80f)
 	} else {
-		Color(0xFF161324).copy(alpha = 0.94f)
+		Color(0xFF0F111A).copy(alpha = 0.96f)
 	}
-	val borderColor = if (isFrosted) {
-		Color(0xFFC4A7E7).copy(alpha = 0.48f)
-	} else {
-		Color(0xFF8B5CF6).copy(alpha = 0.58f)
-	}
+	val borderColor = accent.copy(alpha = if (isFrosted) 0.52f else 0.68f)
 	val splitIndex = items.size / 2
 	Surface(
 		modifier = Modifier
@@ -203,25 +207,33 @@ private fun FloatingNavItemsSurface(
 		shape = RoundedCornerShape(28.dp),
 		color = containerColor,
 		contentColor = Color(0xFFF3EFFA),
-		shadowElevation = 10.dp,
+		shadowElevation = 12.dp,
 	) {
 		Row(
 			modifier = Modifier
-				.heightIn(min = 60.dp)
-				.padding(horizontal = 8.dp, vertical = 6.dp)
+				.heightIn(min = 56.dp)
+				.padding(horizontal = 8.dp, vertical = 5.dp)
 				.animateContentSize(animationSpec = SpringSize),
-			horizontalArrangement = Arrangement.spacedBy(4.dp),
+			horizontalArrangement = Arrangement.spacedBy(2.dp),
 			verticalAlignment = Alignment.CenterVertically,
 		) {
 			items.forEachIndexed { idx, item ->
 				if (onPortalSwitcherClick != null && idx == splitIndex) {
-					CenterPortalButton(onClick = onPortalSwitcherClick)
+					CenterPortalButton(
+						accent = accent,
+						secondary = secondary,
+						portalShape = portalShape,
+						emblemRes = portalEmblemRes,
+						onClick = onPortalSwitcherClick,
+					)
 				}
 				FloatingNavItem(
 					item = item,
 					selected = item.id == selectedId,
 					showLabel = showSelectedLabel,
 					colors = colors,
+					accent = accent,
+					secondary = secondary,
 					onClick = {
 						if (item.id == selectedId) {
 							onItemReselected(item.id)
@@ -236,28 +248,122 @@ private fun FloatingNavItemsSurface(
 }
 
 @Composable
-private fun CenterPortalButton(onClick: () -> Unit) {
+private fun DetachedDiscussionButton(
+	accent: Color,
+	secondary: Color,
+	onClick: () -> Unit,
+) {
+	Surface(
+		onClick = onClick,
+		shape = CircleShape,
+		color = Color(0xFF0F111A).copy(alpha = 0.90f),
+		contentColor = Color.White,
+		shadowElevation = 12.dp,
+		modifier = Modifier
+			.size(50.dp)
+			.border(1.4.dp, accent.copy(alpha = 0.78f), CircleShape)
+			.semantics {
+				role = Role.Button
+				contentDescription = "Open Panel Discussion"
+			},
+	) {
+		Box(contentAlignment = Alignment.Center) {
+			Icon(
+				painter = painterResource(R.drawable.ic_discussion_bubble),
+				contentDescription = "Discussion",
+				tint = secondary,
+				modifier = Modifier.size(23.dp),
+			)
+		}
+	}
+}
+
+@Composable
+private fun CenterPortalButton(
+	accent: Color,
+	secondary: Color,
+	portalShape: PortalShape,
+	emblemRes: Int,
+	onClick: () -> Unit,
+) {
+	val infinite = rememberInfiniteTransition(label = "portalPulse")
+	val angle by infinite.animateFloat(
+		initialValue = 0f,
+		targetValue = 360f,
+		animationSpec = infiniteRepeatable(tween(6800, easing = LinearEasing), RepeatMode.Restart),
+		label = "portalRotate",
+	)
+	val pulse by infinite.animateFloat(
+		initialValue = 0.80f,
+		targetValue = 1.0f,
+		animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing), RepeatMode.Reverse),
+		label = "portalPulseAlpha",
+	)
+	val shape = remember(portalShape) { portalShape.toComposeShape() }
 	Box(
 		modifier = Modifier
-			.padding(horizontal = 2.dp)
-			.size(46.dp)
-			.background(Color(0xFF8B5CF6).copy(alpha = 0.25f), CircleShape)
-			.border(1.5.dp, Color(0xFF8B5CF6), CircleShape)
+			.padding(horizontal = 3.dp)
+			.size(48.dp)
 			.clickable(onClick = onClick)
 			.semantics {
 				role = Role.Button
-				contentDescription = "Open Portal Switcher"
+				contentDescription = "Open Sliding Portal"
 			},
 		contentAlignment = Alignment.Center,
 	) {
+		Canvas(modifier = Modifier.size(48.dp)) {
+			if (portalShape == PortalShape.CIRCLE) {
+				drawCircle(color = accent.copy(alpha = 0.22f * pulse), radius = size.minDimension / 2f)
+				drawArc(
+					color = accent.copy(alpha = 0.94f),
+					startAngle = angle,
+					sweepAngle = 210f,
+					useCenter = false,
+					style = Stroke(width = 3.5f),
+				)
+				drawArc(
+					color = secondary.copy(alpha = 0.85f),
+					startAngle = angle + 225f,
+					sweepAngle = 100f,
+					useCenter = false,
+					style = Stroke(width = 2.6f),
+				)
+			} else {
+				val sides = when (portalShape) {
+					PortalShape.DIAMOND -> 4
+					PortalShape.HEXAGON -> 6
+					PortalShape.OCTAGON -> 8
+					else -> 4
+				}
+				val rot = when (portalShape) {
+					PortalShape.RECTANGLE -> PI / 4.0
+					PortalShape.OCTAGON -> -PI / 8.0
+					else -> -PI / 2.0
+				}
+				val p = Path()
+				val cx = size.width / 2f
+				val cy = size.height / 2f
+				val r = size.minDimension / 2f - 1.5f
+				for (i in 0 until sides) {
+					val a = rot + (2.0 * PI * i / sides)
+					val x = cx + (r * cos(a)).toFloat()
+					val y = cy + (r * sin(a)).toFloat()
+					if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
+				}
+				p.close()
+				drawPath(p, color = accent.copy(alpha = 0.24f * pulse))
+				drawPath(p, color = accent.copy(alpha = 0.95f), style = Stroke(width = 3.5f))
+			}
+		}
 		Image(
-			painter = painterResource(R.drawable.yomitsu_neko_brand),
-			contentDescription = "Portal Switcher",
+			painter = painterResource(emblemRes),
+			contentDescription = "Portal",
 			contentScale = ContentScale.Crop,
 			modifier = Modifier
-				.size(36.dp)
-				.clip(CircleShape)
-				.background(Color(0xFF0D0D12), CircleShape),
+				.size(37.dp)
+				.clip(shape)
+				.border(1.dp, secondary.copy(alpha = 0.65f), shape)
+				.background(Color(0xFF0A0A12), shape),
 		)
 	}
 }
@@ -321,15 +427,17 @@ private fun FloatingNavItem(
 	selected: Boolean,
 	showLabel: Boolean,
 	colors: FloatingNavBarColors,
+	accent: Color = Color(0xFF38BDF8),
+	secondary: Color = Color(0xFFF5C542),
 	onClick: () -> Unit,
 ) {
 	val container by animateColorAsState(
-		targetValue = if (selected) Color(0xFF2D1F57) else Color.Transparent,
+		targetValue = if (selected) accent.copy(alpha = 0.30f) else Color.Transparent,
 		animationSpec = SpringColor,
 		label = "navItemContainer",
 	)
 	val content by animateColorAsState(
-		targetValue = if (selected) Color.White else Color(0xFFC4A7E7),
+		targetValue = if (selected) Color.White else secondary.copy(alpha = 0.85f),
 		animationSpec = SpringColor,
 		label = "navItemContent",
 	)
@@ -338,8 +446,8 @@ private fun FloatingNavItem(
 
 	Box(
 		modifier = Modifier
-			.height(48.dp)
-			.widthIn(min = 48.dp)
+			.height(44.dp)
+			.widthIn(min = 44.dp)
 			.background(color = container, shape = CircleShape)
 			.clickable(
 				interactionSource = interactionSource,
@@ -354,7 +462,7 @@ private fun FloatingNavItem(
 		contentAlignment = Alignment.Center,
 	) {
 		Row(
-			modifier = Modifier.padding(horizontal = 12.dp),
+			modifier = Modifier.padding(horizontal = 7.dp),
 			verticalAlignment = Alignment.CenterVertically,
 			horizontalArrangement = Arrangement.Center,
 		) {
@@ -384,7 +492,7 @@ private fun FloatingNavItem(
 				Text(
 					text = title,
 					color = content,
-					style = MaterialTheme.typography.labelMedium,
+					style = MaterialTheme.typography.labelMedium.copy(fontSize = androidx.compose.ui.unit.TextUnit(11f, androidx.compose.ui.unit.TextUnitType.Sp)),
 					maxLines = 1,
 					// The badge hangs off the icon without taking up any room of its own, so a wide one needs the gap
 						modifier = Modifier.padding(
