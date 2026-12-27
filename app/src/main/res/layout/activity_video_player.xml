@@ -140,6 +140,19 @@
 				android:paddingHorizontal="18dp"
 				android:text="Open in In-App Browser"
 				android:textSize="12sp" />
+
+			<com.google.android.material.button.MaterialButton
+				android:id="@+id/button_report_broken_source"
+				style="@style/Widget.Material3.Button.OutlinedButton"
+				android:layout_width="wrap_content"
+				android:layout_height="wrap_content"
+				android:layout_marginTop="6dp"
+				android:minHeight="38dp"
+				android:paddingHorizontal="16dp"
+				android:text="Report Broken Source"
+				android:textColor="#F5C542"
+				android:textSize="12sp"
+				app:strokeColor="#F5C542" />
 		</LinearLayout>
 	</FrameLayout>
 

@@ -92,6 +92,17 @@ class AboutSettingsFragment : BasePreferenceFragment(R.string.about) {
 				true
 			}
 
+			"about_report_issue" -> {
+				io.github.yomitsuapp.yomitsu.core.reporter.ReportIssueBottomSheet.captureAndShow(
+					activity = requireActivity(),
+					context = io.github.yomitsuapp.yomitsu.core.reporter.IssueReportContext(
+						category = io.github.yomitsuapp.yomitsu.core.reporter.IssueCategory.APP_BUG,
+						panelName = "About & Support",
+					),
+				)
+				true
+			}
+
 			KEY_SPONSOR -> {
 				router.openExternalBrowser(CommunityOnboardingDialog.SPONSOR_URL, preference.title)
 				true

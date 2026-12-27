@@ -96,6 +96,13 @@
 			android:key="network"
 			android:title="@string/network" />
 
+		<Preference
+			android:icon="@drawable/ic_alert_outline"
+			android:key="report_issue"
+			android:persistent="false"
+			android:summary="Auto-screenshot &amp; route to GitHub (app or parser)"
+			android:title="Report Bug / Broken Source" />
+
 		<PreferenceScreen
 			android:fragment="io.github.yomitsuapp.yomitsu.settings.about.AboutSettingsFragment"
 			android:icon="@drawable/ic_info_outline"

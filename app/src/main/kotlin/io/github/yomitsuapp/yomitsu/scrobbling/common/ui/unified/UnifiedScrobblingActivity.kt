@@ -184,6 +184,20 @@ class UnifiedScrobblingActivity : AppCompatActivity() {
 								onClick = { startActivity(Intent(this, BrandCustomizerActivity::class.java)) },
 							),
 							GlassMenuAction(
+								label = "Report Bug / Broken Source",
+								subtitle = "Auto-screenshot & route to GitHub",
+								iconRes = R.drawable.ic_alert_outline,
+								onClick = {
+									io.github.yomitsuapp.yomitsu.core.reporter.ReportIssueBottomSheet.captureAndShow(
+										activity = this,
+										context = io.github.yomitsuapp.yomitsu.core.reporter.IssueReportContext(
+											category = io.github.yomitsuapp.yomitsu.core.reporter.IssueCategory.TRACKER_SYNC,
+											panelName = "YoMiTsu Tracker",
+										),
+									)
+								},
+							),
+							GlassMenuAction(
 								label = "Global Settings",
 								subtitle = "Tracker accounts, backup & appearance",
 								iconRes = R.drawable.ic_settings,

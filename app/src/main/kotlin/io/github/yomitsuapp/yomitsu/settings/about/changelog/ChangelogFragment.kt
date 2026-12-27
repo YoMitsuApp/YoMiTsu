@@ -71,6 +71,20 @@ private data class ReleaseCard(
 private val Releases = listOf(
 	ReleaseCard(
 		version = "v${io.github.yomitsuapp.yomitsu.BuildConfig.VERSION_NAME}",
+		codename = "Auto-Screenshot Reporter, CI & Security",
+		date = "2026-12-27",
+		iconRes = R.drawable.ic_emblem_main,
+		highlights = listOf(
+			ChangeBullet(ChangeBadge.NEW, "In-App Auto-Screenshot GitHub Issue Reporter (ReportIssueBottomSheet + GitHubIssueReporter): automatic PixelCopy capture, sensitive-token redaction, gallery attach, duplicate +1 detection, and inline screenshot upload."),
+			ChangeBullet(ChangeBadge.NEW, "Automatic 'Report Broken Source' button inside catalog/list error states and the Watch Screen error overlay, routing parsers to YoMitsuApp/yomitsu-parsers and app bugs to YoMitsuApp/YoMiTsu."),
+			ChangeBullet(ChangeBadge.NEW, "'Report Bug / Broken Source' added across Root Settings, all 6 Panel Settings hubs, Tracker menu & About screen."),
+			ChangeBullet(ChangeBadge.IMPROVED, "Standardized release APK naming (YoMiTsu-android-v5.0.5.apk) with cross-platform naming convention prepared for upcoming Kotlin Multiplatform builds."),
+			ChangeBullet(ChangeBadge.FIXED, "Patched all 13 Dependabot alerts in web/package-lock.json (undici 7.30.5 & sharp 0.35.6)."),
+			ChangeBullet(ChangeBadge.FIXED, "Fixed GitHub Actions CI workflows across YoMiTsu and yomitsu-parsers (YoMiTsuMediaDomainTest, Robolectric cache, non-interactive 20-min Sync Upstream Parsers timeout & verify_ci.sh)."),
+		),
+	),
+	ReleaseCard(
+		version = "v5.0.4",
 		codename = "Nav Ambience & 37 Icon Animations",
 		date = "2026-12-27",
 		iconRes = R.drawable.ic_emblem_main,

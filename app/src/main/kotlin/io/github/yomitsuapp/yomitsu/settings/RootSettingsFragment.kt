@@ -83,6 +83,17 @@ class RootSettingsFragment : BasePreferenceFragment(0) {
 			true
 		}
 
+		"report_issue" -> {
+			io.github.yomitsuapp.yomitsu.core.reporter.ReportIssueBottomSheet.captureAndShow(
+				activity = requireActivity(),
+				context = io.github.yomitsuapp.yomitsu.core.reporter.IssueReportContext(
+					category = io.github.yomitsuapp.yomitsu.core.reporter.IssueCategory.APP_BUG,
+					panelName = "Root Settings",
+				),
+			)
+			true
+		}
+
 		else -> super.onPreferenceTreeClick(preference)
 	}
 
@@ -115,6 +126,7 @@ class RootSettingsFragment : BasePreferenceFragment(0) {
 			"notifications" to R.color.settings_icon_notifications,
 			"privacy" to R.color.settings_icon_privacy,
 			"network" to R.color.settings_icon_network,
+			"report_issue" to R.color.settings_icon_tracker,
 			"about" to R.color.settings_icon_about,
 		)
 		val density = resources.displayMetrics.density

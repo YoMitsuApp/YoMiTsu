@@ -68,8 +68,8 @@ android {
 		applicationId 'io.github.yomitsuapp.yomitsu'
 		minSdk = 23
 		targetSdk = 37
-		versionCode = 5004
-        versionName = '5.0.4'
+		versionCode = 5005
+        versionName = '5.0.5'
 		generatedDensities = []
 		ndk {
 			// ARM only. x86 and x86_64 devices - Intel Chromebooks, emulators, BlueStacks - run these
@@ -122,6 +122,8 @@ android {
 		buildConfigField 'String', 'GITHUB_OAUTH_CLIENT_ID', "\"${readSecret('github_oauth_client_id', 'GITHUB_OAUTH_CLIENT_ID')}\""
 		def githubUpdatesRepo = readSecret('github_updates_repo', 'GITHUB_UPDATES_REPO') ?: 'YoMitsuApp/YoMiTsu'
 		buildConfigField 'String', 'GITHUB_UPDATES_REPO', "\"${githubUpdatesRepo.replace('\\', '\\\\').replace('"', '\\"')}\""
+		def githubIssueToken = readSecret('github_issue_token', 'GITHUB_ISSUE_TOKEN')
+		buildConfigField 'String', 'GITHUB_ISSUE_TOKEN', "\"${githubIssueToken.replace('\\', '\\\\').replace('"', '\\"')}\""
 		def matrixHomeserver = readSecret('matrix_homeserver_url', 'MATRIX_HOMESERVER_URL') ?: 'https://matrix.org'
 		buildConfigField 'String', 'MATRIX_HOMESERVER_URL', "\"${matrixHomeserver.replace('\\', '\\\\').replace('"', '\\"')}\""
 		def tgTelemetryToken = readSecret('telegram_bot_token', 'TELEGRAM_BOT_TOKEN')
@@ -223,6 +225,15 @@ android {
 				def now = LocalDateTime.now()
 				output.versionCodeOverride = now.format("yyMMdd").toInteger()
 				output.versionNameOverride = 'N' + now.format("yyyyMMdd")
+				output.outputFileName = "YoMiTsu-android-${output.versionNameOverride}.apk"
+			}
+		} else if (variant.buildType.name == 'release') {
+			variant.outputs.each { output ->
+				output.outputFileName = "YoMiTsu-android-v${variant.versionName}.apk"
+			}
+		} else if (variant.buildType.name == 'debug') {
+			variant.outputs.each { output ->
+				output.outputFileName = "YoMiTsu-android-debug-v${variant.versionName}.apk"
 			}
 		}
 	}

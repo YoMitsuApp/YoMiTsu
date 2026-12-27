@@ -115,6 +115,15 @@ class PanelSettingsFragment : Fragment() {
 				secondary = Color(palette.secondaryHex),
 				onOpenTapZones = { startActivity(Intent(requireContext(), ReaderTapGridConfigActivity::class.java)) },
 				onOpenBrandStudio = { startActivity(Intent(requireContext(), BrandCustomizerActivity::class.java)) },
+				onOpenReporter = {
+					io.github.yomitsuapp.yomitsu.core.reporter.ReportIssueBottomSheet.captureAndShow(
+						activity = requireActivity(),
+						context = io.github.yomitsuapp.yomitsu.core.reporter.IssueReportContext(
+							category = io.github.yomitsuapp.yomitsu.core.reporter.IssueCategory.BROKEN_SOURCE,
+							panelName = world.headerTitle,
+						),
+					)
+				},
 				onOpenCategory = { cls ->
 					(activity as? SettingsActivity)?.openFragment(cls, null, isFromRoot = true)
 				},
@@ -146,6 +155,7 @@ private fun PanelSettingsGlassScreen(
 	secondary: Color,
 	onOpenTapZones: () -> Unit,
 	onOpenBrandStudio: () -> Unit,
+	onOpenReporter: () -> Unit,
 	onOpenCategory: (Class<out Fragment>) -> Unit,
 ) {
 	fun k(suffix: String) = "${world.prefPrefix}$suffix"
@@ -419,6 +429,13 @@ private fun PanelSettingsGlassScreen(
 						onOpenCategory(PrivacySettingsFragment::class.java)
 					}
 				}
+				GlassActionRow(
+					"Report Bug / Broken Source",
+					"Auto-screenshot & route to GitHub (${world.shortLabel})",
+					R.drawable.ic_alert_outline,
+					Color(0xFFF5C542),
+					onClick = onOpenReporter,
+				)
 				GlassActionRow("About YoMiTsu", "Version v${BuildConfig.VERSION_NAME}, updates & changelog", R.drawable.ic_info_outline, secondary) {
 					onOpenCategory(AboutSettingsFragment::class.java)
 				}

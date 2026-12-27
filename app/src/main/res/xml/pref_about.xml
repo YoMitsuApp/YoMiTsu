@@ -69,6 +69,13 @@
 		android:title="@string/telegram_community_group" />
 
 	<Preference
+		android:icon="@drawable/ic_alert_outline"
+		android:key="about_report_issue"
+		android:persistent="false"
+		android:summary="Auto-screenshot &amp; route to YoMiTsu or yomitsu-parsers"
+		android:title="Report Bug / Broken Source" />
+
+	<Preference
 		android:icon="@drawable/ic_heart"
 		android:key="sponsor"
 		android:persistent="false"

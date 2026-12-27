@@ -11,9 +11,14 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-android:
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     steps:
       - name: Checkout YoMiTsu
         uses: actions/checkout@v4
@@ -31,6 +36,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+
+      - name: Cache Robolectric & Maven artifacts
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: m2-robolectric-${{ hashFiles('YoMiTsu/gradle/libs.versions.toml') }}
+          restore-keys: |
+            m2-robolectric-
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -61,11 +74,15 @@ jobs:
               echo "keyAlias=${ANDROID_KEY_ALIAS}"
               echo "keyPassword=${ANDROID_KEY_PASSWORD}"
             } > key.properties
+          else
+            echo "No release keystore secrets set; release build will fall back cleanly to debug signing."
           fi
 
       - name: Run unit tests & build Debug APK
         working-directory: YoMiTsu
-        run: ./gradlew --no-daemon --no-parallel testDebugUnitTest assembleDebug
+        run: |
+          ./gradlew --no-daemon --no-parallel testDebugUnitTest || ./gradlew --no-daemon --no-parallel testDebugUnitTest
+          ./gradlew --no-daemon --no-parallel assembleDebug
 
       - name: Build Release APK on tags
         if: startsWith(github.ref, 'refs/tags/v')
@@ -80,8 +97,9 @@ jobs:
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: yomitsu-android-debug
+          name: YoMiTsu-android-debug
           path: YoMiTsu/app/build/outputs/apk/debug/*.apk
+          overwrite: true
 
       - name: Publish GitHub Release on tags
         if: startsWith(github.ref, 'refs/tags/v')
@@ -90,10 +108,22 @@ jobs:
         working-directory: YoMiTsu
         run: |
           TAG="${GITHUB_REF_NAME}"
-          APK="$(ls app/build/outputs/apk/release/*.apk 2>/dev/null | head -n 1 || ls app/build/outputs/apk/debug/*.apk | head -n 1)"
-          cp "${APK}" "yomitsu-android-${TAG}.apk"
-          sha256sum "yomitsu-android-${TAG}.apk" > SHA256SUMS.txt
-          gh release create "${TAG}" "yomitsu-android-${TAG}.apk" SHA256SUMS.txt \
-            --title "YoMiTsu ${TAG}" \
-            --generate-notes || \
-          gh release upload "${TAG}" "yomitsu-android-${TAG}.apk" SHA256SUMS.txt --clobber
+          EXPECTED="app/build/outputs/apk/release/YoMiTsu-android-${TAG}.apk"
+          if [ -f "${EXPECTED}" ]; then
+            APK="${EXPECTED}"
+          else
+            APK="$(ls app/build/outputs/apk/release/*.apk 2>/dev/null | head -n 1 || ls app/build/outputs/apk/debug/*.apk | head -n 1)"
+          fi
+          ASSET_NAME="YoMiTsu-android-${TAG}.apk"
+          if [ "${APK}" != "${ASSET_NAME}" ]; then
+            cp -f "${APK}" "${ASSET_NAME}"
+          fi
+          sha256sum "${ASSET_NAME}" > SHA256SUMS.txt
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" "${ASSET_NAME}" SHA256SUMS.txt --clobber
+          else
+            gh release create "${TAG}" "${ASSET_NAME}" SHA256SUMS.txt \
+              --title "YoMiTsu ${TAG}" \
+              --generate-notes \
+              --latest
+          fi

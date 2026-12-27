@@ -141,6 +141,7 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 		viewBinding.buttonSubtitles.setOnClickListener { showSubtitlePicker() }
 		viewBinding.buttonOpenBrowser.setOnClickListener { openCurrentInAppBrowser() }
 		viewBinding.buttonOpenBrowserTop.setOnClickListener { openCurrentInAppBrowser() }
+		viewBinding.buttonReportBrokenSource.setOnClickListener { reportPlaybackIssue() }
 		viewBinding.buttonLightsOff.setOnClickListener { toggleLightsOff() }
 		viewBinding.buttonDownload.setOnClickListener { openDownloadInAppBrowser() }
 		viewBinding.buttonPrevEpisode.setOnClickListener { stepEpisode(-1) }
@@ -762,6 +763,27 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 	private fun openCurrentInAppBrowser() {
 		val target = servers.getOrNull(selectedServerIndex)?.url ?: currentChapter?.url ?: return
 		startActivity(AppRouter.browserIntent(this, target, manga?.source, currentChapter?.title))
+	}
+
+	private fun reportPlaybackIssue() {
+		val m = manga
+		val srv = servers.getOrNull(selectedServerIndex)
+		val srvName = srv?.let { serverDisplayName(selectedServerIndex, it) }
+		io.github.yomitsuapp.yomitsu.core.reporter.ReportIssueBottomSheet.captureAndShow(
+			activity = this,
+			context = io.github.yomitsuapp.yomitsu.core.reporter.IssueReportContext(
+				category = io.github.yomitsuapp.yomitsu.core.reporter.IssueCategory.BROKEN_SOURCE,
+				panelName = m?.mediaWorld?.headerTitle ?: "Watch Screen",
+				sourceName = m?.source?.name,
+				sourceId = m?.source?.name,
+				sourceBaseUrl = srv?.url ?: currentChapter?.url,
+				seriesTitle = m?.title,
+				seriesUrl = m?.publicUrl,
+				chapterOrEpisode = currentChapter?.title,
+				serverName = srvName,
+				errorMessage = viewBinding.textViewFallback.text?.toString(),
+			),
+		)
 	}
 
 	private fun openDownloadInAppBrowser() {
