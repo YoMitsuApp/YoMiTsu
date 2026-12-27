@@ -107,12 +107,22 @@
 			app:shapeAppearance="?shapeAppearanceCornerLarge" />
 
 		<com.google.android.material.button.MaterialButton
+			android:id="@+id/button_report_source"
+			style="@style/Widget.Material3.Button.OutlinedButton"
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:layout_marginTop="10dp"
+			android:text="Report Broken Source"
+			android:textColor="#F5C542"
+			app:strokeColor="#F5C542" />
+
+		<com.google.android.material.button.MaterialButton
 			android:id="@+id/button_close"
 			style="?borderlessButtonStyle"
 			android:layout_width="wrap_content"
 			android:layout_height="wrap_content"
 			android:layout_gravity="center_horizontal"
-			android:layout_marginTop="10dp"
+			android:layout_marginTop="6dp"
 			android:text="@string/close" />
 
 	</LinearLayout>

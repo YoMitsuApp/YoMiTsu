@@ -1492,8 +1492,23 @@ class TextReaderActivity : BaseFullscreenActivity<ActivityTextReaderBinding>(), 
 					}
 				}
 			}
-		} else if (retry != null) {
-			snackbar.setAction(R.string.retry) { retry() }
+		} else {
+			snackbar.setAction("Report Source") {
+				val m = viewModel.manga.value
+				io.github.yomitsuapp.yomitsu.core.reporter.ReportIssueBottomSheet.captureAndShow(
+					activity = this,
+					context = io.github.yomitsuapp.yomitsu.core.reporter.IssueReportContext(
+						category = io.github.yomitsuapp.yomitsu.core.reporter.IssueCategory.BROKEN_SOURCE,
+						panelName = "Novel Reader",
+						sourceName = m?.source?.name,
+						sourceId = m?.source?.name,
+						sourceBaseUrl = m?.publicUrl,
+						seriesTitle = m?.title,
+						seriesUrl = m?.publicUrl,
+						errorMessage = "${error.javaClass.simpleName}: ${error.message.orEmpty()}",
+					),
+				)
+			}
 		}
 		snackbar.show()
 	}

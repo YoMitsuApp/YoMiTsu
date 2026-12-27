@@ -121,13 +121,22 @@ class AppUpdateActivity : BaseActivity<ActivityAppUpdateBinding>(), View.OnClick
 		}
 		val markwon = Markwon.create(this)
 		val message = withContext(Dispatchers.Default) {
+			val sections = io.github.yomitsuapp.yomitsu.core.github.ReleaseNotesHelper
+				.resolveStructuredSections(version.name, version.description)
+			val formattedMarkdown = buildString {
+				sections.forEach { sec ->
+					appendLine("## ${sec.title}")
+					sec.items.forEach { appendLine("- $it") }
+					appendLine()
+				}
+			}.trim()
 			buildSpannedString {
 				append(getString(R.string.new_version_s, version.name))
 				appendLine()
 				append(getString(R.string.size_s, FileSize.BYTES.format(this@AppUpdateActivity, version.apkSize)))
 				appendLine()
 				appendLine()
-				append(markwon.toMarkdown(version.description))
+				append(markwon.toMarkdown(formattedMarkdown))
 			}
 		}
 		markwon.setParsedMarkdown(viewBinding.textViewContent, message)

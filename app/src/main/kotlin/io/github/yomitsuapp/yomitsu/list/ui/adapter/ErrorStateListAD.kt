@@ -1,6 +1,6 @@
 package io.github.yomitsuapp.yomitsu.list.ui.adapter
 
-import android.app.Activity
+import io.github.yomitsuapp.yomitsu.core.reporter.findFragmentActivity
 import android.view.View
 import androidx.core.view.isVisible
 import com.hannesdorfmann.adapterdelegates4.dsl.adapterDelegateViewBinding
@@ -33,7 +33,7 @@ fun errorStateListAD(
 	}
 
 	binding.buttonReportSource.setOnClickListener { v ->
-		val activity = v.context as? Activity ?: return@setOnClickListener
+		val activity = v.context.findFragmentActivity() ?: return@setOnClickListener
 		val msg = item.exception.message ?: item.exception.getDisplayMessage(v.context.resources).toString()
 		val httpCode = Regex("""\b(?:HTTP|code)\s*[:=]?\s*(\d{3})\b""", RegexOption.IGNORE_CASE)
 			.find(msg)?.groupValues?.getOrNull(1)?.toIntOrNull()

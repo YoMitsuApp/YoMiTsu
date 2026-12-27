@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.drop
 import io.github.yomitsuapp.yomitsu.BuildConfig
 import io.github.yomitsuapp.yomitsu.R
 import io.github.yomitsuapp.yomitsu.core.exceptions.resolve.ExceptionResolver
+import io.github.yomitsuapp.yomitsu.core.reporter.findFragmentActivity
 import io.github.yomitsuapp.yomitsu.core.os.NetworkState
 import io.github.yomitsuapp.yomitsu.core.ui.list.lifecycle.LifecycleAwareViewHolder
 import io.github.yomitsuapp.yomitsu.core.util.ext.getDisplayMessage
@@ -96,6 +97,24 @@ abstract class BasePageHolder<B : ViewBinding>(
 		}
 		bindingInfo.buttonRetry.setOnClickListener(clickListener)
 		bindingInfo.buttonErrorDetails.setOnClickListener(clickListener)
+		bindingInfo.buttonReportSource.setOnClickListener { v ->
+			val fa = v.context.findFragmentActivity() ?: return@setOnClickListener
+			val err = (viewModel.state.value as? PageState.Error)?.error
+			val msg = err?.message ?: err?.getDisplayMessage(v.context.resources)?.toString() ?: "Page failed to load"
+			val pageUrl = boundData?.url
+			io.github.yomitsuapp.yomitsu.core.reporter.ReportIssueBottomSheet.captureAndShow(
+				activity = fa,
+				context = io.github.yomitsuapp.yomitsu.core.reporter.IssueReportContext(
+					category = io.github.yomitsuapp.yomitsu.core.reporter.IssueCategory.BROKEN_SOURCE,
+					panelName = "Reader",
+					sourceName = boundData?.source?.name,
+					sourceId = boundData?.source?.name,
+					sourceBaseUrl = pageUrl,
+					seriesTitle = fa.title?.toString()?.takeIf { it.isNotBlank() },
+					errorMessage = "${err?.javaClass?.simpleName ?: "PageError"}: $msg",
+				),
+			)
+		}
 	}
 
 	@CallSuper

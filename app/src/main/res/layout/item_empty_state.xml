@@ -7,7 +7,7 @@
 	android:layout_height="match_parent"
 	android:gravity="center"
 	android:orientation="vertical"
-	android:paddingHorizontal="32dp"
+	android:paddingHorizontal="24dp"
 	android:paddingBottom="?actionBarSize">
 
 	<io.github.yomitsuapp.yomitsu.core.image.CoilImageView
@@ -37,14 +37,34 @@
 		android:textAppearance="?attr/textAppearanceBodyMedium"
 		tools:text="@tools:sample/lorem[15]" />
 
-	<Button
-		android:id="@+id/button_retry"
-		style="?materialButtonTonalStyle"
+	<LinearLayout
 		android:layout_width="wrap_content"
 		android:layout_height="wrap_content"
 		android:layout_marginTop="@dimen/margin_normal"
-		android:visibility="gone"
-		tools:text="@string/try_again"
-		tools:visibility="visible" />
+		android:gravity="center"
+		android:orientation="horizontal">
+
+		<Button
+			android:id="@+id/button_retry"
+			style="?materialButtonTonalStyle"
+			android:layout_width="wrap_content"
+			android:layout_height="wrap_content"
+			android:visibility="gone"
+			tools:text="@string/try_again"
+			tools:visibility="visible" />
+
+		<com.google.android.material.button.MaterialButton
+			android:id="@+id/button_report_source"
+			style="@style/Widget.Material3.Button.OutlinedButton"
+			android:layout_width="wrap_content"
+			android:layout_height="wrap_content"
+			android:layout_marginStart="8dp"
+			android:text="Report Broken Source"
+			android:textColor="#F5C542"
+			android:visibility="gone"
+			app:strokeColor="#F5C542"
+			tools:visibility="visible" />
+
+	</LinearLayout>
 
 </LinearLayout>

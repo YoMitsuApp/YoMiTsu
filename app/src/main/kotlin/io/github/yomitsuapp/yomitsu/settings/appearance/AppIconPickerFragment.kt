@@ -162,8 +162,8 @@ private fun AppIconPickerScreen(
 			item(span = { GridItemSpan(3) }) {
 				ActiveIconPreviewCard(
 					entry = activeIcon,
-					pairWithAnimation = animConfig.pairWithIcon,
-					onTogglePair = { startupAnimationPrefs.setPairWithIcon(it) },
+					pairWithAnimation = animConfig.splashEnabled,
+					onTogglePair = { startupAnimationPrefs.setSplashEnabled(it) },
 				)
 			}
 
@@ -241,9 +241,6 @@ private fun AppIconPickerScreen(
 						onClick = {
 							val ok = appIconManager.selectIcon(entry)
 							if (ok) {
-								if (animConfig.pairWithIcon) {
-									startupAnimationPrefs.setSelectedAnimation(entry.pairedAnimationId)
-								}
 								Toast.makeText(
 									context,
 									"Launcher icon set to ${entry.title}",
@@ -335,13 +332,13 @@ private fun ActiveIconPreviewCard(
 		) {
 			Column(modifier = Modifier.weight(1f)) {
 				Text(
-					text = "Pair with Startup Animation",
+					text = "Enable Cyber-Cat Splash Screen",
 					color = Color.White,
 					fontSize = 13.sp,
 					fontWeight = FontWeight.Medium,
 				)
 				Text(
-					text = "Auto-selects \"${pairedAnim.title}\" when switching icon",
+					text = "Default: \"${pairedAnim.title}\" • Configure 10 presets in Splash Screen Studio",
 					color = NekoTextMuted,
 					fontSize = 11.sp,
 					maxLines = 1,

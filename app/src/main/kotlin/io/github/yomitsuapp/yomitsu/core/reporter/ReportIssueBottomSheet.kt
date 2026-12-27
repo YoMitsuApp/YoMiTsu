@@ -1,6 +1,8 @@
 package io.github.yomitsuapp.yomitsu.core.reporter
 
 import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -34,6 +36,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
@@ -41,6 +44,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -60,21 +64,36 @@ import androidx.core.content.IntentCompat
 import androidx.core.os.bundleOf
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import io.github.yomitsuapp.yomitsu.BuildConfig
 import kotlinx.coroutines.launch
 
+/** Unwraps `ContextThemeWrapper` / nested `ContextWrapper` chains safely to reach the host [FragmentActivity]. */
+fun Context.findFragmentActivity(): FragmentActivity? {
+	var cur: Context? = this
+	while (cur is ContextWrapper) {
+		if (cur is FragmentActivity) return cur
+		cur = cur.baseContext
+	}
+	return null
+}
+
 class ReportIssueBottomSheet : BottomSheetDialogFragment() {
 
-	private var attachedBitmapState = mutableStateOf<Bitmap?>(null)
+	private val attachedBitmaps = mutableStateListOf<Bitmap>()
 
-	private val galleryPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-		uri ?: return@registerForActivityResult
-		runCatching {
-			requireContext().contentResolver.openInputStream(uri)?.use { stream ->
-				val bmp = BitmapFactory.decodeStream(stream)
-				if (bmp != null) {
-					attachedBitmapState.value = GitHubIssueReporter.downscaleForReport(bmp)
+	private val galleryPicker = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris: List<Uri> ->
+		if (uris.isEmpty()) return@registerForActivityResult
+		val resolver = requireContext().contentResolver
+		uris.take(4).forEach { uri ->
+			runCatching {
+				resolver.openInputStream(uri)?.use { stream ->
+					val bmp = BitmapFactory.decodeStream(stream)
+					if (bmp != null && attachedBitmaps.size < 4) {
+						attachedBitmaps.add(GitHubIssueReporter.downscaleForReport(bmp))
+					}
 				}
 			}
 		}
@@ -88,8 +107,8 @@ class ReportIssueBottomSheet : BottomSheetDialogFragment() {
 		val initialContext = arguments?.let {
 			IntentCompat.getParcelableExtra(Intent().putExtras(it), ARG_CONTEXT, IssueReportContext::class.java)
 		} ?: IssueReportContext()
-		if (attachedBitmapState.value == null && pendingScreenshot != null) {
-			attachedBitmapState.value = pendingScreenshot
+		if (attachedBitmaps.isEmpty() && pendingScreenshot != null) {
+			attachedBitmaps.add(pendingScreenshot!!)
 			pendingScreenshot = null
 		}
 		return ComposeView(requireContext()).apply {
@@ -98,12 +117,15 @@ class ReportIssueBottomSheet : BottomSheetDialogFragment() {
 				MaterialTheme {
 					ReportIssueSheetContent(
 						initialContext = initialContext,
-						screenshotBitmap = attachedBitmapState.value,
+						screenshots = attachedBitmaps,
 						hasToken = GitHubIssueReporter.hasAuthToken(requireContext()),
 						onPickFromGallery = { galleryPicker.launch("image/*") },
+						onRemoveScreenshot = { idx ->
+							if (idx in attachedBitmaps.indices) attachedBitmaps.removeAt(idx)
+						},
 						onSaveToken = { token -> GitHubIssueReporter.saveUserToken(requireContext(), token) },
-						onSubmit = { ctx, desc, bmp ->
-							GitHubIssueReporter.submitReport(requireContext(), ctx, desc, bmp)
+						onSubmit = { ctx, desc, bmps ->
+							GitHubIssueReporter.submitReport(requireContext(), ctx, desc, bmps)
 						},
 						onOpenUrl = { url ->
 							runCatching {
@@ -119,7 +141,15 @@ class ReportIssueBottomSheet : BottomSheetDialogFragment() {
 
 	override fun onStart() {
 		super.onStart()
-		dialog?.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)?.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+		val bottomSheet = (dialog as? BottomSheetDialog)
+			?.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
+		bottomSheet?.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+		bottomSheet?.let {
+			BottomSheetBehavior.from(it).apply {
+				skipCollapsed = true
+				state = BottomSheetBehavior.STATE_EXPANDED
+			}
+		}
 	}
 
 	companion object {
@@ -130,19 +160,35 @@ class ReportIssueBottomSheet : BottomSheetDialogFragment() {
 		private var pendingScreenshot: Bitmap? = null
 
 		/**
-		 * Automatically captures the current Activity window before opening the reporter sheet.
+		 * Automatically captures the current Activity window before opening the reporter sheet
+		 * right over the failing screen (zero navigation away). Safely unwraps [ContextWrapper]
+		 * contexts from RecyclerViews and fragments.
 		 */
+		fun captureAndShow(context: Context, reportContext: IssueReportContext) {
+			val fa = context.findFragmentActivity() ?: return
+			captureAndShow(fa as Activity, reportContext)
+		}
+
 		fun captureAndShow(activity: Activity, context: IssueReportContext) {
-			val fa = activity as? FragmentActivity ?: return
+			val fa = (activity as? FragmentActivity) ?: activity.findFragmentActivity() ?: return
+			if (fa.isFinishing || fa.isDestroyed) return
 			fa.lifecycleScope.launch {
-				val bmp = GitHubIssueReporter.captureActiveWindow(activity)
+				val bmp = runCatching { GitHubIssueReporter.captureActiveWindow(fa) }.getOrNull()
 				pendingScreenshot = bmp
 				if (fa.isFinishing || fa.isDestroyed) return@launch
-				val existing = fa.supportFragmentManager.findFragmentByTag(TAG)
-				if (existing != null) return@launch
-				ReportIssueBottomSheet().apply {
-					arguments = bundleOf(ARG_CONTEXT to context)
-				}.show(fa.supportFragmentManager, TAG)
+				val fm = fa.supportFragmentManager
+				if (fm.findFragmentByTag(TAG) != null) return@launch
+				runCatching {
+					ReportIssueBottomSheet().apply {
+						arguments = bundleOf(ARG_CONTEXT to context)
+					}.showNow(fm, TAG)
+				}.onFailure {
+					runCatching {
+						ReportIssueBottomSheet().apply {
+							arguments = bundleOf(ARG_CONTEXT to context)
+						}.show(fm, TAG)
+					}
+				}
 			}
 		}
 	}
@@ -151,18 +197,19 @@ class ReportIssueBottomSheet : BottomSheetDialogFragment() {
 @Composable
 private fun ReportIssueSheetContent(
 	initialContext: IssueReportContext,
-	screenshotBitmap: Bitmap?,
+	screenshots: List<Bitmap>,
 	hasToken: Boolean,
 	onPickFromGallery: () -> Unit,
+	onRemoveScreenshot: (Int) -> Unit,
 	onSaveToken: (String?) -> Unit,
-	onSubmit: suspend (IssueReportContext, String, Bitmap?) -> IssueSubmitResult,
+	onSubmit: suspend (IssueReportContext, String, List<Bitmap>) -> IssueSubmitResult,
 	onOpenUrl: (String) -> Unit,
 	onDismiss: () -> Unit,
 ) {
 	val scope = rememberCoroutineScope()
 	var selectedCategory by remember { mutableStateOf(initialContext.category) }
 	var description by remember { mutableStateOf("") }
-	var includeScreenshot by remember { mutableStateOf(screenshotBitmap != null) }
+	var includeScreenshots by remember { mutableStateOf(true) }
 	var showTokenInput by remember { mutableStateOf(false) }
 	var tokenDraft by remember { mutableStateOf("") }
 	var tokenSaved by remember { mutableStateOf(hasToken) }
@@ -176,8 +223,8 @@ private fun ReportIssueSheetContent(
 		modifier = Modifier
 			.fillMaxWidth()
 			.clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-			.background(Color(0xFF0F111B))
-			.border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+			.background(Color(0xFF0D0A1A))
+			.border(1.dp, accent.copy(alpha = 0.50f), RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
 			.navigationBarsPadding()
 			.verticalScroll(rememberScrollState())
 			.padding(18.dp),
@@ -196,7 +243,7 @@ private fun ReportIssueSheetContent(
 		Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
 			Column(modifier = Modifier.weight(1f)) {
 				Text(
-					text = "Report Bug / Broken Source",
+					text = if (selectedCategory == IssueCategory.BROKEN_SOURCE) "Report Broken Source" else "Report Bug / Broken Source",
 					color = Color.White,
 					fontSize = 18.sp,
 					fontWeight = FontWeight.ExtraBold,
@@ -219,7 +266,6 @@ private fun ReportIssueSheetContent(
 			)
 		}
 
-		// Result confirmation card
 		val res = submitResult
 		if (res != null) {
 			ResultCard(result = res, accent = accent, onOpenUrl = onOpenUrl, onDismiss = onDismiss)
@@ -236,7 +282,7 @@ private fun ReportIssueSheetContent(
 				Box(
 					modifier = Modifier
 						.clip(CircleShape)
-						.background(if (active) accent else Color(0xFF1A1D2D))
+						.background(if (active) accent else Color(0xFF1A162D))
 						.border(1.dp, if (active) accent else Color.White.copy(alpha = 0.14f), CircleShape)
 						.clickable { selectedCategory = cat }
 						.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -251,51 +297,86 @@ private fun ReportIssueSheetContent(
 			}
 		}
 
-		// Auto-captured Screenshot Preview + Include toggle + Gallery picker
+		// Auto-captured Screenshot(s) Preview + Include toggle + Attach / Replace Image picker
 		Column(
 			modifier = Modifier
 				.fillMaxWidth()
 				.clip(RoundedCornerShape(16.dp))
-				.background(Color(0xFF161928))
+				.background(Color(0xFF151226))
 				.border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(16.dp))
 				.padding(12.dp),
 			verticalArrangement = Arrangement.spacedBy(8.dp),
 		) {
 			Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
 				Column(modifier = Modifier.weight(1f)) {
-					Text("Attach Screenshot", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
 					Text(
-						text = if (screenshotBitmap != null) "Auto-captured active screen" else "No screenshot captured yet",
+						text = "Screenshots (${screenshots.size}/4)",
+						color = Color.White,
+						fontSize = 13.sp,
+						fontWeight = FontWeight.Bold,
+					)
+					Text(
+						text = if (screenshots.isNotEmpty()) "Auto-captured active screen — tokens masked" else "No screenshot attached yet",
 						color = Color(0xFFB5AFC8),
 						fontSize = 11.sp,
 					)
 				}
 				Switch(
-					checked = includeScreenshot && screenshotBitmap != null,
-					enabled = screenshotBitmap != null,
-					onCheckedChange = { includeScreenshot = it },
+					checked = includeScreenshots && screenshots.isNotEmpty(),
+					enabled = screenshots.isNotEmpty(),
+					onCheckedChange = { includeScreenshots = it },
 					colors = SwitchDefaults.colors(checkedTrackColor = accent, checkedThumbColor = Color(0xFF0A0A10)),
 				)
 			}
-			if (screenshotBitmap != null && includeScreenshot) {
-				Image(
-					bitmap = screenshotBitmap.asImageBitmap(),
-					contentDescription = "Auto-captured screenshot preview",
-					contentScale = ContentScale.Fit,
-					modifier = Modifier
-						.fillMaxWidth()
-						.height(140.dp)
-						.clip(RoundedCornerShape(12.dp))
-						.background(Color.Black),
+			if (screenshots.isNotEmpty() && includeScreenshots) {
+				Row(
+					modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+					horizontalArrangement = Arrangement.spacedBy(8.dp),
+				) {
+					screenshots.forEachIndexed { idx, bmp ->
+						Box(
+							modifier = Modifier
+								.width(120.dp)
+								.height(145.dp)
+								.clip(RoundedCornerShape(12.dp))
+								.background(Color.Black)
+								.border(1.dp, accent.copy(alpha = 0.4f), RoundedCornerShape(12.dp)),
+						) {
+							Image(
+								bitmap = bmp.asImageBitmap(),
+								contentDescription = "Screenshot ${idx + 1}",
+								contentScale = ContentScale.Crop,
+								modifier = Modifier.matchParentSize(),
+							)
+							Box(
+								modifier = Modifier
+									.align(Alignment.TopEnd)
+									.padding(4.dp)
+									.size(22.dp)
+									.clip(CircleShape)
+									.background(Color(0xCC0D0A1A))
+									.clickable { onRemoveScreenshot(idx) },
+								contentAlignment = Alignment.Center,
+							) {
+								Text("✕", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+							}
+						}
+					}
+				}
+			}
+			OutlinedButton(
+				onClick = onPickFromGallery,
+				enabled = screenshots.size < 4,
+				shape = RoundedCornerShape(12.dp),
+				colors = ButtonDefaults.outlinedButtonColors(contentColor = accent),
+				modifier = Modifier.fillMaxWidth(),
+			) {
+				Text(
+					text = if (screenshots.isEmpty()) "Attach / Replace Image" else "Attach / Add More Images (${screenshots.size}/4)",
+					fontSize = 12.sp,
+					fontWeight = FontWeight.Bold,
 				)
 			}
-			Text(
-				text = "Replace / Attach Image from Gallery →",
-				color = accent,
-				fontSize = 11.5.sp,
-				fontWeight = FontWeight.SemiBold,
-				modifier = Modifier.clickable(onClick = onPickFromGallery),
-			)
 		}
 
 		// Pre-populated Diagnostics Summary
@@ -303,26 +384,32 @@ private fun ReportIssueSheetContent(
 			modifier = Modifier
 				.fillMaxWidth()
 				.clip(RoundedCornerShape(14.dp))
-				.background(Color(0xFF141624))
+				.background(Color(0xFF131022))
 				.border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
 				.padding(10.dp),
 			verticalArrangement = Arrangement.spacedBy(3.dp),
 		) {
 			Text("AUTO-COLLECTED DIAGNOSTICS (Tokens Masked)", color = Color(0xFF9F96B5), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
 			Text("Panel: ${effectiveContext.panelName}", color = Color(0xFFE5DFF4), fontSize = 11.5.sp)
-			effectiveContext.sourceName?.let { Text("Source: $it (${effectiveContext.sourceId.orEmpty()})", color = Color(0xFFE5DFF4), fontSize = 11.5.sp) }
-			effectiveContext.seriesTitle?.let { Text("Series: $it", color = Color(0xFFE5DFF4), fontSize = 11.5.sp) }
-			effectiveContext.serverName?.let { Text("Server: $it", color = Color(0xFFE5DFF4), fontSize = 11.5.sp) }
+			effectiveContext.sourceName?.takeIf { it.isNotBlank() }?.let {
+				Text("Source: $it" + (effectiveContext.sourceId?.takeIf { id -> id != it }?.let { id -> " ($id)" } ?: ""), color = Color(0xFFE5DFF4), fontSize = 11.5.sp)
+			}
+			effectiveContext.sourceBaseUrl?.takeIf { it.isNotBlank() }?.let {
+				Text("URL: ${GitHubIssueReporter.maskSensitive(it).take(120)}", color = Color(0xFFC4B9D6), fontSize = 11.sp, maxLines = 1)
+			}
+			effectiveContext.seriesTitle?.takeIf { it.isNotBlank() }?.let { Text("Series: $it", color = Color(0xFFE5DFF4), fontSize = 11.5.sp) }
+			effectiveContext.chapterOrEpisode?.takeIf { it.isNotBlank() }?.let { Text("Chapter/Ep: $it", color = Color(0xFFE5DFF4), fontSize = 11.5.sp) }
+			effectiveContext.serverName?.takeIf { it.isNotBlank() }?.let { Text("Server: $it", color = Color(0xFFE5DFF4), fontSize = 11.5.sp) }
 			effectiveContext.httpStatus?.let { Text("HTTP Status: $it", color = Color(0xFFFFB74D), fontSize = 11.5.sp) }
 			effectiveContext.errorMessage?.takeIf { it.isNotBlank() }?.let {
-				Text("Error: ${GitHubIssueReporter.maskSensitive(it).take(140)}", color = Color(0xFFFF8A80), fontSize = 11.sp, maxLines = 2)
+				Text("Error: ${GitHubIssueReporter.maskSensitive(it).take(160)}", color = Color(0xFFFF8A80), fontSize = 11.sp, maxLines = 3)
 			}
 		}
 
 		OutlinedTextField(
 			value = description,
 			onValueChange = { description = it },
-			placeholder = { Text("Describe what happened or steps to reproduce...", color = Color(0xFF8C84A2), fontSize = 12.5.sp) },
+			placeholder = { Text("Describe what failed or steps to reproduce...", color = Color(0xFF8C84A2), fontSize = 12.5.sp) },
 			minLines = 3,
 			maxLines = 5,
 			colors = OutlinedTextFieldDefaults.colors(
@@ -334,7 +421,6 @@ private fun ReportIssueSheetContent(
 			modifier = Modifier.fillMaxWidth(),
 		)
 
-		// Optional Direct API Token setup (never required; falls back to pre-filled GitHub form)
 		Row(
 			modifier = Modifier.fillMaxWidth(),
 			verticalAlignment = Alignment.CenterVertically,
@@ -386,7 +472,11 @@ private fun ReportIssueSheetContent(
 			onClick = {
 				submitting = true
 				scope.launch {
-					val res = onSubmit(effectiveContext, description, if (includeScreenshot) screenshotBitmap else null)
+					val res = onSubmit(
+						effectiveContext,
+						description,
+						if (includeScreenshots) screenshots.toList() else emptyList(),
+					)
 					submitting = false
 					submitResult = res
 					if (res is IssueSubmitResult.OpenedBrowserFallback) {
@@ -419,12 +509,12 @@ private fun ResultCard(
 	val (heading, detail, url) = when (result) {
 		is IssueSubmitResult.Created -> Triple(
 			"Issue #${result.issueNumber} Created!",
-			"Posted to ${result.repoName}${if (result.screenshotUploaded) " with screenshot attached inline." else "."}",
+			"Posted to ${result.repoName}${if (result.screenshotUploaded) " with screenshot(s) attached inline." else "."}",
 			result.htmlUrl,
 		)
 		is IssueSubmitResult.CommentedExisting -> Triple(
 			"+1 Added to Issue #${result.issueNumber}",
-			"Matched an existing open report in ${result.repoName}${if (result.screenshotUploaded) " with screenshot attached." else "."}",
+			"Matched an existing open report in ${result.repoName}${if (result.screenshotUploaded) " with screenshot(s) attached." else "."}",
 			result.htmlUrl,
 		)
 		is IssueSubmitResult.OpenedBrowserFallback -> Triple(
@@ -443,7 +533,7 @@ private fun ResultCard(
 		modifier = Modifier
 			.fillMaxWidth()
 			.clip(RoundedCornerShape(16.dp))
-			.background(Color(0xFF171B2B))
+			.background(Color(0xFF171329))
 			.border(1.dp, accent.copy(alpha = 0.65f), RoundedCornerShape(16.dp))
 			.padding(16.dp),
 		verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -461,7 +551,7 @@ private fun ResultCard(
 		}
 		Button(
 			onClick = onDismiss,
-			colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25283C), contentColor = Color.White),
+			colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25203C), contentColor = Color.White),
 			modifier = Modifier.fillMaxWidth(),
 		) {
 			Text("Done")

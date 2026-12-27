@@ -158,13 +158,20 @@ object GitHubIssueReporter {
 		reportContext: IssueReportContext,
 		userDescription: String,
 		screenshotUrl: String? = null,
+		screenshotUrls: List<String> = emptyList(),
 	): String = buildString {
+		val allShots = buildList {
+			if (!screenshotUrl.isNullOrBlank()) add(screenshotUrl)
+			screenshotUrls.filter { it.isNotBlank() && it != screenshotUrl }.forEach(::add)
+		}
 		appendLine("### Summary")
 		appendLine(maskSensitive(userDescription.trim().ifBlank { "No additional details provided." }))
 		appendLine()
-		if (!screenshotUrl.isNullOrBlank()) {
-			appendLine("### Screenshot")
-			appendLine("![App Screenshot]($screenshotUrl)")
+		if (allShots.isNotEmpty()) {
+			appendLine(if (allShots.size == 1) "### Screenshot" else "### Screenshots")
+			allShots.forEachIndexed { idx, shotUrl ->
+				appendLine("![App Screenshot ${idx + 1}]($shotUrl)")
+			}
 			appendLine()
 		}
 		appendLine("### Diagnostics")
@@ -201,6 +208,18 @@ object GitHubIssueReporter {
 		reportContext: IssueReportContext,
 		userDescription: String,
 		screenshot: Bitmap?,
+	): IssueSubmitResult = submitReport(
+		context = context,
+		reportContext = reportContext,
+		userDescription = userDescription,
+		screenshots = listOfNotNull(screenshot),
+	)
+
+	suspend fun submitReport(
+		context: Context,
+		reportContext: IssueReportContext,
+		userDescription: String,
+		screenshots: List<Bitmap>,
 	): IssueSubmitResult = withContext(Dispatchers.IO) {
 		val repo = reportContext.category.targetRepo
 		val token = getStoredToken(context)
@@ -212,10 +231,9 @@ object GitHubIssueReporter {
 			)
 		}
 
-		// 1. Optional screenshot upload to isolated `issue-screenshots` branch
-		var screenshotUrl: String? = null
-		if (screenshot != null) {
-			screenshotUrl = runCatching { uploadScreenshot(repo, token, screenshot) }.getOrNull()
+		// 1. Optional screenshot uploads to isolated `issue-screenshots` branch
+		val screenshotUrls = screenshots.take(4).mapNotNull { bmp ->
+			runCatching { uploadScreenshot(repo, token, bmp) }.getOrNull()
 		}
 
 		// 2. Duplicate protection: comment `+1` on matching open issue instead of creating spam
@@ -225,7 +243,7 @@ object GitHubIssueReporter {
 			val commentBody = buildString {
 				appendLine("**+1 Reproduction Report** (`v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})` • `${Build.MODEL}`)")
 				appendLine()
-				append(buildMarkdownBody(reportContext, userDescription, screenshotUrl))
+				append(buildMarkdownBody(reportContext, userDescription, screenshotUrls = screenshotUrls))
 			}
 			val posted = runCatching { postIssueComment(repo, token, existing.first, commentBody) }.getOrDefault(false)
 			if (posted) {
@@ -233,7 +251,7 @@ object GitHubIssueReporter {
 					issueNumber = existing.first,
 					htmlUrl = existing.second,
 					repoName = "$ORG/$repo",
-					screenshotUploaded = screenshotUrl != null,
+					screenshotUploaded = screenshotUrls.isNotEmpty(),
 				)
 			}
 		}
@@ -241,7 +259,7 @@ object GitHubIssueReporter {
 		// 3. Create new issue on target repo
 		val payload = JSONObject().apply {
 			put("title", buildTitle(reportContext))
-			put("body", buildMarkdownBody(reportContext, userDescription, screenshotUrl))
+			put("body", buildMarkdownBody(reportContext, userDescription, screenshotUrls = screenshotUrls))
 			val labels = JSONArray()
 			reportContext.category.defaultLabels.forEach { labels.put(it) }
 			put("labels", labels)
@@ -272,7 +290,7 @@ object GitHubIssueReporter {
 					issueNumber = obj.optInt("number", 0),
 					htmlUrl = obj.optString("html_url", "https://github.com/$ORG/$repo/issues"),
 					repoName = "$ORG/$repo",
-					screenshotUploaded = screenshotUrl != null,
+					screenshotUploaded = screenshotUrls.isNotEmpty(),
 				)
 			}
 		}.getOrElse { err ->

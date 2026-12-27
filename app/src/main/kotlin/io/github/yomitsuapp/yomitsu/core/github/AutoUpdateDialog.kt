@@ -61,8 +61,9 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Automatic glassmorphic "New Version Available" modal card triggered on cold start when a newer
- * GitHub Release is available. Downloads the APK directly into `cacheDir/updates/` with live
- * progress and launches Android's `FileProvider` `ACTION_VIEW` package installer seamlessly.
+ * GitHub Release is available. Renders complete structured What's New release notes directly inside
+ * the card (categorized with bold headings & bullets, with offline bundled fallback), downloads
+ * `YoMiTsu-android-v<version>.apk` into `cacheDir/updates/`, and launches Android's installer.
  */
 @Composable
 fun AutoUpdateModalOverlay(
@@ -75,29 +76,34 @@ fun AutoUpdateModalOverlay(
 	var progress by remember { mutableFloatStateOf(0f) }
 	var statusText by remember { mutableStateOf<String?>(null) }
 
-	val accent = Color(0xFF38BDF8)
+	val sections = remember(version.name, version.description) {
+		ReleaseNotesHelper.resolveStructuredSections(version.name, version.description)
+	}
+
+	val accent = Color(0xFF8B5CF6)
+	val violet = Color(0xFFC084FC)
 	val gold = Color(0xFFF5C542)
 
 	Box(
 		modifier = Modifier
 			.fillMaxSize()
-			.background(Color(0xCC06070D))
+			.background(Color(0xD605040A))
 			.clickable(enabled = false) {},
 		contentAlignment = Alignment.Center,
 	) {
 		Box(
 			modifier = Modifier
 				.fillMaxWidth()
-				.padding(horizontal = 18.dp, vertical = 24.dp)
+				.padding(horizontal = 16.dp, vertical = 24.dp)
 				.clip(RoundedCornerShape(26.dp))
-				.background(Color(0xFF0C0E18))
-				.border(1.4.dp, Brush.linearGradient(listOf(accent, gold)), RoundedCornerShape(26.dp)),
+				.background(Color(0xFF0C0A18))
+				.border(1.5.dp, Brush.linearGradient(listOf(accent, violet, gold)), RoundedCornerShape(26.dp)),
 		) {
 			Image(
 				painter = painterResource(R.drawable.portal_comic),
 				contentDescription = null,
 				contentScale = ContentScale.Crop,
-				alpha = 0.24f,
+				alpha = 0.16f,
 				modifier = Modifier.matchParentSize(),
 			)
 			Box(
@@ -105,62 +111,111 @@ fun AutoUpdateModalOverlay(
 					.matchParentSize()
 					.background(
 						Brush.verticalGradient(
-							listOf(Color(0xBA0C0E1A), Color(0xE60A0B14), Color(0xF708080F)),
+							listOf(Color(0xC40D0A1B), Color(0xEB090713), Color(0xFA07060E)),
 						),
 					),
 			)
 			Column(
 				modifier = Modifier
 					.fillMaxWidth()
-					.padding(20.dp),
+					.padding(18.dp),
 				verticalArrangement = Arrangement.spacedBy(12.dp),
 			) {
 				Row(verticalAlignment = Alignment.CenterVertically) {
 					Image(
 						painter = painterResource(R.drawable.ic_emblem_main),
 						contentDescription = null,
-						modifier = Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)),
+						modifier = Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)),
 					)
 					Spacer(Modifier.width(12.dp))
 					Column(modifier = Modifier.weight(1f)) {
 						Text(
-							text = "NEW VERSION AVAILABLE",
+							text = "UPDATE AVAILABLE • WHAT'S NEW",
 							color = gold,
 							fontSize = 10.sp,
 							fontWeight = FontWeight.ExtraBold,
-							letterSpacing = 1.2.sp,
+							letterSpacing = 1.1.sp,
 						)
 						Text(
 							text = "v${BuildConfig.VERSION_NAME} → v${version.name}",
 							color = Color.White,
-							fontSize = 19.sp,
+							fontSize = 20.sp,
 							fontWeight = FontWeight.ExtraBold,
 						)
+						val meta = buildList {
+							if (version.publishedAt.isNotBlank()) add(version.publishedAt)
+							if (version.apkSize > 0L) add("${"%.1f".format(version.apkSize / (1024f * 1024f))} MB")
+						}.joinToString(" • ")
+						if (meta.isNotBlank()) {
+							Text(meta, color = Color(0xFFB5A8D4), fontSize = 11.sp)
+						}
 					}
 				}
 
+				// Full structured categorized Markdown release notes
 				Column(
 					modifier = Modifier
 						.fillMaxWidth()
-						.heightIn(min = 60.dp, max = 210.dp)
-						.clip(RoundedCornerShape(16.dp))
-						.background(Color(0x99111424))
-						.border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
+						.heightIn(min = 120.dp, max = 320.dp)
+						.clip(RoundedCornerShape(18.dp))
+						.background(Color(0xB8110E22))
+						.border(1.dp, accent.copy(alpha = 0.32f), RoundedCornerShape(18.dp))
 						.verticalScroll(rememberScrollState())
-						.padding(12.dp),
+						.padding(14.dp),
+					verticalArrangement = Arrangement.spacedBy(12.dp),
 				) {
-					Text(
-						text = "What's New",
-						color = accent,
-						fontSize = 11.sp,
-						fontWeight = FontWeight.Bold,
-					)
-					Spacer(Modifier.height(4.dp))
-					Text(
-						text = version.description.ifBlank { "Performance improvements, parser repairs, and bug fixes." },
-						color = Color(0xFFE0D9EE),
-						fontSize = 12.sp,
-					)
+					sections.forEach { section ->
+						val sectionColor = Color(section.kind.colorHex)
+						Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+							Row(
+								verticalAlignment = Alignment.CenterVertically,
+								horizontalArrangement = Arrangement.spacedBy(8.dp),
+							) {
+								Box(
+									modifier = Modifier
+										.clip(RoundedCornerShape(6.dp))
+										.background(sectionColor.copy(alpha = 0.22f))
+										.border(1.dp, sectionColor.copy(alpha = 0.7f), RoundedCornerShape(6.dp))
+										.padding(horizontal = 6.dp, vertical = 2.dp),
+								) {
+									Text(
+										text = section.kind.badgeLabel,
+										color = Color.White,
+										fontSize = 9.sp,
+										fontWeight = FontWeight.ExtraBold,
+									)
+								}
+								Text(
+									text = section.title,
+									color = Color.White,
+									fontSize = 13.5.sp,
+									fontWeight = FontWeight.Bold,
+								)
+							}
+							section.items.forEach { bullet ->
+								Row(
+									verticalAlignment = Alignment.Top,
+									horizontalArrangement = Arrangement.spacedBy(8.dp),
+									modifier = Modifier.padding(start = 2.dp),
+								) {
+									Box(
+										modifier = Modifier
+											.padding(top = 6.dp)
+											.size(5.dp)
+											.clip(CircleShape)
+											.background(sectionColor),
+									)
+									Text(
+										text = bullet,
+										color = Color(0xFFE7E1F5),
+										fontSize = 12.sp,
+										lineHeight = 17.sp,
+										modifier = Modifier.weight(1f),
+									)
+								}
+							}
+						}
+					}
 				}
 
 				if (isDownloading || statusText != null) {
@@ -168,7 +223,7 @@ fun AutoUpdateModalOverlay(
 						if (isDownloading) {
 							LinearProgressIndicator(
 								progress = { progress.coerceIn(0f, 1f) },
-								color = accent,
+								color = violet,
 								trackColor = Color(0x33FFFFFF),
 								modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
 							)
@@ -186,13 +241,13 @@ fun AutoUpdateModalOverlay(
 					Box(
 						modifier = Modifier
 							.clip(RoundedCornerShape(14.dp))
-							.background(Color(0x99161828))
+							.background(Color(0x9918142C))
 							.border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(14.dp))
 							.clickable(enabled = !isDownloading, onClick = onDismiss)
-							.padding(horizontal = 18.dp, vertical = 12.dp),
+							.padding(horizontal = 16.dp, vertical = 12.dp),
 						contentAlignment = Alignment.Center,
 					) {
-						Text("Later", color = Color(0xFFD0C9DF), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+						Text("Later", color = Color(0xFFD6CEE6), fontSize = 12.sp, fontWeight = FontWeight.Bold)
 					}
 					Button(
 						enabled = !isDownloading,
@@ -203,16 +258,16 @@ fun AutoUpdateModalOverlay(
 									Uri.parse("package:${context.packageName}"),
 								).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 								runCatching { context.startActivity(settingsIntent) }
-								statusText = "Enable 'Install unknown apps', then tap Download & Update again."
+								statusText = "Enable 'Install unknown apps', then tap Download Update again."
 								return@Button
 							}
 							isDownloading = true
 							progress = 0f
-							statusText = "Downloading v${version.name}…"
+							statusText = "Downloading YoMiTsu-android-v${version.name}.apk…"
 							scope.launch {
 								val result = downloadApkToCache(
 									url = version.apkUrl,
-									fileName = "yomitsu-v${version.name}.apk",
+									fileName = "YoMiTsu-android-v${version.name}.apk",
 									cacheDir = context.cacheDir,
 									expectedSize = version.apkSize,
 								) { pct ->
@@ -231,13 +286,33 @@ fun AutoUpdateModalOverlay(
 							}
 						},
 						shape = RoundedCornerShape(14.dp),
-						colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color(0xFF0A0A12)),
+						colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
 						modifier = Modifier.weight(1f).height(44.dp),
 					) {
 						Text(
-							text = if (isDownloading) "Downloading…" else "Download & Update",
+							text = if (isDownloading) "Downloading…" else "Download Update",
 							fontSize = 13.sp,
 							fontWeight = FontWeight.ExtraBold,
+						)
+					}
+				}
+
+				if (version.url.isNotBlank()) {
+					Box(
+						modifier = Modifier
+							.align(Alignment.CenterHorizontally)
+							.clickable {
+								runCatching {
+									context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(version.url)))
+								}
+							}
+							.padding(vertical = 2.dp, horizontal = 8.dp),
+					) {
+						Text(
+							text = "View Release on GitHub →",
+							color = Color(0xFFC084FC),
+							fontSize = 11.5.sp,
+							fontWeight = FontWeight.SemiBold,
 						)
 					}
 				}

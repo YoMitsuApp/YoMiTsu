@@ -25,6 +25,7 @@ import io.github.yomitsuapp.yomitsu.core.exceptions.CloudFlareException
 import io.github.yomitsuapp.yomitsu.core.exceptions.CloudFlareProtectedException
 import io.github.yomitsuapp.yomitsu.core.model.MangaSource
 import io.github.yomitsuapp.yomitsu.core.model.distinctById
+import io.github.yomitsuapp.yomitsu.core.model.mediaDomain
 import io.github.yomitsuapp.yomitsu.core.parser.MangaDataRepository
 import io.github.yomitsuapp.yomitsu.core.parser.MangaRepository
 import io.github.yomitsuapp.yomitsu.core.prefs.AppSettings
@@ -237,6 +238,10 @@ open class RemoteListViewModel @Inject constructor(
 		textPrimary = R.string.nothing_found,
 		textSecondary = 0,
 		actionStringRes = if (canResetFilter) R.string.reset_filter else 0,
+		showReportSource = source.name != "LOCAL" && source.name.isNotBlank(),
+		sourceName = source.name,
+		sourceId = source.name,
+		panelName = source.mediaDomain.name.lowercase().replaceFirstChar { it.uppercase() },
 	)
 
 	protected open suspend fun onBuildList(list: MutableList<ListModel>) = Unit

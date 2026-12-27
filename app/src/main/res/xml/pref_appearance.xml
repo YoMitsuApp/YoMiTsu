@@ -39,8 +39,8 @@
 			android:icon="@drawable/ic_play"
 			android:key="startup_anim_studio"
 			android:persistent="false"
-			android:summary="37 icon-matched launch animations, pairing &amp; speed"
-			android:title="Startup Animation" />
+			android:summary="10 dark-purple cyber-cat animated splashes • 6–10s"
+			android:title="Splash Screen" />
 
 		<Preference
 			android:icon="@drawable/ic_emblem_main"

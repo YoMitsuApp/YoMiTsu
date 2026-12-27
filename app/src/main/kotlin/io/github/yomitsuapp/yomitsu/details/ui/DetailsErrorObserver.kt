@@ -85,17 +85,47 @@ class DetailsErrorObserver(
 			}
 
 			value is ParseException -> {
-				val router = router()
-				if (router != null && value.isSerializable()) {
-					snackbar.setAction(R.string.details) {
-						router.showErrorDialog(value)
-					}
+				snackbar.duration = Snackbar.LENGTH_INDEFINITE
+				snackbar.setAction("Report Source") {
+					val m = viewModel.getMangaOrNull()
+					io.github.yomitsuapp.yomitsu.core.reporter.ReportIssueBottomSheet.captureAndShow(
+						activity = activity,
+						context = io.github.yomitsuapp.yomitsu.core.reporter.IssueReportContext(
+							category = io.github.yomitsuapp.yomitsu.core.reporter.IssueCategory.BROKEN_SOURCE,
+							panelName = "Series Details",
+							sourceName = m?.source?.name,
+							sourceId = m?.source?.name,
+							sourceBaseUrl = m?.publicUrl,
+							seriesTitle = m?.title,
+							seriesUrl = m?.publicUrl,
+							errorMessage = "${value.javaClass.simpleName}: ${value.message.orEmpty()}",
+						),
+					)
 				}
 			}
 
 			value.isNetworkError() -> {
 				snackbar.setAction(R.string.try_again) {
 					viewModel.reload()
+				}
+			}
+
+			else -> {
+				snackbar.setAction("Report Source") {
+					val m = viewModel.getMangaOrNull()
+					io.github.yomitsuapp.yomitsu.core.reporter.ReportIssueBottomSheet.captureAndShow(
+						activity = activity,
+						context = io.github.yomitsuapp.yomitsu.core.reporter.IssueReportContext(
+							category = io.github.yomitsuapp.yomitsu.core.reporter.IssueCategory.BROKEN_SOURCE,
+							panelName = "Series Details",
+							sourceName = m?.source?.name,
+							sourceId = m?.source?.name,
+							sourceBaseUrl = m?.publicUrl,
+							seriesTitle = m?.title,
+							seriesUrl = m?.publicUrl,
+							errorMessage = "${value.javaClass.simpleName}: ${value.message.orEmpty()}",
+						),
+					)
 				}
 			}
 		}

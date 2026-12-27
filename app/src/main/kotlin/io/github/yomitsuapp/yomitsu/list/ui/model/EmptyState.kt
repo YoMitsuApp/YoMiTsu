@@ -8,6 +8,11 @@ data class EmptyState(
 	@StringRes val textPrimary: Int,
 	@StringRes val textSecondary: Int,
 	@StringRes val actionStringRes: Int,
+	val showReportSource: Boolean = false,
+	val sourceName: String? = null,
+	val sourceId: String? = null,
+	val sourceBaseUrl: String? = null,
+	val panelName: String? = null,
 ) : ListModel {
 
 	override fun areItemsTheSame(other: ListModel): Boolean {

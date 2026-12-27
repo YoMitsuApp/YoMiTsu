@@ -60,6 +60,23 @@ class MangaUnavailableDialog private constructor(
 			val dialog = delegate.create()
 			binding.root.tag = dialog
 			binding.buttonClose.setOnClickListener { dialog.dismiss() }
+			binding.buttonReportSource.setOnClickListener { v ->
+				dialog.dismiss()
+				io.github.yomitsuapp.yomitsu.core.reporter.ReportIssueBottomSheet.captureAndShow(
+					context = v.context,
+					reportContext = io.github.yomitsuapp.yomitsu.core.reporter.IssueReportContext(
+						category = io.github.yomitsuapp.yomitsu.core.reporter.IssueCategory.BROKEN_SOURCE,
+						panelName = "Series Details",
+						sourceName = manga.source.name,
+						sourceId = manga.source.name,
+						sourceBaseUrl = manga.publicUrl,
+						seriesTitle = manga.title,
+						seriesUrl = manga.publicUrl,
+						httpStatus = 404,
+						errorMessage = "Series returned unavailable / 404 on ${manga.source.name}",
+					),
+				)
+			}
 			return MangaUnavailableDialog(dialog, binding, manga)
 		}
 	}

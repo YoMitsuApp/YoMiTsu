@@ -1,0 +1,474 @@
+package io.github.yomitsuapp.yomitsu.core.github
+
+import androidx.annotation.DrawableRes
+import io.github.yomitsuapp.yomitsu.R
+
+enum class ReleaseSectionKind(val displayTitle: String, val badgeLabel: String, val colorHex: Long) {
+	NEW_FEATURES("New Features", "NEW", 0xFF8B5CF6),
+	SOURCE_FIXES("Source & Parser Fixes", "SOURCES", 0xFFF5C542),
+	BUG_FIXES("Bug Fixes", "FIXED", 0xFF34D399),
+	SECURITY_PERF("Security & Performance", "SECURITY", 0xFF38BDF8),
+	OTHER("Highlights", "INFO", 0xFFC4A7E7),
+}
+
+data class ReleaseSection(
+	val title: String,
+	val kind: ReleaseSectionKind,
+	val items: List<String>,
+)
+
+data class ReleaseNotesEntry(
+	val version: String,
+	val tagName: String,
+	val codename: String,
+	val publishedDate: String,
+	val htmlUrl: String,
+	val sections: List<ReleaseSection>,
+	val isFromGitHub: Boolean = false,
+	@DrawableRes val iconRes: Int = R.drawable.ic_emblem_main,
+)
+
+/**
+ * Parses Markdown GitHub release bodies into structured, categorized sections and provides rich
+ * offline bundled notes for recent YoMiTsu releases so Update Cards and Changelog screens never
+ * collapse to a raw URL.
+ */
+object ReleaseNotesHelper {
+
+	private const val REPO_RELEASE_BASE = "https://github.com/YoMitsuApp/YoMiTsu/releases/tag/"
+	private val HEADING_REGEX = Regex("""^#{1,4}\s+(.+?)\s*$""")
+	private val BULLET_REGEX = Regex("""^\s*[-*•]\s+(.+?)\s*$""")
+	private val NUMBERED_REGEX = Regex("""^\s*\d+\.\s+(.+?)\s*$""")
+	private val URL_ONLY_REGEX = Regex("""^https?://\S+$""")
+	private val MD_LINK_REGEX = Regex("""\[([^\]]+)]\(([^)]+)\)""")
+	private val BOLD_CODE_STRIP = Regex("""\*\*([^*]+)\*\*|__([^_]+)__|`([^`]+)`""")
+
+	fun normalizeVersionKey(raw: String): String = raw.trim().removePrefix("v").removePrefix("V")
+
+	fun formatIsoDate(iso: String?): String {
+		if (iso.isNullOrBlank()) return ""
+		return iso.take(10)
+	}
+
+	fun cleanInlineMarkdown(raw: String): String {
+		val unlinked = MD_LINK_REGEX.replace(raw) { it.groupValues[1] }
+		return BOLD_CODE_STRIP.replace(unlinked) { m ->
+			m.groupValues[1].ifEmpty { m.groupValues[2].ifEmpty { m.groupValues[3] } }
+		}.trim()
+	}
+
+	fun classifySection(heading: String): ReleaseSectionKind {
+		val h = heading.lowercase()
+		return when {
+			"source" in h || "parser" in h || "scraper" in h -> ReleaseSectionKind.SOURCE_FIXES
+			"security" in h || "dependabot" in h || "perf" in h || "ci" in h || "speed" in h || "naming" in h -> ReleaseSectionKind.SECURITY_PERF
+			"fix" in h || "bug" in h || "repair" in h -> ReleaseSectionKind.BUG_FIXES
+			"new" in h || "feature" in h || "highlight" in h || "what's new" in h || "whats new" in h || "splash" in h || "upgrade" in h -> ReleaseSectionKind.NEW_FEATURES
+			else -> ReleaseSectionKind.OTHER
+		}
+	}
+
+	fun isMeaningfulReleaseBody(body: String?): Boolean {
+		if (body.isNullOrBlank()) return false
+		val lines = body.lines().map { it.trim() }.filter { it.isNotEmpty() }
+		val useful = lines.filterNot { line ->
+			URL_ONLY_REGEX.matches(line) ||
+				line.startsWith("**Full Changelog**:", ignoreCase = true) ||
+				line.startsWith("Full Changelog:", ignoreCase = true) ||
+				line.startsWith("<!--")
+		}
+		if (useful.isEmpty()) return false
+		val joined = useful.joinToString(" ") { cleanInlineMarkdown(it) }
+		return joined.length >= 28 && !URL_ONLY_REGEX.matches(joined)
+	}
+
+	fun parseMarkdownSections(body: String?): List<ReleaseSection> {
+		if (body.isNullOrBlank()) return emptyList()
+		val sections = mutableListOf<ReleaseSection>()
+		var currentTitle = "What's New"
+		var currentKind = ReleaseSectionKind.NEW_FEATURES
+		var currentItems = mutableListOf<String>()
+
+		fun flush() {
+			if (currentItems.isNotEmpty()) {
+				sections += ReleaseSection(
+					title = currentTitle,
+					kind = currentKind,
+					items = currentItems.toList(),
+				)
+				currentItems = mutableListOf()
+			}
+		}
+
+		for (rawLine in body.lines()) {
+			val line = rawLine.trim()
+			if (line.isEmpty() || line.startsWith("<!--") || line == "---" || line == "***") continue
+			if (line.startsWith("**Full Changelog**:", ignoreCase = true) || line.startsWith("Full Changelog:", ignoreCase = true)) continue
+			if (URL_ONLY_REGEX.matches(line)) continue
+
+			val headingMatch = HEADING_REGEX.matchEntire(line)
+			if (headingMatch != null) {
+				flush()
+				val rawHeading = cleanInlineMarkdown(headingMatch.groupValues[1])
+					.removePrefix("🚀").removePrefix("✨").removePrefix("🐛").removePrefix("🔒").trim()
+				currentTitle = rawHeading.ifBlank { "Highlights" }
+				currentKind = classifySection(currentTitle)
+				continue
+			}
+
+			val bulletMatch = BULLET_REGEX.matchEntire(line) ?: NUMBERED_REGEX.matchEntire(line)
+			if (bulletMatch != null) {
+				val text = cleanInlineMarkdown(bulletMatch.groupValues[1])
+				if (text.isNotBlank() && !URL_ONLY_REGEX.matches(text)) {
+					currentItems += text
+				}
+				continue
+			}
+
+			// Ignore bare "YoMiTsu v5.0.5" title echoes, keep substantive prose lines
+			val cleaned = cleanInlineMarkdown(line)
+			if (cleaned.length >= 16 && !URL_ONLY_REGEX.matches(cleaned) && !cleaned.startsWith("SHA-256")) {
+				currentItems += cleaned
+			}
+		}
+		flush()
+		return sections
+	}
+
+	fun resolveStructuredSections(version: String, githubBody: String?): List<ReleaseSection> {
+		val parsed = if (isMeaningfulReleaseBody(githubBody)) parseMarkdownSections(githubBody) else emptyList()
+		val bundled = findBundledByVersion(version)
+		return when {
+			parsed.isNotEmpty() && (parsed.sumOf { it.items.size } >= 3 || bundled == null) -> parsed
+			bundled != null -> bundled.sections
+			parsed.isNotEmpty() -> parsed
+			else -> listOf(
+				ReleaseSection(
+					title = "Highlights",
+					kind = ReleaseSectionKind.OTHER,
+					items = listOf("Stability improvements, parser updates, and UI refinements."),
+				),
+			)
+		}
+	}
+
+	fun findBundledByVersion(version: String): ReleaseNotesEntry? {
+		val key = normalizeVersionKey(version)
+		return bundledReleases.firstOrNull { normalizeVersionKey(it.version) == key }
+	}
+
+	fun mergeWithBundled(remote: List<ReleaseNotesEntry>): List<ReleaseNotesEntry> {
+		val byKey = linkedMapOf<String, ReleaseNotesEntry>()
+		for (r in remote) {
+			val key = normalizeVersionKey(r.version)
+			val bundled = findBundledByVersion(key)
+			val mergedSections = if (r.sections.sumOf { it.items.size } >= 3 || bundled == null) {
+				r.sections
+			} else {
+				bundled.sections
+			}
+			byKey[key] = r.copy(
+				codename = if (r.codename.isNotBlank() && !r.codename.equals("YoMiTsu ${r.tagName}", true)) r.codename else bundled?.codename ?: r.codename,
+				publishedDate = r.publishedDate.ifBlank { bundled?.publishedDate.orEmpty() },
+				sections = mergedSections,
+				iconRes = bundled?.iconRes ?: r.iconRes,
+				isFromGitHub = true,
+			)
+		}
+		for (b in bundledReleases) {
+			val key = normalizeVersionKey(b.version)
+			if (key !in byKey) {
+				byKey[key] = b
+			}
+		}
+		return byKey.values.sortedWith { a, b ->
+			val va = runCatching { VersionId(normalizeVersionKey(a.version)) }.getOrNull()
+			val vb = runCatching { VersionId(normalizeVersionKey(b.version)) }.getOrNull()
+			when {
+				va != null && vb != null -> vb.compareTo(va)
+				else -> b.version.compareTo(a.version)
+			}
+		}
+	}
+
+	val bundledReleases: List<ReleaseNotesEntry> = listOf(
+		ReleaseNotesEntry(
+			version = "v5.0.6",
+			tagName = "v5.0.6",
+			codename = "Detailed Changelog, Universal Reporter & Cyber-Cat Splash",
+			publishedDate = "2026-12-28",
+			htmlUrl = "${REPO_RELEASE_BASE}v5.0.6",
+			iconRes = R.drawable.ic_emblem_main,
+			sections = listOf(
+				ReleaseSection(
+					title = "New Features",
+					kind = ReleaseSectionKind.NEW_FEATURES,
+					items = listOf(
+						"Detailed In-App Update Notification Card: fetches full categorized Markdown release notes from GitHub Releases API (with offline bundled fallback) inside a scrollable card alongside Download & Update.",
+						"Full Multi-Version Changelog Screen: merges live GitHub Releases history (per_page=10) with rich bundled notes for v5.0.6–v3.5.5, showing version badges, release dates, categorized bullets, and View on GitHub buttons.",
+						"10 Smooth Dark-Purple Cyber-Cat Animated Splash Screens (6–10s configurable, zero lag): led by the default funny 'Book-to-Phone Switch' story animation in pure 60–120fps Canvas (no glasses, no ear signal waves).",
+						"Splash Screen Studio (Settings → Appearance → Splash Screen): Enable toggle, Duration Slider (6–10s, default 7s, tap anywhere to skip), live animated 10-preset card grid, and instant Preview Splash button.",
+					),
+				),
+				ReleaseSection(
+					title = "Source & Parser Fixes",
+					kind = ReleaseSectionKind.SOURCE_FIXES,
+					items = listOf(
+						"Universal 'Report Broken Source' button added across catalog errors, empty source queries, pagination footers, reader page load errors, text reader errors, series unavailable dialogs, Watch player errors, and Tracker empty/error states.",
+						"In-place ReportIssueBottomSheet opening right over the active failing screen with automatic PixelCopy screenshot capture, multiple image attach/replace support, sensitive header/token redaction, and smart routing to YoMitsuApp/yomitsu-parsers.",
+					),
+				),
+				ReleaseSection(
+					title = "Bug Fixes",
+					kind = ReleaseSectionKind.BUG_FIXES,
+					items = listOf(
+						"Fixed silent no-op when tapping 'Report Broken Source' inside RecyclerView/ContextThemeWrapper screens by unwrapping ContextWrapper chains to FragmentActivity.",
+						"Fixed Update Notification Card and Changelog screen showing bare raw links instead of formatted What's New bullet points.",
+					),
+				),
+				ReleaseSection(
+					title = "Security & Performance",
+					kind = ReleaseSectionKind.SECURITY_PERF,
+					items = listOf(
+						"Zero-delay launch architecture: Theme.YoMiTsu.Splash (#07060E) + setKeepOnScreenCondition { false } hosts the splash overlay inside MainActivity while Room DB and parser registry initialize in parallel underneath.",
+						"Standardized APK output naming: YoMiTsu-android-v5.0.6.apk across Gradle, CI, READMEs, org profile, and website with individual rectangular for-the-badge button links.",
+					),
+				),
+			),
+		),
+		ReleaseNotesEntry(
+			version = "v5.0.5",
+			tagName = "v5.0.5",
+			codename = "Auto-Screenshot Reporter, CI & Security",
+			publishedDate = "2026-12-27",
+			htmlUrl = "${REPO_RELEASE_BASE}v5.0.5",
+			iconRes = R.drawable.ic_emblem_main,
+			sections = listOf(
+				ReleaseSection(
+					title = "New Features",
+					kind = ReleaseSectionKind.NEW_FEATURES,
+					items = listOf(
+						"In-App Auto-Screenshot GitHub Issue Reporter (ReportIssueBottomSheet + GitHubIssueReporter) with PixelCopy capture, token masking, duplicate +1 detection, and inline screenshot upload.",
+						"Added 'Report Bug / Broken Source' across Root Settings, all 6 Panel Settings hubs, Tracker menu, and About screen.",
+						"Standardized cross-platform release naming: YoMiTsu-android-v5.0.5.apk with upcoming KMP conventions.",
+					),
+				),
+				ReleaseSection(
+					title = "Source & Parser Fixes",
+					kind = ReleaseSectionKind.SOURCE_FIXES,
+					items = listOf(
+						"Updated YoMiTsuMediaDomainTest in yomitsu-parsers to cover all 38 custom Novel, Donghua, Anime & Drama sources and removed stale MYASIANTV reference.",
+						"Hardened 6-hour Sync Upstream Parsers workflow with non-interactive rebase safeguards and 20-minute timeout.",
+					),
+				),
+				ReleaseSection(
+					title = "Bug Fixes",
+					kind = ReleaseSectionKind.BUG_FIXES,
+					items = listOf(
+						"Resolved duplicate report_issue preference key between pref_root.xml and pref_about.xml (renamed to about_report_issue) so SettingsLayoutTest passes.",
+					),
+				),
+				ReleaseSection(
+					title = "Security & Performance",
+					kind = ReleaseSectionKind.SECURITY_PERF,
+					items = listOf(
+						"Patched all 13 Dependabot alerts on YoMitsuApp/YoMiTsu (0 open, 29 fixed) by upgrading wrangler to 4.177.0 (miniflare 5.20261217.1, undici 8.13.1, sharp 0.35.5).",
+						"Hardened release.yml with concurrency, timeout-minutes, Robolectric ~/.m2 caching, test retry, and scripts/verify_ci.sh.",
+					),
+				),
+			),
+		),
+		ReleaseNotesEntry(
+			version = "v5.0.4",
+			tagName = "v5.0.4",
+			codename = "Nav Ambience & Icon Animations",
+			publishedDate = "2026-12-27",
+			htmlUrl = "${REPO_RELEASE_BASE}v5.0.4",
+			iconRes = R.drawable.ic_emblem_main,
+			sections = listOf(
+				ReleaseSection(
+					title = "New Features",
+					kind = ReleaseSectionKind.NEW_FEATURES,
+					items = listOf(
+						"Independent bottom-nav ambient animations across all 8 panels: localized 96dp snowfall & snow cap, left-to-right neon circuit border/bridge, and hopping Jade Rabbit.",
+						"3 separate ON/OFF toggles in Settings → Appearance → Navigation Animations and every World Panel's Settings (instant reactive apply).",
+						"37 static-square startup animations paired 1-to-1 with all 37 Midnight Neko launcher icons.",
+					),
+				),
+				ReleaseSection(
+					title = "Source & Parser Fixes",
+					kind = ReleaseSectionKind.SOURCE_FIXES,
+					items = listOf(
+						"Watch screen server dropdown now displays real website <option> server labels extracted directly by yomitsu-parsers.",
+						"Fixed protocol-relative //ok.ru embed URL normalization in YoMiTsuStreamingParsers.",
+					),
+				),
+				ReleaseSection(
+					title = "Bug Fixes",
+					kind = ReleaseSectionKind.BUG_FIXES,
+					items = listOf(
+						"Centered the last card in YoMiTsu Tracker Portal, formatted MangaBaka & tracker ratings to 1 decimal place (e.g., 66.7%), and fixed Tracker signed-in count.",
+						"Removed OS splash double static-logo flash and cleaned up obsolete Flutter-era scripts.",
+					),
+				),
+				ReleaseSection(
+					title = "Security & Performance",
+					kind = ReleaseSectionKind.SECURITY_PERF,
+					items = listOf(
+						"Deferred non-critical cold-start network work by 1500ms and reduced glass backdrop overdraw for locked 60/120fps scrolling.",
+					),
+				),
+			),
+		),
+		ReleaseNotesEntry(
+			version = "v5.0.3",
+			tagName = "v5.0.3",
+			codename = "Portal Spacing, Hero Logos & Watch Fixes",
+			publishedDate = "2026-12-27",
+			htmlUrl = "${REPO_RELEASE_BASE}v5.0.3",
+			iconRes = R.drawable.ic_emblem_main,
+			sections = listOf(
+				ReleaseSection(
+					title = "New Features",
+					kind = ReleaseSectionKind.NEW_FEATURES,
+					items = listOf(
+						"Updated hero brand logos across Main Panel and all 7 isolated world panels.",
+						"Expanded YoMiTsu Tracker sync hub and bottom-bar navigation polish.",
+					),
+				),
+				ReleaseSection(
+					title = "Source & Parser Fixes",
+					kind = ReleaseSectionKind.SOURCE_FIXES,
+					items = listOf(
+						"Fixed Watch page stream resolution and embed fallback handling across streaming sources.",
+					),
+				),
+				ReleaseSection(
+					title = "Bug Fixes",
+					kind = ReleaseSectionKind.BUG_FIXES,
+					items = listOf(
+						"Fixed Portal sliding cards sticking together on the left edge with symmetric 16dp spacing and centered snapping.",
+						"Fixed cold-start landing reliably on YoMiTsu Main Panel and switching cleanly out of YoMiTsu Tracker.",
+					),
+				),
+			),
+		),
+		ReleaseNotesEntry(
+			version = "v5.0.2",
+			tagName = "v5.0.2",
+			codename = "Matrix Live, Modular Streaming & HD Brand",
+			publishedDate = "2026-12-27",
+			htmlUrl = "${REPO_RELEASE_BASE}v5.0.2",
+			iconRes = R.drawable.ic_emblem_main,
+			sections = listOf(
+				ReleaseSection(
+					title = "New Features",
+					kind = ReleaseSectionKind.NEW_FEATURES,
+					items = listOf(
+						"Pure-Kotlin Matrix (matrix.org) live public panel/series/episode rooms plus Private Chats & Invites.",
+						"One-time illustrated Global & Per-Panel onboarding cards and cold-start GitHub Release in-app APK updater.",
+						"Watch Screen episode view switcher (Compact, List, Button, Icon), quick server pills, download mirror picker & live Matrix room button.",
+						"Full multi-nav YoMiTsu Tracker panel shell across all 7 tracker services.",
+					),
+				),
+				ReleaseSection(
+					title = "Source & Parser Fixes",
+					kind = ReleaseSectionKind.SOURCE_FIXES,
+					items = listOf(
+						"Upgraded 29 modular YoMiTsu streaming parsers (KissKH JSON API + Base64 AnimeShinobi mirror decoder + download link extraction).",
+					),
+				),
+				ReleaseSection(
+					title = "Bug Fixes",
+					kind = ReleaseSectionKind.BUG_FIXES,
+					items = listOf(
+						"Fixed Portal Octagon right-edge clipping, Settings single-tap back-navigation & YoMiTsu One Novel creator links.",
+					),
+				),
+			),
+		),
+		ReleaseNotesEntry(
+			version = "v5.0.1",
+			tagName = "v5.0.1",
+			codename = "Multi-World Glass Portal",
+			publishedDate = "2026-12-27",
+			htmlUrl = "${REPO_RELEASE_BASE}v5.0.1",
+			iconRes = R.drawable.ic_emblem_main,
+			sections = listOf(
+				ReleaseSection(
+					title = "New Features",
+					kind = ReleaseSectionKind.NEW_FEATURES,
+					items = listOf(
+						"7 full-res AI character illustrations bundled across the Sliding Portal & frosted glass backdrops.",
+						"Customizable Portal shapes (Circle, Rectangle, Diamond, Hexagon, Octagon) & Logo/Brand Color Studio.",
+						"RPG Codex Wiki Explorer (+ Add Wiki + live MediaWiki search + character sheet) & Global Statistics dropdown.",
+						"Redesigned Watch Screen with embedded Media3 player, Server dropdown, Lights Off toggle & threaded Comments.",
+					),
+				),
+				ReleaseSection(
+					title = "Bug Fixes",
+					kind = ReleaseSectionKind.BUG_FIXES,
+					items = listOf(
+						"Persistent always-visible top bars and bottom navigation bars with responsive cold-start Global History.",
+					),
+				),
+			),
+		),
+		ReleaseNotesEntry(
+			version = "v5.0.0",
+			tagName = "v5.0.0",
+			codename = "Midnight Neko",
+			publishedDate = "2026-12-27",
+			htmlUrl = "${REPO_RELEASE_BASE}v5.0.0",
+			iconRes = R.drawable.ic_neko_digital_neko,
+			sections = listOf(
+				ReleaseSection(
+					title = "New Features",
+					kind = ReleaseSectionKind.NEW_FEATURES,
+					items = listOf(
+						"37 selectable black-cat app icons across 6 categories with favorites, recents, live preview & locked persistence.",
+						"Midnight Neko dark-purple palette (#0D0D12 / #161324 / #8B5CF6 / #C4A7E7 / #F472B6) & Floating Capsule nav bar.",
+						"Cloned per-panel settings (PanelSettingsDelegate) with isolated preferences across all content worlds.",
+					),
+				),
+			),
+		),
+		ReleaseNotesEntry(
+			version = "v4.0.0",
+			tagName = "v4.0.0",
+			codename = "Pure Kotlin Migration",
+			publishedDate = "2026-12-26",
+			htmlUrl = "${REPO_RELEASE_BASE}v4.0.0",
+			iconRes = R.drawable.ic_neko_midnight_reader,
+			sections = listOf(
+				ReleaseSection(
+					title = "New Features",
+					kind = ReleaseSectionKind.NEW_FEATURES,
+					items = listOf(
+						"100% pure-Kotlin native Android codebase preserving full Kotatsu-Redo reader, Room DB, downloads & trackers.",
+						"Unified 1,200+ upstream comic parsers with custom Novel, Anime, Donghua & Drama parsers in YoMitsuApp/yomitsu-parsers.",
+						"Native Media3 / ExoPlayer VideoPlayerActivity, Chrome Custom Tabs PKCE OAuth & unlimited nested comment replies.",
+					),
+				),
+			),
+		),
+		ReleaseNotesEntry(
+			version = "v3.5.5",
+			tagName = "v3.5.5",
+			codename = "Legacy Flutter Archive",
+			publishedDate = "2026-12-26",
+			htmlUrl = "${REPO_RELEASE_BASE}v3.5.5",
+			iconRes = R.drawable.ic_neko_moonlight_dream,
+			sections = listOf(
+				ReleaseSection(
+					title = "Highlights",
+					kind = ReleaseSectionKind.OTHER,
+					items = listOf(
+						"Preserved full Flutter v3.5.5+20 history safely on branch origin/legacy-flutter-v3.",
+						"Rotated Telegram community invite link and established Kotatsu-Redo chapter sheet & HUD baselines.",
+					),
+				),
+			),
+		),
+	)
+}

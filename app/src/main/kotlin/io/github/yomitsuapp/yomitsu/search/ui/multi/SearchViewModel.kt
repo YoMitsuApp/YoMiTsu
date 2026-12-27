@@ -121,6 +121,8 @@ class SearchViewModel @Inject constructor(
 						textPrimary = R.string.nothing_found,
 						textSecondary = R.string.text_search_holder_secondary,
 						actionStringRes = if (includeDisabled || pinnedOnlyVal) 0 else R.string.search_disabled_sources,
+						showReportSource = true,
+						panelName = "Search",
 					)
 				},
 			)

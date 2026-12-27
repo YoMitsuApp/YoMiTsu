@@ -115,13 +115,8 @@ class AppearanceSettingsFragment :
             "Active: ${appIconManager.getCurrentIcon().title} • 37 black-cat icons"
         findPreference<Preference>(AppSettings.KEY_STARTUP_ANIM_STUDIO)?.let { pref ->
             val cfg = startupAnimationPrefs.config.value
-            val effectiveId = if (cfg.persistenceMode == io.github.yomitsuapp.yomitsu.core.startup.StartupPersistenceMode.PAIRED && cfg.pairWithIcon) {
-                appIconManager.getCurrentIcon().id
-            } else {
-                cfg.selectedAnimationId
-            }
-            val anim = StartupAnimationCatalog.findById(effectiveId)
-            pref.summary = "${anim.title} • ${cfg.persistenceMode.label} • ${cfg.speedMultiplier}x"
+            val anim = StartupAnimationCatalog.findById(cfg.selectedAnimationId)
+            pref.summary = if (cfg.splashEnabled) "${anim.title} • ${cfg.durationSeconds}s" else "Disabled"
         }
         findPreference<Preference>("brand_customizer_studio")?.let { pref ->
             pref.summary = "Portal: ${brandThemeManager.portalShape.value.label} • Custom logo colors"
@@ -170,13 +165,8 @@ class AppearanceSettingsFragment :
             "Active: ${appIconManager.getCurrentIcon().title} • 37 black-cat icons"
         findPreference<Preference>(AppSettings.KEY_STARTUP_ANIM_STUDIO)?.let { pref ->
             val cfg = startupAnimationPrefs.config.value
-            val effectiveId = if (cfg.persistenceMode == io.github.yomitsuapp.yomitsu.core.startup.StartupPersistenceMode.PAIRED && cfg.pairWithIcon) {
-                appIconManager.getCurrentIcon().id
-            } else {
-                cfg.selectedAnimationId
-            }
-            val anim = StartupAnimationCatalog.findById(effectiveId)
-            pref.summary = "${anim.title} • ${cfg.persistenceMode.label} • ${cfg.speedMultiplier}x"
+            val anim = StartupAnimationCatalog.findById(cfg.selectedAnimationId)
+            pref.summary = if (cfg.splashEnabled) "${anim.title} • ${cfg.durationSeconds}s" else "Disabled"
         }
         findPreference<Preference>("brand_customizer_studio")?.let { pref ->
             pref.summary = "Portal: ${brandThemeManager.portalShape.value.label} • Custom logo colors"
@@ -206,13 +196,8 @@ class AppearanceSettingsFragment :
             "Active: ${appIconManager.getCurrentIcon().title} • 37 black-cat icons"
         findPreference<Preference>(AppSettings.KEY_STARTUP_ANIM_STUDIO)?.let { pref ->
             val cfg = startupAnimationPrefs.config.value
-            val effectiveId = if (cfg.persistenceMode == io.github.yomitsuapp.yomitsu.core.startup.StartupPersistenceMode.PAIRED && cfg.pairWithIcon) {
-                appIconManager.getCurrentIcon().id
-            } else {
-                cfg.selectedAnimationId
-            }
-            val anim = StartupAnimationCatalog.findById(effectiveId)
-            pref.summary = "${anim.title} • ${cfg.persistenceMode.label} • ${cfg.speedMultiplier}x"
+            val anim = StartupAnimationCatalog.findById(cfg.selectedAnimationId)
+            pref.summary = if (cfg.splashEnabled) "${anim.title} • ${cfg.durationSeconds}s" else "Disabled"
         }
         findPreference<Preference>("brand_customizer_studio")?.summary =
             "Portal: ${brandThemeManager.portalShape.value.label} • Custom logo colors"

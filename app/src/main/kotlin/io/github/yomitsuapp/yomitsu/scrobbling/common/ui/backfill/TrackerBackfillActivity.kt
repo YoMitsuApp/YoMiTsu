@@ -1556,7 +1556,23 @@ internal fun TrackerSuccessBanner(text: String) {
 
 /** Centred message for a whole screen with nothing to show (no tracker connected). */
 @Composable
-internal fun TrackerEmptyState(title: String, summary: String, modifier: Modifier = Modifier) {
+internal fun TrackerEmptyState(
+	title: String,
+	summary: String,
+	modifier: Modifier = Modifier,
+	onReportSource: (() -> Unit)? = null,
+) {
+	val context = androidx.compose.ui.platform.LocalContext.current
+	val defaultReport: () -> Unit = {
+		io.github.yomitsuapp.yomitsu.core.reporter.ReportIssueBottomSheet.captureAndShow(
+			context = context,
+			reportContext = io.github.yomitsuapp.yomitsu.core.reporter.IssueReportContext(
+				category = io.github.yomitsuapp.yomitsu.core.reporter.IssueCategory.BROKEN_SOURCE,
+				panelName = "YoMiTsu Tracker",
+				errorMessage = "$title — $summary",
+			),
+		)
+	}
 	Box(
 		modifier
 			.fillMaxWidth()
@@ -1564,7 +1580,12 @@ internal fun TrackerEmptyState(title: String, summary: String, modifier: Modifie
 			.padding(24.dp),
 		contentAlignment = Alignment.Center,
 	) {
-		TrackerEmptyCard(title = title, summary = summary, iconPainterRes = R.drawable.ic_sync)
+		TrackerEmptyCard(
+			title = title,
+			summary = summary,
+			iconPainterRes = R.drawable.ic_sync,
+			onReportSource = onReportSource ?: defaultReport,
+		)
 	}
 }
 
@@ -1574,6 +1595,7 @@ internal fun TrackerEmptyCard(
 	summary: String,
 	icon: ImageVector? = null,
 	iconPainterRes: Int = 0,
+	onReportSource: (() -> Unit)? = null,
 ) {
 	val cs = MaterialTheme.colorScheme
 	TrackerCard {
@@ -1601,6 +1623,19 @@ internal fun TrackerEmptyCard(
 				color = cs.onSurfaceVariant,
 				textAlign = TextAlign.Center,
 			)
+			if (onReportSource != null) {
+				Spacer(Modifier.height(14.dp))
+				androidx.compose.material3.OutlinedButton(
+					onClick = onReportSource,
+					shape = CircleShape,
+					border = androidx.compose.foundation.BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0xFFF5C542)),
+					colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+						contentColor = androidx.compose.ui.graphics.Color(0xFFF5C542),
+					),
+				) {
+					Text("Report Broken Source", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+				}
+			}
 		}
 	}
 }

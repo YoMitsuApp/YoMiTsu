@@ -19,6 +19,7 @@ import io.github.yomitsuapp.yomitsu.core.util.ext.asArrayList
 import io.github.yomitsuapp.yomitsu.core.util.ext.printStackTraceDebug
 import io.github.yomitsuapp.parsers.util.await
 import io.github.yomitsuapp.parsers.util.json.mapJSONNotNull
+import io.github.yomitsuapp.parsers.util.parseJson
 import io.github.yomitsuapp.parsers.util.parseJsonArray
 import io.github.yomitsuapp.parsers.util.runCatchingCancellable
 import io.github.yomitsuapp.parsers.util.suspendlazy.getOrNull
@@ -26,7 +27,6 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 private const val CONTENT_TYPE_APK = "application/vnd.android.package-archive"
-private const val BUILD_TYPE_RELEASE = "release"
 
 @Singleton
 class AppUpdateRepository @Inject constructor(
@@ -37,119 +37,149 @@ class AppUpdateRepository @Inject constructor(
 ) {
 
 	private val availableUpdate = MutableStateFlow<AppVersion?>(null)
-	private val releasesUrl = buildString {
-		append("https://api.github.com/repos/")
-		append(BuildConfig.GITHUB_UPDATES_REPO.ifBlank { context.getString(R.string.github_updates_repo) })
-		append("/releases?page=1&per_page=10")
-	}
+	private val repoSlug = BuildConfig.GITHUB_UPDATES_REPO.ifBlank { context.getString(R.string.github_updates_repo) }
+	private val releasesUrl = "https://api.github.com/repos/$repoSlug/releases?page=1&per_page=10"
+	private val latestReleaseUrl = "https://api.github.com/repos/$repoSlug/releases/latest"
 
 	val isUpdateAvailable: Boolean
 		get() = availableUpdate.value != null
 
 	fun observeAvailableUpdate() = availableUpdate.asStateFlow()
 
+	private fun parseAppVersionFromRelease(json: JSONObject): AppVersion? {
+		val releaseTag = json.optString("tag_name")
+		if (releaseTag.isBlank()) return null
+		val assets = json.optJSONArray("assets")
+		val asset = assets?.find { jo ->
+			jo.optString("content_type") == CONTENT_TYPE_APK ||
+				jo.optString("name").endsWith(".apk", ignoreCase = true)
+		} ?: return null
+		val versionName = releaseTag.removePrefix("v").removePrefix("V")
+		val rawBody = json.optString("body").orEmpty()
+		val body = if (ReleaseNotesHelper.isMeaningfulReleaseBody(rawBody)) {
+			rawBody
+		} else {
+			ReleaseNotesHelper.findBundledByVersion(versionName)?.let { entry ->
+				buildString {
+					entry.sections.forEach { sec ->
+						appendLine("## ${sec.title}")
+						sec.items.forEach { appendLine("- $it") }
+						appendLine()
+					}
+				}.trim()
+			} ?: rawBody
+		}
+		return AppVersion(
+			id = json.optLong("id", 0L),
+			url = json.optString("html_url", "https://github.com/$repoSlug/releases/tag/$releaseTag"),
+			name = versionName,
+			apkSize = asset.optLong("size", 0L),
+			apkUrl = asset.optString("browser_download_url", ""),
+			description = body,
+			publishedAt = ReleaseNotesHelper.formatIsoDate(json.optString("published_at")),
+		)
+	}
+
+	/**
+	 * Fetches the latest release directly from `/releases/latest` so the Update Card always receives
+	 * the full Markdown `body` field with graceful fallback to bundled release notes.
+	 */
+	suspend fun fetchLatestRelease(): AppVersion? = withContext(Dispatchers.IO) {
+		runCatchingCancellable {
+			val request = Request.Builder()
+				.get()
+				.header("Accept", "application/vnd.github+json")
+				.url(latestReleaseUrl)
+				.build()
+			val json = okHttp.newCall(request).await().parseJson()
+			parseAppVersionFromRelease(json)
+		}.getOrNull()
+	}
+
 	suspend fun getAvailableVersions(): List<AppVersion> {
-		android.util.Log.d("UPDATE_DEBUG", "=== Getting available versions from: $releasesUrl ===")
 		val request = Request.Builder()
 			.get()
+			.header("Accept", "application/vnd.github+json")
 			.url(releasesUrl)
-		val jsonArray = okHttp.newCall(request.build()).await().parseJsonArray()
-		android.util.Log.d("UPDATE_DEBUG", "GitHub API returned ${jsonArray.length()} releases")
-
+			.build()
+		val jsonArray = okHttp.newCall(request).await().parseJsonArray()
 		return jsonArray.mapJSONNotNull { json ->
-			val releaseName = json.getString("name")
-			val releaseTag = json.getString("tag_name")
-			android.util.Log.d("UPDATE_DEBUG", "Processing release: '$releaseName' (tag: '$releaseTag')")
-
-			val assets = json.optJSONArray("assets")
-			android.util.Log.d("UPDATE_DEBUG", "  Assets found: ${assets?.length() ?: 0}")
-
-			if (assets != null) {
-				for (i in 0 until assets.length()) {
-					val assetObj = assets.getJSONObject(i)
-					val assetName = assetObj.optString("name", "unknown")
-					val contentType = assetObj.optString("content_type", "unknown")
-					android.util.Log.d("UPDATE_DEBUG", "    Asset $i: '$assetName' (content_type: '$contentType')")
-				}
-			}
-
-			val asset = assets?.find { jo ->
-				val contentType = jo.optString("content_type")
-				val matches = contentType == CONTENT_TYPE_APK
-				android.util.Log.d("UPDATE_DEBUG", "  Checking asset content_type: '$contentType' == '$CONTENT_TYPE_APK' -> $matches")
-				matches
-			}
-
-			if (asset == null) {
-				android.util.Log.d("UPDATE_DEBUG", "  No valid APK asset found for release '$releaseName'")
-				return@mapJSONNotNull null
-			}
-
-			val versionName = releaseTag.removePrefix("v")
-			android.util.Log.d("UPDATE_DEBUG", "  Creating AppVersion: name='$versionName' (from tag='$releaseTag'), versionId=${VersionId(versionName)}")
-
-			AppVersion(
-				id = json.getLong("id"),
-				url = json.getString("html_url"),
-				name = versionName,
-				apkSize = asset.getLong("size"),
-				apkUrl = asset.getString("browser_download_url"),
-				description = json.getString("body"),
-			)
+			parseAppVersionFromRelease(json)
 		}
 	}
 
-	suspend fun fetchUpdate(): AppVersion? = withContext(Dispatchers.Default) {
-		android.util.Log.d("UPDATE_DEBUG", "=== Starting fetchUpdate ===")
+	/**
+	 * Fetches up to 10 GitHub releases (including releases without APK assets) and merges them
+	 * with bundled release notes for `v5.0.6`–`v3.5.5` so the Changelog screen is always rich
+	 * even when offline or when a remote tag has terse notes.
+	 */
+	suspend fun getAllReleasesForChangelog(): List<ReleaseNotesEntry> = withContext(Dispatchers.IO) {
+		val remoteEntries = runCatchingCancellable {
+			val request = Request.Builder()
+				.get()
+				.header("Accept", "application/vnd.github+json")
+				.url(releasesUrl)
+				.build()
+			val jsonArray = okHttp.newCall(request).await().parseJsonArray()
+			jsonArray.mapJSONNotNull { json ->
+				val tag = json.optString("tag_name")
+				if (tag.isBlank()) return@mapJSONNotNull null
+				val cleanTag = if (tag.startsWith("v", true)) tag else "v$tag"
+				val versionKey = ReleaseNotesHelper.normalizeVersionKey(cleanTag)
+				val rawTitle = json.optString("name").orEmpty().trim()
+				val codename = rawTitle
+					.removePrefix("YoMiTsu").trim()
+					.removePrefix(cleanTag).trim()
+					.removePrefix("—").removePrefix("-").trim()
+				val sections = ReleaseNotesHelper.resolveStructuredSections(versionKey, json.optString("body"))
+				ReleaseNotesEntry(
+					version = cleanTag,
+					tagName = cleanTag,
+					codename = codename.ifBlank { ReleaseNotesHelper.findBundledByVersion(versionKey)?.codename ?: "Release $cleanTag" },
+					publishedDate = ReleaseNotesHelper.formatIsoDate(json.optString("published_at")),
+					htmlUrl = json.optString("html_url", "https://github.com/$repoSlug/releases/tag/$cleanTag"),
+					sections = sections,
+					isFromGitHub = true,
+				)
+			}
+		}.onFailure { it.printStackTraceDebug() }.getOrDefault(emptyList())
+		ReleaseNotesHelper.mergeWithBundled(remoteEntries)
+	}
 
-		if (!isUpdateSupported()) {
-			android.util.Log.d("UPDATE_DEBUG", "Update not supported, returning null")
-			return@withContext null
-		}
-		android.util.Log.d("UPDATE_DEBUG", "Update is supported, proceeding...")
+	suspend fun fetchUpdate(): AppVersion? = withContext(Dispatchers.Default) {
+		if (!isUpdateSupported()) return@withContext null
 
 		runCatchingCancellable {
 			val currentVersion = VersionId(BuildConfig.VERSION_NAME)
-			android.util.Log.d("UPDATE_DEBUG", "Current version: ${BuildConfig.VERSION_NAME} -> $currentVersion")
-
-			val available = getAvailableVersions().asArrayList()
-			android.util.Log.d("UPDATE_DEBUG", "Found ${available.size} available versions:")
-			available.forEach { version ->
-				android.util.Log.d("UPDATE_DEBUG", "  - ${version.name} -> ${version.versionId} (stable: ${version.versionId.isStable})")
+			val candidates = mutableListOf<AppVersion>()
+			// Always check `/releases/latest` first for the authoritative latest release notes body
+			fetchLatestRelease()?.let { candidates += it }
+			runCatchingCancellable { getAvailableVersions() }.getOrNull()?.let { list ->
+				list.forEach { v ->
+					if (candidates.none { ReleaseNotesHelper.normalizeVersionKey(it.name) == ReleaseNotesHelper.normalizeVersionKey(v.name) }) {
+						candidates += v
+					}
+				}
 			}
 
+			val available = candidates.asArrayList()
 			available.sortBy { it.versionId }
-			android.util.Log.d("UPDATE_DEBUG", "After sorting by version:")
-			available.forEach { version ->
-				android.util.Log.d("UPDATE_DEBUG", "  - ${version.name} -> ${version.versionId}")
-			}
 
 			if (currentVersion.isStable && !settings.isUnstableUpdatesAllowed) {
-				val beforeFiltering = available.size
 				available.retainAll { it.versionId.isStable }
-				android.util.Log.d("UPDATE_DEBUG", "Filtered unstable versions: $beforeFiltering -> ${available.size}")
 			}
 
 			val maxVersion = available.maxByOrNull { it.versionId }
-			android.util.Log.d("UPDATE_DEBUG", "Max available version: ${maxVersion?.name} -> ${maxVersion?.versionId}")
-
-			val result = maxVersion?.takeIf { it.versionId > currentVersion }
-			android.util.Log.d("UPDATE_DEBUG", "Update result: ${result?.name} (${result?.versionId} > $currentVersion = ${result?.versionId?.let { it > currentVersion }})")
-
-			result
+			maxVersion?.takeIf { it.versionId > currentVersion }
 		}.onFailure {
-			android.util.Log.e("UPDATE_DEBUG", "Error during update check", it)
 			it.printStackTraceDebug()
 		}.onSuccess {
-			android.util.Log.d("UPDATE_DEBUG", "Setting availableUpdate to: ${it?.name}")
 			availableUpdate.value = it
 		}.getOrNull()
 	}
 
 	@Suppress("KotlinConstantConditions")
-    fun isUpdateSupported(): Boolean {
-		return true
-	}
+	fun isUpdateSupported(): Boolean = true
 
 	private inline fun JSONArray.find(predicate: (JSONObject) -> Boolean): JSONObject? {
 		val size = length()

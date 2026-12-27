@@ -247,6 +247,7 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		val splashScreen = installSplashScreen()
+		splashScreen.setKeepOnScreenCondition { false }
 		splashScreen.setOnExitAnimationListener { splashViewProvider ->
 			// Exit OS splash immediately so our pure-Kotlin StartupAnimationOverlay plays cleanly
 			// and guard against ViewImpl31.getIconView() NPE on recreated/warm launches.

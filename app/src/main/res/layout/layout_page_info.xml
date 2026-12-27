@@ -76,5 +76,15 @@
 			android:layout_height="wrap_content"
 			android:text="@string/details" />
 
+		<com.google.android.material.button.MaterialButton
+			android:id="@+id/button_report_source"
+			style="@style/Widget.Material3.Button.OutlinedButton"
+			android:layout_width="wrap_content"
+			android:layout_height="wrap_content"
+			android:layout_marginTop="4dp"
+			android:text="Report Broken Source"
+			android:textColor="#F5C542"
+			app:strokeColor="#F5C542" />
+
 	</LinearLayout>
 </merge>

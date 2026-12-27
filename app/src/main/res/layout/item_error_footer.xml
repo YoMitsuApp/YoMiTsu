@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout
 	xmlns:android="http://schemas.android.com/apk/res/android"
+	xmlns:app="http://schemas.android.com/apk/res-auto"
 	xmlns:tools="http://schemas.android.com/tools"
 	android:layout_width="match_parent"
 	android:layout_height="wrap_content"
@@ -8,7 +9,7 @@
 	android:gravity="center"
 	android:minHeight="@dimen/list_footer_height_outer"
 	android:orientation="vertical"
-	android:padding="4dp">
+	android:padding="8dp">
 
 	<TextView
 		android:id="@+id/textView_title"
@@ -23,5 +24,15 @@
 		android:layout_marginTop="2dp"
 		android:text="@string/tap_to_try_again"
 		android:textAppearance="?attr/textAppearanceBodySmall" />
+
+	<com.google.android.material.button.MaterialButton
+		android:id="@+id/button_report_source"
+		style="@style/Widget.Material3.Button.OutlinedButton"
+		android:layout_width="wrap_content"
+		android:layout_height="wrap_content"
+		android:layout_marginTop="6dp"
+		android:text="Report Broken Source"
+		android:textColor="#F5C542"
+		app:strokeColor="#F5C542" />
 
 </LinearLayout>
