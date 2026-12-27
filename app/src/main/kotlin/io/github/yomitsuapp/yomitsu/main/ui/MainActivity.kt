@@ -380,6 +380,7 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 		sourceScoreSyncScheduler.schedule()
 		communityReplyNotifier.watchWhileOpen(this)
 		if (savedInstanceState == null) {
+			applyTargetWorldFromIntent(intent)
 			openCommentsFromNotification(intent)
 		}
 
@@ -451,10 +452,18 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 		val standaloneImg = viewBinding.imageViewPanelEmblem
 		val standaloneTitle = viewBinding.textViewPanelBrand
 		if (standaloneImg != null && standaloneTitle != null) {
-			standaloneImg.setImageResource(iconRes)
+			// Main Panel uses borderless yomitsu_logo_hd inside the circular pill so zero rounded-square edges clip
+			standaloneImg.setImageResource(if (world == null) R.drawable.yomitsu_logo_hd else iconRes)
+			standaloneImg.scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+			standaloneImg.clipToOutline = true
+			standaloneImg.outlineProvider = object : android.view.ViewOutlineProvider() {
+				override fun getOutline(view: View, outline: android.graphics.Outline) {
+					outline.setOval(0, 0, view.width, view.height)
+				}
+			}
 			standaloneImg.clearColorFilter()
 			androidx.core.widget.ImageViewCompat.setImageTintList(standaloneImg, null)
-			standaloneTitle.text = world?.headerTitle ?: "YoMiTsu"
+			standaloneTitle.text = world?.shortLabel ?: "YoMiTsu"
 			viewBinding.searchBar.navigationIcon = ContextCompat.getDrawable(this, R.drawable.ic_text_search)
 			hideInlineSearchBarMenu()
 			return
@@ -522,7 +531,7 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 				GlassMenuAction(
 					label = "YoMiTsu Tracker",
 					subtitle = "MAL, AniList, Kitsu, ComicK & more",
-					iconRes = R.drawable.ic_emblem_tracker,
+					iconRes = R.drawable.avatar_hd_tracker,
 					tintIcon = false,
 					onClick = { startActivity(Intent(this@MainActivity, UnifiedScrobblingActivity::class.java)) },
 				),
@@ -737,7 +746,24 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 
 	override fun onNewIntent(intent: Intent) {
 		super.onNewIntent(intent)
+		setIntent(intent)
+		applyTargetWorldFromIntent(intent)
 		openCommentsFromNotification(intent)
+	}
+
+	private fun applyTargetWorldFromIntent(intent: Intent?) {
+		val targetId = intent?.getStringExtra(PortalOverlayActivity.EXTRA_TARGET_WORLD_ID) ?: return
+		intent.removeExtra(PortalOverlayActivity.EXTRA_TARGET_WORLD_ID)
+		if (targetId == PortalOverlayActivity.TARGET_MAIN_PANEL) {
+			mediaPanelStore.returnHome()
+			navigationDelegate.forceSelectTab(R.id.nav_history)
+		} else {
+			val world = MediaWorld.fromId(targetId)
+			if (world != null) {
+				mediaPanelStore.enterWorld(world)
+				navigationDelegate.forceSelectTab(R.id.nav_history)
+			}
+		}
 	}
 
 	/**

@@ -24,6 +24,14 @@
 			app:show_buffering="when_playing"
 			app:use_controller="true" />
 
+		<!-- Direct in-app embed player for interactive iframe video servers (zero browser fallback dead-end) -->
+		<WebView
+			android:id="@+id/webView_embed"
+			android:layout_width="match_parent"
+			android:layout_height="match_parent"
+			android:background="#000000"
+			android:visibility="gone" />
+
 		<LinearLayout
 			android:id="@+id/top_bar"
 			android:layout_width="match_parent"
@@ -126,8 +134,10 @@
 			<com.google.android.material.button.MaterialButton
 				android:id="@+id/button_open_browser"
 				android:layout_width="wrap_content"
-				android:layout_height="38dp"
+				android:layout_height="wrap_content"
 				android:layout_marginTop="8dp"
+				android:minHeight="40dp"
+				android:paddingHorizontal="18dp"
 				android:text="Open in In-App Browser"
 				android:textSize="12sp" />
 		</LinearLayout>
@@ -196,22 +206,7 @@
 					app:strokeWidth="1dp" />
 			</LinearLayout>
 
-			<!-- Server Quick-Switch Pills + Download Pill -->
-			<HorizontalScrollView
-				android:id="@+id/scroll_server_pills"
-				android:layout_width="match_parent"
-				android:layout_height="wrap_content"
-				android:layout_marginTop="8dp"
-				android:scrollbars="none">
-
-				<LinearLayout
-					android:id="@+id/server_pills_container"
-					android:layout_width="wrap_content"
-					android:layout_height="wrap_content"
-					android:orientation="horizontal" />
-			</HorizontalScrollView>
-
-			<!-- Download Pill Button directly below server row (opens in-app BrowserActivity) -->
+			<!-- Download Pill Button directly below server dropdown row (no extra server pills row) -->
 			<com.google.android.material.button.MaterialButton
 				android:id="@+id/button_download"
 				style="@style/Widget.Material3.Button.TonalButton"

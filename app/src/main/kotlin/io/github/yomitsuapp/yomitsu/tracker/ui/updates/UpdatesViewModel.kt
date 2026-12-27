@@ -74,9 +74,9 @@ class UpdatesViewModel @Inject constructor(
 			deduped.isEmpty() -> listOfNotNull(
 				quickFilter.filterItem(filters),
 				EmptyState(
-					icon = R.drawable.ic_empty_glass_scroll,
-					textPrimary = R.string.text_history_holder_primary,
-					textSecondary = R.string.text_history_holder_secondary,
+					icon = R.drawable.empty_state_hd,
+					textPrimary = R.string.nothing_here,
+					textSecondary = R.string.updates,
 					actionStringRes = 0,
 				),
 			)

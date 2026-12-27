@@ -1,5 +1,6 @@
 package io.github.yomitsuapp.yomitsu.reader.video
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -10,9 +11,17 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.PopupMenu
 import android.widget.TextView
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.util.concurrent.TimeUnit
 import androidx.annotation.OptIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.mutableStateListOf
@@ -103,7 +112,17 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 	private var selectedServerIndex: Int = 0
 	private var lightsOff: Boolean = false
 	private var episodeViewMode: String = "list" // compact | list | button | icon
+	private var customFullscreenView: View? = null
 	private val watchComments = mutableStateListOf<ThreadedCommentItem>()
+	private val streamHttp by lazy {
+		OkHttpClient.Builder()
+			.connectTimeout(8, TimeUnit.SECONDS)
+			.readTimeout(10, TimeUnit.SECONDS)
+			.followRedirects(true)
+			.build()
+	}
+	private val mobileChromeUa =
+		"Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
@@ -134,7 +153,57 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 
 		systemUiController.setSystemUiVisible(true)
 		initPlayer()
+		initEmbedWebView()
 		loadEpisode()
+	}
+
+	@SuppressLint("SetJavaScriptEnabled")
+	private fun initEmbedWebView() {
+		viewBinding.webViewEmbed.apply {
+			setBackgroundColor(Color.BLACK)
+			settings.apply {
+				javaScriptEnabled = true
+				domStorageEnabled = true
+				mediaPlaybackRequiresUserGesture = false
+				mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+				useWideViewPort = true
+				loadWithOverviewMode = true
+				userAgentString = mobileChromeUa
+			}
+			webViewClient = object : WebViewClient() {
+				override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+					val url = request?.url?.toString().orEmpty()
+					val lower = url.lowercase()
+					if (url.startsWith("intent:") || url.startsWith("market:") ||
+						AD_HOST_KEYWORDS.any { lower.contains(it) }
+					) {
+						return true // block popups & ad redirects inside embedded player
+					}
+					return false
+				}
+
+				override fun onPageFinished(view: WebView?, url: String?) {
+					viewBinding.progressLoading.isVisible = false
+				}
+			}
+			webChromeClient = object : WebChromeClient() {
+				override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+					if (view == null) return
+					customFullscreenView = view
+					(window.decorView as? ViewGroup)?.addView(
+						view,
+						FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+					)
+				}
+
+				override fun onHideCustomView() {
+					customFullscreenView?.let { v ->
+						(window.decorView as? ViewGroup)?.removeView(v)
+					}
+					customFullscreenView = null
+				}
+			}
+		}
 	}
 
 	override fun onApplyWindowInsets(v: View, insets: WindowInsetsCompat): WindowInsetsCompat {
@@ -143,10 +212,15 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 		return insets
 	}
 
-	private fun initPlayer() {
+	private fun initPlayer(referer: String? = null) {
+		player?.release()
+		val headers = buildMap {
+			if (!referer.isNullOrBlank()) put("Referer", referer)
+		}
 		val dataSourceFactory = DefaultHttpDataSource.Factory()
-			.setUserAgent("YoMiTsu/${BuildConfig.VERSION_NAME} (Android; Media3)")
+			.setUserAgent(mobileChromeUa)
 			.setAllowCrossProtocolRedirects(true)
+			.setDefaultRequestProperties(headers)
 		val exo = ExoPlayer.Builder(this)
 			.setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
 			.build()
@@ -163,8 +237,14 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 				}
 
 				override fun onPlayerError(error: PlaybackException) {
-					viewBinding.progressLoading.isVisible = false
-					showFallback(error.localizedMessage)
+					// Seamlessly fall back to in-player embed WebView before showing an error card
+					val curr = servers.getOrNull(selectedServerIndex)
+					if (curr != null && curr.url.startsWith("http")) {
+						loadInEmbedWebView(curr.url, referer)
+					} else {
+						viewBinding.progressLoading.isVisible = false
+						showFallback(error.localizedMessage)
+					}
 				}
 			},
 		)
@@ -228,7 +308,6 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 			val streams = allPages.filterNot { it.url.startsWith("dl:") }
 			downloadLinks = dls
 			servers = if (streams.isNotEmpty()) streams else allPages
-			renderServerPills()
 			val hasDownload = downloadLinks.isNotEmpty() || servers.any { it.url.contains("download", true) || it.url.contains(".mp4", true) } || chapter.url.startsWith("http")
 			viewBinding.buttonDownload.isVisible = hasDownload
 			if (servers.isEmpty()) {
@@ -252,22 +331,70 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 		selectedServerIndex = index
 		val serverLabel = serverDisplayName(index, page)
 		viewBinding.buttonServer.text = "$serverLabel ▾"
-		renderServerPills()
 		viewBinding.fallbackPanel.isVisible = false
 		viewBinding.progressLoading.isVisible = true
 
-		val lower = page.url.lowercase()
-		val looksDirect = lower.contains(".m3u8") || lower.contains(".mp4") || lower.contains(".mkv") || lower.contains(".webm")
-		if (!looksDirect) {
-			viewBinding.progressLoading.isVisible = false
-			showFallback("Embed stream ($serverLabel). Tap Open in In-App Browser or switch servers.")
-			return
+		val referer = currentChapter?.url?.let { u ->
+			if (u.startsWith("http")) u else manga?.publicUrl
+		} ?: manga?.publicUrl
+
+		lifecycleScope.launch {
+			val resolved = withContext(Dispatchers.IO) {
+				resolveDirectStreamUrl(page.url, referer)
+			}
+			if (isFinishing || isDestroyed || selectedServerIndex != index) return@launch
+			if (resolved != null) {
+				viewBinding.webViewEmbed.stopLoading()
+				viewBinding.webViewEmbed.isVisible = false
+				viewBinding.playerView.isVisible = true
+				initPlayer(referer = referer)
+				player?.apply {
+					setMediaItem(MediaItem.fromUri(resolved))
+					prepare()
+					playWhenReady = true
+				}
+			} else if (page.url.startsWith("http")) {
+				loadInEmbedWebView(page.url, referer)
+			} else {
+				viewBinding.progressLoading.isVisible = false
+				showFallback("Stream unavailable on $serverLabel. Switch servers using the dropdown above.")
+			}
 		}
-		player?.apply {
-			setMediaItem(MediaItem.fromUri(page.url))
-			prepare()
-			playWhenReady = true
+	}
+
+	private fun loadInEmbedWebView(url: String, referer: String?) {
+		player?.stop()
+		viewBinding.playerView.isVisible = false
+		viewBinding.fallbackPanel.isVisible = false
+		viewBinding.webViewEmbed.isVisible = true
+		viewBinding.progressLoading.isVisible = true
+		val headers = if (!referer.isNullOrBlank()) mapOf("Referer" to referer) else emptyMap()
+		viewBinding.webViewEmbed.loadUrl(url, headers)
+	}
+
+	private fun resolveDirectStreamUrl(rawUrl: String, referer: String?): String? {
+		val lower = rawUrl.lowercase()
+		if (lower.contains(".m3u8") || lower.contains(".mp4") || lower.contains(".mkv") || lower.contains(".webm")) {
+			return rawUrl
 		}
+		if (!rawUrl.startsWith("http")) return null
+		return runCatching {
+			val req = Request.Builder()
+				.url(rawUrl)
+				.header("User-Agent", mobileChromeUa)
+				.apply { if (!referer.isNullOrBlank()) header("Referer", referer) }
+				.build()
+			streamHttp.newCall(req).execute().use { resp ->
+				val ct = resp.header("Content-Type").orEmpty().lowercase()
+				if (ct.contains("mpegurl") || ct.contains("video/")) {
+					return@use resp.request.url.toString()
+				}
+				val body = resp.body?.string().orEmpty()
+				val m3u8 = Regex("""https?://[^"'\s<>\\]+\.(?:m3u8|mp4)(?:\?[^"'\s<>\\]*)?""", RegexOption.IGNORE_CASE)
+					.find(body)?.value
+				m3u8?.replace("\\/", "/")
+			}
+		}.getOrNull()
 	}
 
 	private fun serverDisplayName(idx: Int, page: MangaPage): String = when {
@@ -297,36 +424,6 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 				)
 			},
 		)
-	}
-
-	private fun renderServerPills() {
-		val row = viewBinding.serverPillsContainer
-		row.removeAllViews()
-		val d = resources.displayMetrics.density
-		fun dp(v: Int): Int = (v * d).toInt()
-		val accent = manga?.mediaWorld?.accentHex?.toInt() ?: Color.parseColor("#38BDF8")
-		servers.forEachIndexed { idx, page ->
-			val active = idx == selectedServerIndex
-			val pill = TextView(this).apply {
-				text = serverDisplayName(idx, page)
-				textSize = 11f
-				setTypeface(typeface, if (active) Typeface.BOLD else Typeface.NORMAL)
-				setTextColor(if (active) Color.parseColor("#0A0A10") else Color.WHITE)
-				setPadding(dp(12), dp(6), dp(12), dp(6))
-				background = GradientDrawable().apply {
-					shape = GradientDrawable.RECTANGLE
-					cornerRadius = 999f
-					setColor(if (active) accent else Color.parseColor("#181B2B"))
-					setStroke(dp(1), if (active) accent else Color.parseColor("#3A3D58"))
-				}
-				layoutParams = LinearLayout.LayoutParams(
-					ViewGroup.LayoutParams.WRAP_CONTENT,
-					ViewGroup.LayoutParams.WRAP_CONTENT,
-				).apply { marginEnd = dp(6) }
-				setOnClickListener { playServer(idx) }
-			}
-			row.addView(pill)
-		}
 	}
 
 	private fun renderEpisodeViewModePills() {
@@ -482,6 +579,22 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 						layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
 					}
 					row.addView(titleTv)
+					if (idx == items.lastIndex) {
+						row.addView(
+							TextView(this).apply {
+								text = "NEW"
+								textSize = 9.5f
+								setTypeface(typeface, Typeface.BOLD)
+								setTextColor(Color.parseColor("#0A0A10"))
+								setPadding(dp(7), dp(2), dp(7), dp(2))
+								background = GradientDrawable().apply {
+									shape = GradientDrawable.RECTANGLE
+									cornerRadius = 999f
+									setColor(Color.parseColor("#2ECC71"))
+								}
+							},
+						)
+					}
 					container.addView(row)
 				}
 			}
@@ -693,6 +806,18 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 		progressJob?.cancel()
 		player?.release()
 		player = null
+		runCatching {
+			viewBinding.webViewEmbed.stopLoading()
+			viewBinding.webViewEmbed.destroy()
+		}
 		super.onDestroy()
+	}
+
+	companion object {
+		private val AD_HOST_KEYWORDS = listOf(
+			"doubleclick", "googlesyndication", "popads", "popcash", "adsterra",
+			"propellerads", "exoclick", "juicyads", "clickadu", "monetag",
+			"adservice", "trafficjunky", "hilltopads", "bet365", "1xbet",
+		)
 	}
 }

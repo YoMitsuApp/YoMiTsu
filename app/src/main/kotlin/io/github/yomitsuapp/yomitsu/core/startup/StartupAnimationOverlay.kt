@@ -157,14 +157,13 @@ fun StartupAnimationOverlay(
 		) {
 			Box(
 				modifier = Modifier
-					.size(124.dp)
+					.size(132.dp)
 					.scale(iconScale)
-					.alpha((p * 1.8f).coerceIn(0f, 1f))
-					.clip(RoundedCornerShape(30.dp)),
+					.alpha((p * 1.8f).coerceIn(0f, 1f)),
 				contentAlignment = Alignment.Center,
 			) {
 				Image(
-					painter = painterResource(io.github.yomitsuapp.yomitsu.R.drawable.ic_emblem_main),
+					painter = painterResource(io.github.yomitsuapp.yomitsu.R.drawable.yomitsu_logo_hd),
 					contentDescription = animation.title,
 					modifier = Modifier.fillMaxSize(),
 				)
@@ -194,21 +193,22 @@ fun StartupAnimationOverlay(
 }
 
 private fun DrawScope.drawDigitalNeko(center: Offset, r: Float, p: Float, accent: Color, secondary: Color) {
-	// Opening purple laptop lid beam beneath the mascot
-	val lidOpen = (p / 0.6f).coerceIn(0f, 1f)
-	val w = r * 1.15f
-	val h = r * 0.62f * lidOpen
-	drawRoundRect(
-		brush = Brush.verticalGradient(listOf(accent.copy(alpha = 0.35f * lidOpen), Color.Transparent)),
-		topLeft = Offset(center.x - w / 2f, center.y - h / 2f - r * 0.1f),
-		size = Size(w, h + r * 0.3f),
-		cornerRadius = CornerRadius(24f, 24f),
+	// Clean borderless pulsing halo ring around the floating YoMiTsu Crest
+	val pulse = (p / 0.6f).coerceIn(0f, 1f)
+	drawCircle(
+		brush = Brush.radialGradient(
+			colors = listOf(accent.copy(alpha = 0.22f * pulse), Color.Transparent),
+			center = center,
+			radius = r * (0.85f + pulse * 0.25f),
+		),
+		radius = r * (0.85f + pulse * 0.25f),
+		center = center,
 	)
 	drawCircle(
-		color = secondary.copy(alpha = 0.45f * (1f - p * 0.4f)),
-		radius = r * (0.65f + lidOpen * 0.4f),
+		color = secondary.copy(alpha = 0.42f * (1f - p * 0.4f)),
+		radius = r * (0.68f + pulse * 0.36f),
 		center = center,
-		style = Stroke(width = 3f),
+		style = Stroke(width = 2.5f),
 	)
 }
 

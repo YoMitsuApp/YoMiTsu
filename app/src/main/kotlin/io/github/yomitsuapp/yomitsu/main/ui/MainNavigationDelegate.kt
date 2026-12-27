@@ -68,7 +68,11 @@ class MainNavigationDelegate(
 	}
 
 	val primaryFragment: Fragment?
-		get() = fragmentManager.findFragmentByTag(TAG_PRIMARY)
+		get() = currentPrimaryTag?.let { fragmentManager.findFragmentByTag(it) }
+			?: fragmentManager.findFragmentByTag(TAG_PRIMARY)
+			?: fragmentManager.fragments.firstOrNull { it.id == R.id.container && !it.isHidden }
+
+	private var currentPrimaryTag: String? = null
 
 	init {
 		navBar.setOnItemSelectedListener(this)
@@ -239,16 +243,28 @@ class MainNavigationDelegate(
 		if (fragmentManager.isStateSaved || fragmentClass.isInstance(primaryFragment)) {
 			return false
 		}
-		val fragment = instantiateFragment(fragmentClass)
-		val args = buildBundle(1) {
-			putBoolean(AppRouter.KEY_IS_BOTTOMTAB, true)
+		// Keep bottom-nav fragments alive via show()/hide() so switching back to History is instant (<16ms)
+		val targetTag = "tab_${fragmentClass.simpleName}"
+		val existing = fragmentManager.findFragmentByTag(targetTag)
+		val current = primaryFragment
+		val tx = fragmentManager.beginTransaction().setReorderingAllowed(true)
+		if (current != null && current !== existing) {
+			tx.hide(current)
 		}
-		fragment.enterTransition = MaterialFadeThrough()
-		fragmentManager.beginTransaction()
-			.setReorderingAllowed(true)
-			.replace(R.id.container, fragmentClass, args, TAG_PRIMARY)
-			.runOnCommit { onFragmentChanged(fragment, fromUser = true) }
-			.commit()
+		val target: Fragment
+		if (existing != null) {
+			target = existing
+			tx.show(existing)
+		} else {
+			target = instantiateFragment(fragmentClass).apply {
+				arguments = buildBundle(1) {
+					putBoolean(AppRouter.KEY_IS_BOTTOMTAB, true)
+				}
+			}
+			tx.add(R.id.container, target, targetTag)
+		}
+		currentPrimaryTag = targetTag
+		tx.runOnCommit { onFragmentChanged(target, fromUser = true) }.commit()
 		return true
 	}
 

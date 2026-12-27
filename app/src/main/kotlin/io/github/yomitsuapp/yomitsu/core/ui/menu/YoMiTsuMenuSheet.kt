@@ -158,9 +158,10 @@ class YoMiTsuMenuSheet : BottomSheetDialogFragment() {
 							Image(
 								painter = painterResource(world?.emblemRes ?: R.drawable.ic_emblem_main),
 								contentDescription = panelTitle,
+								contentScale = androidx.compose.ui.layout.ContentScale.Crop,
 								modifier = Modifier
 									.size(40.dp)
-									.clip(RoundedCornerShape(12.dp)),
+									.clip(androidx.compose.foundation.shape.CircleShape),
 							)
 							Spacer(Modifier.width(12.dp))
 							Column(modifier = Modifier.weight(1f)) {

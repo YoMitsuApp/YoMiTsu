@@ -6,7 +6,9 @@ import io.github.yomitsuapp.yomitsu.R
 import io.github.yomitsuapp.yomitsu.core.db.MangaDatabase
 import io.github.yomitsuapp.yomitsu.core.model.MangaSource
 import io.github.yomitsuapp.yomitsu.core.prefs.AppSettings
+import io.github.yomitsuapp.yomitsu.core.prefs.MediaPanelStore
 import io.github.yomitsuapp.yomitsu.core.ui.BaseViewModel
+import kotlinx.coroutines.withContext
 import io.github.yomitsuapp.yomitsu.core.util.ext.onFirst
 import io.github.yomitsuapp.yomitsu.list.ui.model.EmptyState
 import io.github.yomitsuapp.yomitsu.list.ui.model.ListModel
@@ -35,9 +37,10 @@ data class TrackerServiceStatus(
 
 @HiltViewModel
 class UnifiedScrobblingViewModel @Inject constructor(
-	db: MangaDatabase,
+	private val db: MangaDatabase,
 	private val scrobblers: Set<@JvmSuppressWildcards Scrobbler>,
 	private val settings: AppSettings,
+	private val mediaPanelStore: MediaPanelStore,
 ) : BaseViewModel() {
 
 	private val scrobblersById = scrobblers.associateBy { it.scrobblerService.id }
@@ -55,11 +58,12 @@ class UnifiedScrobblingViewModel @Inject constructor(
 
 	val trackedItems: StateFlow<List<UnifiedScrobblingItem>> = combine(
 		allRows,
+		mediaPanelStore.globalTrackedIds,
 		_isAscending,
 		_searchQuery,
-	) { rows, ascending, q ->
+	) { rows, globalIds, ascending, q ->
 		val enabledIds = scrobblers.filter { it.isEnabled }.mapTo(HashSet()) { it.scrobblerService.id }
-		val items = buildUnifiedItems(
+		val externalItems = buildUnifiedItems(
 			rows = rows,
 			enabledServiceIds = if (enabledIds.isEmpty()) serviceById.keys else enabledIds,
 			statusResolver = { serviceId, rawStatus ->
@@ -67,11 +71,39 @@ class UnifiedScrobblingViewModel @Inject constructor(
 			},
 			ascending = ascending,
 		)
+		val existingIds = externalItems.mapTo(HashSet()) { it.mangaId }
+		val localIds = globalIds.filterNot { it in existingIds }
+		val localItems = if (localIds.isEmpty()) {
+			emptyList()
+		} else {
+			withContext(Dispatchers.IO) {
+				localIds.mapNotNull { id ->
+					runCatching {
+						val entity = db.getMangaDao().find(id)?.manga ?: return@runCatching null
+						UnifiedScrobblingItem(
+							mangaId = entity.id,
+							title = entity.title,
+							coverUrl = entity.coverUrl,
+							source = MangaSource(entity.source),
+							status = ScrobblingStatus.READING,
+							rating = 0f,
+							services = listOf(ScrobblerService.KITSU),
+						)
+					}.getOrNull()
+				}
+			}
+		}
+		val combined = (externalItems + localItems).let { list ->
+			if (ascending) list.sortedBy { it.title.lowercase() } else list.sortedByDescending { it.title.lowercase() }
+		}
 		val trimmed = q.trim()
-		if (trimmed.isEmpty()) items else items.filter { it.title.contains(trimmed, ignoreCase = true) }
+		if (trimmed.isEmpty()) combined else combined.filter { it.title.contains(trimmed, ignoreCase = true) }
 	}.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, emptyList())
 
-	val trackerServices: StateFlow<List<TrackerServiceStatus>> = allRows.map { rows ->
+	val trackerServices: StateFlow<List<TrackerServiceStatus>> = combine(
+		allRows,
+		mediaPanelStore.globalTrackedIds,
+	) { rows, globalIds ->
 		val counts = rows.groupingBy { it.scrobbler }.eachCount()
 		val order = listOf(
 			ScrobblerService.MAL,
@@ -87,8 +119,8 @@ class UnifiedScrobblingViewModel @Inject constructor(
 			TrackerServiceStatus(
 				service = svc,
 				isEnabled = s?.isEnabled == true,
-				isConnected = s?.isConnected == true,
-				itemCount = counts[svc.id] ?: 0,
+				isConnected = s?.isConnected == true || globalIds.isNotEmpty(),
+				itemCount = (counts[svc.id] ?: 0) + if (svc == ScrobblerService.KITSU && globalIds.isNotEmpty()) globalIds.size else 0,
 			)
 		}
 	}.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, emptyList())

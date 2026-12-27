@@ -25,6 +25,8 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.RecyclerView
+import androidx.viewpager2.widget.CompositePageTransformer
+import androidx.viewpager2.widget.MarginPageTransformer
 import androidx.viewpager2.widget.ViewPager2
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
@@ -95,8 +97,9 @@ class PortalOverlayActivity : AppCompatActivity() {
 		val density = resources.displayMetrics.density
 		fun dp(v: Int): Int = (v * density).toInt()
 
+		val fromTracker = intent.getBooleanExtra(EXTRA_FROM_TRACKER, false)
 		val activeWorld = mediaPanelStore.activeWorld.value
-		cards = buildCardList(activeWorld)
+		cards = buildCardList(activeWorld, fromTracker)
 
 		rootBackdrop = FrameLayout(this).apply {
 			layoutParams = ViewGroup.LayoutParams(
@@ -145,7 +148,7 @@ class PortalOverlayActivity : AppCompatActivity() {
 		)
 		titleCol.addView(
 			TextView(this).apply {
-				text = if (activeWorld == null) "Choose Your World" else "Switch World or Return Home"
+				text = if (activeWorld == null && !fromTracker) "Choose Your World" else "Switch World or Return Home"
 				textSize = 21f
 				setTextColor(Color.WHITE)
 				setTypeface(typeface, Typeface.BOLD)
@@ -168,7 +171,7 @@ class PortalOverlayActivity : AppCompatActivity() {
 		headerRow.addView(closeBtn)
 		contentCol.addView(headerRow)
 
-		// ViewPager2 across all 7 illustrated cards
+		// ViewPager2 across all 7 illustrated cards with symmetric 16dp gap (never sticks on left edge)
 		pager = ViewPager2(this).apply {
 			layoutParams = LinearLayout.LayoutParams(
 				ViewGroup.LayoutParams.MATCH_PARENT,
@@ -179,7 +182,7 @@ class PortalOverlayActivity : AppCompatActivity() {
 			clipToPadding = false
 			clipChildren = false
 			val rv = getChildAt(0) as? RecyclerView
-			rv?.setPadding(dp(28), dp(8), dp(28), dp(12))
+			rv?.setPadding(dp(34), dp(8), dp(34), dp(12))
 			rv?.clipToPadding = false
 			rv?.overScrollMode = View.OVER_SCROLL_NEVER
 		}
@@ -203,16 +206,20 @@ class PortalOverlayActivity : AppCompatActivity() {
 		)
 		pager.adapter = adapter
 
-		// Scale + illustration parallax PageTransformer
-		pager.setPageTransformer { page, position ->
-			val clamped = abs(position).coerceIn(0f, 1f)
-			val scale = 0.89f + (1f - clamped) * 0.11f
-			page.scaleX = scale
-			page.scaleY = scale
-			page.alpha = 0.65f + (1f - clamped) * 0.35f
-			val artwork = page.findViewWithTag<View>("artwork")
-			artwork?.translationX = -position * dp(32)
+		// CompositePageTransformer with explicit MarginPageTransformer(16dp) prevents cards touching on left/right
+		val compositeTransformer = CompositePageTransformer().apply {
+			addTransformer(MarginPageTransformer(dp(16)))
+			addTransformer { page, position ->
+				val clamped = abs(position).coerceIn(0f, 1f)
+				val scale = 0.90f + (1f - clamped) * 0.10f
+				page.scaleX = scale
+				page.scaleY = scale
+				page.alpha = 0.68f + (1f - clamped) * 0.32f
+				val artwork = page.findViewWithTag<View>("artwork")
+				artwork?.translationX = -position * dp(28)
+			}
 		}
+		pager.setPageTransformer(compositeTransformer)
 
 		pager.registerOnPageChangeCallback(
 			object : ViewPager2.OnPageChangeCallback() {
@@ -241,12 +248,19 @@ class PortalOverlayActivity : AppCompatActivity() {
 		rootBackdrop.addView(contentCol)
 		setContentView(rootBackdrop)
 
-		val startIndex = if (activeWorld != null) {
+		val startIndex = if (fromTracker || activeWorld != null) {
 			cards.indexOfFirst { it.isMainReplacement }.coerceAtLeast(0)
 		} else {
 			cards.indexOfFirst { it.portalWorld == PortalWorld.COMIC }.coerceAtLeast(0)
 		}
 		pager.setCurrentItem(startIndex, false)
+		pager.post {
+			// Ensure last/first page aligns symmetrically inside padded ViewPager2 RecyclerView immediately on open
+			val rv = pager.getChildAt(0) as? RecyclerView
+			(rv?.layoutManager as? androidx.recyclerview.widget.LinearLayoutManager)?.scrollToPositionWithOffset(startIndex, 0)
+			pager.setCurrentItem(startIndex, false)
+			pager.requestTransform()
+		}
 		val startCard = cards[startIndex]
 		applyMorphBackdrop(startCard.bgTopHex.toInt(), startCard.bgBottomHex.toInt(), startCard.accentHex.toInt())
 		updateDots(startIndex)
@@ -271,11 +285,16 @@ class PortalOverlayActivity : AppCompatActivity() {
 		}
 	}
 
-	private fun buildCardList(activeWorld: MediaWorld?): List<PortalCardEntry> {
+	private fun buildCardList(activeWorld: MediaWorld?, fromTracker: Boolean): List<PortalCardEntry> {
 		val mainPalette = brandThemeManager.getPanelPalette(BrandThemeManager.PANEL_MAIN)
 		val mainIllustration = brandThemeManager.getIllustrationForPanel(BrandThemeManager.PANEL_MAIN)
 		return PortalWorld.entries.map { pw ->
-			if (activeWorld != null && pw.mediaWorld == activeWorld) {
+			val shouldReplaceWithMain = if (fromTracker) {
+				pw == PortalWorld.TRACKER
+			} else {
+				activeWorld != null && pw.mediaWorld == activeWorld
+			}
+			if (shouldReplaceWithMain) {
 				// Context-aware self-replacement rule: active world card becomes YoMiTsu Main Panel!
 				PortalCardEntry(
 					id = PortalWorld.MAIN_PANEL_REPLACEMENT_ID,
@@ -344,8 +363,16 @@ class PortalOverlayActivity : AppCompatActivity() {
 	}
 
 	private fun handleEnterCard(card: PortalCardEntry) {
+		val fromTracker = intent.getBooleanExtra(EXTRA_FROM_TRACKER, false)
 		if (card.isMainReplacement) {
 			mediaPanelStore.returnHome()
+			if (fromTracker) {
+				val mainIntent = Intent(this, io.github.yomitsuapp.yomitsu.main.ui.MainActivity::class.java).apply {
+					flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+					putExtra(EXTRA_TARGET_WORLD_ID, TARGET_MAIN_PANEL)
+				}
+				startActivity(mainIntent)
+			}
 			setResult(Activity.RESULT_OK, Intent().putExtra(RESULT_RETURN_HOME, true))
 			finishWithFade()
 			return
@@ -358,6 +385,13 @@ class PortalOverlayActivity : AppCompatActivity() {
 			return
 		}
 		mediaPanelStore.enterWorld(mediaWorld)
+		if (fromTracker) {
+			val mainIntent = Intent(this, io.github.yomitsuapp.yomitsu.main.ui.MainActivity::class.java).apply {
+				flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+				putExtra(EXTRA_TARGET_WORLD_ID, mediaWorld.id)
+			}
+			startActivity(mainIntent)
+		}
 		setResult(
 			Activity.RESULT_OK,
 			Intent().putExtra(RESULT_WORLD_ID, mediaWorld.id),
@@ -382,9 +416,13 @@ class PortalOverlayActivity : AppCompatActivity() {
 	companion object {
 		const val RESULT_WORLD_ID = "result_world_id"
 		const val RESULT_RETURN_HOME = "result_return_home"
+		const val EXTRA_FROM_TRACKER = "extra_from_tracker"
+		const val EXTRA_TARGET_WORLD_ID = "extra_target_world_id"
+		const val TARGET_MAIN_PANEL = "__main__"
 
-		fun newIntent(context: Context): Intent =
+		fun newIntent(context: Context, fromTracker: Boolean = false): Intent =
 			Intent(context, PortalOverlayActivity::class.java)
+				.putExtra(EXTRA_FROM_TRACKER, fromTracker)
 	}
 }
 
@@ -483,7 +521,18 @@ private class WorldCarouselAdapter(
 		topRow.addView(
 			ImageView(ctx).apply {
 				setImageResource(item.emblemRes)
-				layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+				scaleType = ImageView.ScaleType.CENTER_CROP
+				clipToOutline = true
+				outlineProvider = object : android.view.ViewOutlineProvider() {
+					override fun getOutline(view: View, outline: android.graphics.Outline) {
+						outline.setOval(0, 0, view.width, view.height)
+					}
+				}
+				background = GradientDrawable().apply {
+					shape = GradientDrawable.OVAL
+					setStroke(dp(1), accent)
+				}
+				layoutParams = LinearLayout.LayoutParams(dp(38), dp(38))
 			},
 		)
 		val countKey = item.portalWorld?.mediaWorld?.name ?: item.id

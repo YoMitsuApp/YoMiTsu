@@ -21,12 +21,12 @@ class MediaPanelStore @Inject constructor(
 ) {
 	private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-	private val _activeWorld = MutableStateFlow(loadWorld(KEY_ACTIVE_WORLD))
+	// v5.0.3 Cold-Start Rule: ALWAYS boot into YoMiTsu Main Panel (activeWorld == null) on cold launch.
+	// Active worlds are entered explicitly via Intent extras or Portal switching during the session.
+	private val _activeWorld = MutableStateFlow<MediaWorld?>(null)
 	val activeWorld: StateFlow<MediaWorld?> = _activeWorld.asStateFlow()
 
-	private val _activeDomain = MutableStateFlow(
-		_activeWorld.value?.mediaDomain ?: loadDomain(KEY_ACTIVE_DOMAIN),
-	)
+	private val _activeDomain = MutableStateFlow(loadDomain(KEY_ACTIVE_DOMAIN))
 	val activeDomain: StateFlow<MediaDomain> = _activeDomain.asStateFlow()
 
 	private val _comicShow18Plus = MutableStateFlow(prefs.getBoolean(KEY_COMIC_SHOW_18_PLUS, false))

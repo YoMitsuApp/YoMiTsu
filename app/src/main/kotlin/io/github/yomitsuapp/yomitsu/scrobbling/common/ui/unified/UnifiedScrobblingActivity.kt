@@ -1,15 +1,18 @@
 package io.github.yomitsuapp.yomitsu.scrobbling.common.ui.unified
 
+import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import android.widget.ImageView
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,24 +29,33 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -61,6 +73,7 @@ import coil3.target.ImageViewTarget
 import dagger.hilt.android.AndroidEntryPoint
 import io.github.yomitsuapp.yomitsu.BuildConfig
 import io.github.yomitsuapp.yomitsu.R
+import io.github.yomitsuapp.yomitsu.core.nav.AppRouter
 import io.github.yomitsuapp.yomitsu.core.nav.router
 import io.github.yomitsuapp.yomitsu.core.onboarding.OnboardingManager
 import io.github.yomitsuapp.yomitsu.core.onboarding.PanelOnboardingBanner
@@ -99,6 +112,12 @@ class UnifiedScrobblingActivity : AppCompatActivity() {
 
 	private val viewModel: UnifiedScrobblingViewModel by viewModels()
 
+	private val portalLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+		if (result.resultCode == Activity.RESULT_OK) {
+			finish()
+		}
+	}
+
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
 		WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -115,6 +134,7 @@ class UnifiedScrobblingActivity : AppCompatActivity() {
 				val portalShape by brandThemeManager.portalShape.collectAsState()
 				val completedPanels by onboardingManager.completedPanels.collectAsState()
 				var tab by remember { mutableIntStateOf(0) } // 0=Home, 1=Feed, 2=Sources, 3=History
+				var selectedLiveService by remember { mutableStateOf<ScrobblerService?>(null) }
 
 				val showTrackerMenu = {
 					GlassMenuDialog.show(
@@ -177,14 +197,17 @@ class UnifiedScrobblingActivity : AppCompatActivity() {
 									.clip(CircleShape)
 									.background(Color(0xCC11131E))
 									.border(1.dp, accent.copy(alpha = 0.55f), CircleShape)
-									.clickable { startActivity(PortalOverlayActivity.newIntent(this@UnifiedScrobblingActivity)) }
+									.clickable {
+										portalLauncher.launch(PortalOverlayActivity.newIntent(this@UnifiedScrobblingActivity, fromTracker = true))
+									}
 									.padding(start = 6.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
 								verticalAlignment = Alignment.CenterVertically,
 							) {
 								Image(
-									painter = painterResource(R.drawable.ic_emblem_tracker),
+									painter = painterResource(R.drawable.avatar_hd_tracker),
 									contentDescription = "Tracker",
-									modifier = Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)),
+									contentScale = ContentScale.Crop,
+									modifier = Modifier.size(28.dp).clip(CircleShape),
 								)
 								Spacer(Modifier.width(6.dp))
 								Text("Tracker", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -232,12 +255,25 @@ class UnifiedScrobblingActivity : AppCompatActivity() {
 
 						// Tab Content Area
 						Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-							when (tab) {
+							val activeLive = selectedLiveService
+							if (activeLive != null) {
+								LiveTrackerBrowserView(
+									service = activeLive,
+									imageLoader = imageLoader,
+									accent = accent,
+									secondary = secondary,
+									onBack = { selectedLiveService = null },
+									onOpenSettings = { router.openScrobblerSettings(activeLive) },
+									onOpenUrl = { url ->
+										runCatching { startActivity(AppRouter.browserIntent(this@UnifiedScrobblingActivity, url, null, null)) }
+									},
+								)
+							} else when (tab) {
 								2 -> TrackerSourcesTab(
 									services = services.toList(),
 									accent = accent,
 									secondary = secondary,
-									onOpenService = { svc -> router.openScrobblerSettings(svc) },
+									onOpenService = { svc -> selectedLiveService = svc },
 								)
 								1 -> TrackerFeedTab(
 									items = items.toList(),
@@ -290,10 +326,10 @@ class UnifiedScrobblingActivity : AppCompatActivity() {
 									horizontalArrangement = Arrangement.SpaceEvenly,
 									verticalAlignment = Alignment.CenterVertically,
 								) {
-									TrackerNavSlot("Home", R.drawable.ic_home, tab == 0, accent) { tab = 0 }
-									TrackerNavSlot("Feed", R.drawable.ic_feed, tab == 1, accent) { tab = 1 }
+									TrackerNavSlot("Home", R.drawable.ic_home, tab == 0 && selectedLiveService == null, accent) { selectedLiveService = null; tab = 0 }
+									TrackerNavSlot("Feed", R.drawable.ic_feed, tab == 1 && selectedLiveService == null, accent) { selectedLiveService = null; tab = 1 }
 									Image(
-										painter = painterResource(R.drawable.ic_emblem_tracker),
+										painter = painterResource(R.drawable.avatar_hd_tracker),
 										contentDescription = "Portal",
 										contentScale = ContentScale.Crop,
 										modifier = Modifier
@@ -301,11 +337,11 @@ class UnifiedScrobblingActivity : AppCompatActivity() {
 											.clip(portalShape.toComposeShape())
 											.border(1.5.dp, secondary, portalShape.toComposeShape())
 											.clickable {
-												startActivity(PortalOverlayActivity.newIntent(this@UnifiedScrobblingActivity))
+												portalLauncher.launch(PortalOverlayActivity.newIntent(this@UnifiedScrobblingActivity, fromTracker = true))
 											},
 									)
-									TrackerNavSlot("Sources", R.drawable.ic_manga_source, tab == 2, accent) { tab = 2 }
-									TrackerNavSlot("History", R.drawable.ic_history, tab == 3, accent) { tab = 3 }
+									TrackerNavSlot("Sources", R.drawable.ic_manga_source, tab == 2 || selectedLiveService != null, accent) { selectedLiveService = null; tab = 2 }
+									TrackerNavSlot("History", R.drawable.ic_history, tab == 3 && selectedLiveService == null, accent) { selectedLiveService = null; tab = 3 }
 								}
 							}
 							Surface(
@@ -559,11 +595,200 @@ private fun TrackerSourcesTab(
 							.padding(horizontal = 10.dp, vertical = 5.dp),
 					) {
 						Text(
-							text = if (status.isConnected) "Open List" else "Connect",
+							text = "Browse Live",
 							color = Color.White,
 							fontSize = 10.sp,
 							fontWeight = FontWeight.Bold,
 						)
+					}
+				}
+			}
+		}
+	}
+}
+
+@Composable
+private fun LiveTrackerBrowserView(
+	service: ScrobblerService,
+	imageLoader: ImageLoader,
+	accent: Color,
+	secondary: Color,
+	onBack: () -> Unit,
+	onOpenSettings: () -> Unit,
+	onOpenUrl: (String) -> Unit,
+) {
+	val scope = rememberCoroutineScope()
+	var query by remember(service) { mutableStateOf("") }
+	var mediaFilter by remember(service) {
+		mutableStateOf(
+			if (service == ScrobblerService.COMICK || service == ScrobblerService.MANGABAKA || service == ScrobblerService.HARDCOVER) "Manga" else "All",
+		)
+	}
+	var entries by remember(service) { mutableStateOf<List<LiveTrackerEntry>>(emptyList()) }
+	var statusNote by remember(service) { mutableStateOf("Loading live ${service.name} catalog…") }
+	var isLoading by remember(service) { mutableStateOf(true) }
+
+	suspend fun load(q: String, filter: String) {
+		isLoading = true
+		val (list, note) = withContext(Dispatchers.IO) {
+			TrackerLiveDiscovery.fetchLiveCatalog(service, q, filter)
+		}
+		entries = list
+		statusNote = note
+		isLoading = false
+	}
+
+	LaunchedEffect(service, mediaFilter) {
+		load(query, mediaFilter)
+	}
+
+	LazyColumn(
+		modifier = Modifier.fillMaxSize(),
+		contentPadding = PaddingValues(14.dp),
+		verticalArrangement = Arrangement.spacedBy(10.dp),
+	) {
+		item(key = "live_header") {
+			GlassCard(accentColor = accent, cornerRadius = 20.dp) {
+				Row(verticalAlignment = Alignment.CenterVertically) {
+					Box(
+						modifier = Modifier
+							.size(34.dp)
+							.clip(CircleShape)
+							.background(Color(0x55FFFFFF))
+							.clickable(onClick = onBack),
+						contentAlignment = Alignment.Center,
+					) {
+						Icon(painterResource(R.drawable.ic_text_back), contentDescription = "Back", tint = Color.White, modifier = Modifier.size(18.dp))
+					}
+					Spacer(Modifier.width(10.dp))
+					Column(modifier = Modifier.weight(1f)) {
+						Text(stringResource(service.titleResId), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+						Text(statusNote, color = secondary, fontSize = 10.5.sp, maxLines = 2)
+					}
+					Box(
+						modifier = Modifier
+							.clip(CircleShape)
+							.background(accent.copy(alpha = 0.25f))
+							.border(1.dp, accent, CircleShape)
+							.clickable(onClick = onOpenSettings)
+							.padding(horizontal = 10.dp, vertical = 6.dp),
+					) {
+						Text("Account", color = Color.White, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+					}
+				}
+				Spacer(Modifier.height(10.dp))
+				Row(
+					modifier = Modifier.fillMaxWidth(),
+					verticalAlignment = Alignment.CenterVertically,
+					horizontalArrangement = Arrangement.spacedBy(8.dp),
+				) {
+					Box(
+						modifier = Modifier
+							.weight(1f)
+							.height(38.dp)
+							.clip(CircleShape)
+							.background(Color(0xAA0E101A))
+							.border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+							.padding(horizontal = 12.dp),
+						contentAlignment = Alignment.CenterStart,
+					) {
+						if (query.isEmpty()) Text("Search ${service.name}…", color = Color(0xFF9C96AF), fontSize = 12.sp)
+						BasicTextField(
+							value = query,
+							onValueChange = { query = it },
+							singleLine = true,
+							textStyle = TextStyle(color = Color.White, fontSize = 12.5.sp),
+							cursorBrush = SolidColor(accent),
+							modifier = Modifier.fillMaxWidth(),
+						)
+					}
+					Box(
+						modifier = Modifier
+							.clip(CircleShape)
+							.background(secondary)
+							.clickable { scope.launch { load(query, mediaFilter) } }
+							.padding(horizontal = 12.dp, vertical = 8.dp),
+					) {
+						Text("Go", color = Color(0xFF0A0A10), fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold)
+					}
+				}
+				Spacer(Modifier.height(8.dp))
+				Row(
+					modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+					horizontalArrangement = Arrangement.spacedBy(6.dp),
+				) {
+					listOf("All", "Anime", "Manga").forEach { f ->
+						val active = mediaFilter == f
+						Box(
+							modifier = Modifier
+								.clip(CircleShape)
+								.background(if (active) accent else Color(0xAA161826))
+								.border(1.dp, if (active) accent else Color.White.copy(alpha = 0.16f), CircleShape)
+								.clickable { mediaFilter = f }
+								.padding(horizontal = 12.dp, vertical = 5.dp),
+						) {
+							Text(f, color = if (active) Color(0xFF0A0A10) else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+						}
+					}
+				}
+			}
+		}
+
+		if (isLoading) {
+			item(key = "live_loading") {
+				Box(modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) {
+					CircularProgressIndicator(color = accent)
+				}
+			}
+		} else if (entries.isEmpty()) {
+			item(key = "live_empty") {
+				GlassStateCard(
+					title = "No Results",
+					message = statusNote,
+					accentColor = accent,
+					actionLabel = "Manage Account",
+					onAction = onOpenSettings,
+				)
+			}
+		} else {
+			items(entries, key = { it.id }) { e ->
+				GlassCard(
+					accentColor = accent,
+					modifier = Modifier.clickable { onOpenUrl(e.webUrl) },
+				) {
+					Row(verticalAlignment = Alignment.CenterVertically) {
+						Box(
+							modifier = Modifier
+								.size(width = 50.dp, height = 70.dp)
+								.clip(RoundedCornerShape(10.dp))
+								.background(Color(0xFF151829)),
+						) {
+							val c = e.coverUrl
+							if (!c.isNullOrBlank()) {
+								var bmp by remember(c) { mutableStateOf<android.graphics.Bitmap?>(null) }
+								LaunchedEffect(c) {
+									bmp = withContext(Dispatchers.IO) { TrackerLiveDiscovery.fetchCoverBitmap(c) }
+								}
+								bmp?.let { b ->
+									Image(
+										bitmap = b.asImageBitmap(),
+										contentDescription = e.title,
+										contentScale = ContentScale.Crop,
+										modifier = Modifier.fillMaxSize(),
+									)
+								}
+							}
+						}
+						Spacer(Modifier.width(12.dp))
+						Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+							Text(e.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+							Text(e.subtitle, color = accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+							Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+								e.scoreText?.let { Text(it, color = secondary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold) }
+								e.statusText?.let { Text(it, color = Color(0xFFC8C1D8), fontSize = 10.5.sp) }
+							}
+						}
+						Text("›", color = accent, fontSize = 20.sp, fontWeight = FontWeight.Bold)
 					}
 				}
 			}
