@@ -7,6 +7,11 @@ on:
   pull_request:
     branches: [ main ]
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional existing GitHub Release tag to attach desktop assets to (e.g. v5.1.0)'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -84,7 +89,7 @@ jobs:
         if: runner.os == 'Linux'
         working-directory: YoMiTsu
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.release_tag || github.ref_name }}
         run: |
           mkdir -p desktop-out
           VER="${TAG}"
@@ -102,7 +107,7 @@ jobs:
         working-directory: YoMiTsu
         shell: pwsh
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.release_tag || github.ref_name }}
         run: |
           New-Item -ItemType Directory -Force -Path desktop-out | Out-Null
           $ver = if ($env:TAG -like 'v*') { $env:TAG } else { 'v5.1.0' }
@@ -121,7 +126,7 @@ jobs:
         if: runner.os == 'macOS'
         working-directory: YoMiTsu
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.release_tag || github.ref_name }}
         run: |
           mkdir -p desktop-out
           VER="${TAG}"
@@ -144,7 +149,7 @@ jobs:
   publish-desktop-assets:
     name: Attach Desktop Packages & Refresh SHA256SUMS
     needs: build-desktop
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
     runs-on: ubuntu-latest
     steps:
       - name: Download all Desktop Artifacts
@@ -155,7 +160,7 @@ jobs:
       - name: Upload Desktop Binaries to GitHub Release & Refresh SHA256SUMS
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.release_tag || github.ref_name }}
           REPO: ${{ github.repository }}
         run: |
           mkdir -p release-files
