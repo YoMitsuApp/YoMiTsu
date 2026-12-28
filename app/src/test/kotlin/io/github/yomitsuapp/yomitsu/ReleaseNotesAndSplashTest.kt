@@ -50,28 +50,29 @@ class ReleaseNotesAndSplashTest {
 	}
 
 	@Test
-	fun `bundled changelog contains v5_0_8 through v5_0_3 newest first`() {
+	fun `bundled changelog contains v5_0_9 through v5_0_3 newest first`() {
 		val merged = ReleaseNotesHelper.mergeWithBundled(
 			listOf(
 				ReleaseNotesEntry(
-					version = "v5.0.8",
-					tagName = "v5.0.8",
-					codename = "YoMiTsu v5.0.8",
+					version = "v5.0.9",
+					tagName = "v5.0.9",
+					codename = "YoMiTsu v5.0.9",
 					publishedDate = "2026-12-28",
-					htmlUrl = "https://github.com/YoMitsuApp/YoMiTsu/releases/tag/v5.0.8",
+					htmlUrl = "https://github.com/YoMitsuApp/YoMiTsu/releases/tag/v5.0.9",
 					sections = emptyList(),
 					isFromGitHub = true,
 				),
 			),
 		)
 		val versions = merged.map { it.version }
+		assertTrue("v5.0.9" in versions)
 		assertTrue("v5.0.8" in versions)
 		assertTrue("v5.0.7" in versions)
 		assertTrue("v5.0.6" in versions)
 		assertTrue("v5.0.5" in versions)
 		assertTrue("v5.0.4" in versions)
 		assertTrue("v5.0.3" in versions)
-		assertEquals("v5.0.8", merged.first().version)
+		assertEquals("v5.0.9", merged.first().version)
 		assertTrue(merged.first().sections.sumOf { it.items.size } >= 4)
 	}
 

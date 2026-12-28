@@ -1273,7 +1273,18 @@ class TextReaderActivity : BaseFullscreenActivity<ActivityTextReaderBinding>(), 
 		viewBinding.root.setBackgroundColor(style.backgroundColor)
 		viewBinding.recyclerView.setBackgroundColor(style.backgroundColor)
 		viewBinding.pagerView.setBackgroundColor(style.backgroundColor)
-		viewBinding.recyclerView.setPadding(style.marginPx, padTop, style.marginPx, padBottom)
+		// Comfortable centered 680dp typography reading column on tablets/pads/foldables (>= 600dp)
+		val screenWidthDp = resources.configuration.screenWidthDp
+		val adaptiveSidePad = if (screenWidthDp >= 600) {
+			val maxColPx = (680 * density).roundToInt()
+			val widthPx = resources.displayMetrics.widthPixels
+			maxOf(style.marginPx, ((widthPx - maxColPx) / 2).coerceAtLeast(0))
+		} else {
+			style.marginPx
+		}
+		viewBinding.recyclerView.setPadding(adaptiveSidePad, padTop, adaptiveSidePad, padBottom)
+		viewBinding.pagerView.setPadding(adaptiveSidePad, 0, adaptiveSidePad, 0)
+		viewBinding.pagerView.clipToPadding = false
 		val isLightBg = ColorUtils.calculateLuminance(style.backgroundColor) > 0.5
 		viewBinding.infoBar.applyColorScheme(isBlackOnWhite = isLightBg)
 	}
@@ -2647,6 +2658,31 @@ class TextReaderActivity : BaseFullscreenActivity<ActivityTextReaderBinding>(), 
 		try {
 			startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
 		} catch (_: Exception) {
+		}
+	}
+
+	override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+		return when (keyCode) {
+			android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
+			android.view.KeyEvent.KEYCODE_PAGE_DOWN,
+			android.view.KeyEvent.KEYCODE_SPACE -> {
+				stepPage(1)
+				true
+			}
+			android.view.KeyEvent.KEYCODE_DPAD_LEFT,
+			android.view.KeyEvent.KEYCODE_PAGE_UP -> {
+				stepPage(-1)
+				true
+			}
+			android.view.KeyEvent.KEYCODE_F -> {
+				setUiVisible(!isUiVisible)
+				true
+			}
+			android.view.KeyEvent.KEYCODE_ESCAPE -> {
+				onBackPressedDispatcher.onBackPressed()
+				true
+			}
+			else -> super.onKeyDown(keyCode, event)
 		}
 	}
 

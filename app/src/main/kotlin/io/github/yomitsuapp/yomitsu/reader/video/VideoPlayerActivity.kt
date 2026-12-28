@@ -848,6 +848,50 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 		}
 	}
 
+	override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+		val exo = player
+		return when (keyCode) {
+			android.view.KeyEvent.KEYCODE_SPACE -> {
+				if (exo != null) {
+					if (exo.isPlaying) exo.pause() else exo.play()
+					true
+				} else {
+					super.onKeyDown(keyCode, event)
+				}
+			}
+			android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> {
+				if (exo != null) {
+					val target = (exo.currentPosition + 10_000L).coerceAtMost(exo.duration.coerceAtLeast(0L))
+					exo.seekTo(target)
+					true
+				} else {
+					super.onKeyDown(keyCode, event)
+				}
+			}
+			android.view.KeyEvent.KEYCODE_DPAD_LEFT -> {
+				if (exo != null) {
+					exo.seekTo((exo.currentPosition - 10_000L).coerceAtLeast(0L))
+					true
+				} else {
+					super.onKeyDown(keyCode, event)
+				}
+			}
+			android.view.KeyEvent.KEYCODE_F -> {
+				toggleLightsOff()
+				true
+			}
+			android.view.KeyEvent.KEYCODE_ESCAPE -> {
+				if (lightsOff) {
+					toggleLightsOff()
+				} else {
+					onBackPressedDispatcher.onBackPressed()
+				}
+				true
+			}
+			else -> super.onKeyDown(keyCode, event)
+		}
+	}
+
 	override fun onPause() {
 		saveWatchProgress(force = false)
 		player?.pause()

@@ -193,6 +193,42 @@ object ReleaseNotesHelper {
 
 	val bundledReleases: List<ReleaseNotesEntry> = listOf(
 		ReleaseNotesEntry(
+			version = "v5.0.9",
+			tagName = "v5.0.9",
+			codename = "Adaptive Tablet / Pad & Foldable UI + Splash Polish",
+			publishedDate = "2026-12-28",
+			htmlUrl = "${REPO_RELEASE_BASE}v5.0.9",
+			iconRes = R.drawable.ic_emblem_main,
+			sections = listOf(
+				ReleaseSection(
+					title = "New Features",
+					kind = ReleaseSectionKind.NEW_FEATURES,
+					items = listOf(
+						"Adaptive Material 3 Navigation Rail (>= 600dp) & expanded 200dp side rail (>= 1024dp landscape pads); phone bottom nav unchanged.",
+						"38% / 62% Master-Detail Details split-pane (>= 840dp), two-pane Settings (>= 600dp), and dynamic 3–4 / 5–7 column grids.",
+						"Centered 680dp Novel reading column on tablets/pads plus resizeableActivity=true split-screen stability.",
+						"Hardware keyboard shortcuts across Comic Reader, Novel Reader & Media3 Player (Left/Right, Space, F fullscreen/Lights Off, Esc back).",
+					),
+				),
+				ReleaseSection(
+					title = "Bug Fixes",
+					kind = ReleaseSectionKind.BUG_FIXES,
+					items = listOf(
+						"Added padded 3D cyber-cat OS launch icon (ic_splash_cybercat_os) in themes_splash.xml for 0.0s–1.0s startup frames.",
+						"Refined drawNaturalEyelids with soft radial fur-matched feathering & lower lash-line anchoring during blinks.",
+					),
+				),
+				ReleaseSection(
+					title = "Security & Performance",
+					kind = ReleaseSectionKind.SECURITY_PERF,
+					items = listOf(
+						"Zero changes to yomitsu-parsers, Room DB schemas, or backup formats.",
+						"Standardized APK naming: YoMiTsu-android-v5.0.9.apk (versionCode = 5009).",
+					),
+				),
+			),
+		),
+		ReleaseNotesEntry(
 			version = "v5.0.8",
 			tagName = "v5.0.8",
 			codename = "0ms Splash Frame Lock, Native Sponsor & Soft Flat Badges",

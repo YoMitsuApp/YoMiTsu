@@ -475,6 +475,10 @@ class ReaderActivity :
         if (isHandedOver) {
             return super.onKeyDown(keyCode, event)
         }
+        if (keyCode == KeyEvent.KEYCODE_ESCAPE) {
+            onBackPressedDispatcher.onBackPressed()
+            return true
+        }
         return controlDelegate.onKeyDown(keyCode, event) || super.onKeyDown(keyCode, event)
     }
 

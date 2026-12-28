@@ -526,37 +526,51 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawNaturalEyelids(
 
 	for (eye in listOf(leftEye, rightEye)) {
 		val cx = offsetX + eye.cx * scaledW
-		val cy = offsetY + eye.cy * scaledH
-		val ew = eye.width * scaledW * 1.06f
-		val eh = eye.height * scaledH * 1.08f
-		val upperH = (eh * 0.88f * blinkClose).coerceAtLeast(0f)
-		val lowerH = (eh * 0.22f * blinkClose).coerceAtLeast(0f)
+		// Nudge Y anchor slightly down (+0.008) so upper lid tracks the natural lash line cleanly
+		val cy = offsetY + (eye.cy + 0.008f) * scaledH
+		val ew = eye.width * scaledW * 1.02f
+		val eh = eye.height * scaledH * 1.02f
+		val upperH = (eh * 0.90f * blinkClose).coerceAtLeast(0f)
+		val lowerH = (eh * 0.24f * blinkClose).coerceAtLeast(0f)
 
-		// Upper dark-fur eyelid smoothly dropping over the glossy iris
-		drawOval(
-			brush = Brush.verticalGradient(
-				colors = listOf(lidColor, lidColor.copy(alpha = 0.96f)),
-				startY = cy - eh * 0.54f,
-				endY = cy - eh * 0.54f + upperH,
-			),
-			topLeft = Offset(cx - ew * 0.52f, cy - eh * 0.54f),
-			size = Size(ew * 1.04f, upperH.coerceAtLeast(1f)),
-		)
-		// Subtle lower lid rise
-		if (lowerH > 1f) {
+		// Soft radial fur-feathered upper eyelid (eliminates flat hard bars on mid-blink frames)
+		if (upperH > 1.5f) {
+			val upperCenter = Offset(cx, cy - eh * 0.44f + upperH * 0.42f)
+			val upperRadius = max(ew * 0.56f, upperH * 0.95f)
 			drawOval(
-				color = lidColor.copy(alpha = 0.92f),
-				topLeft = Offset(cx - ew * 0.46f, cy + eh * 0.52f - lowerH),
-				size = Size(ew * 0.92f, lowerH),
+				brush = Brush.radialGradient(
+					0.0f to lidColor.copy(alpha = (0.96f * blinkClose).coerceIn(0f, 0.98f)),
+					0.62f to lidColor.copy(alpha = (0.82f * blinkClose).coerceIn(0f, 0.90f)),
+					1.0f to Color.Transparent,
+					center = upperCenter,
+					radius = upperRadius,
+				),
+				topLeft = Offset(cx - ew * 0.54f, cy - eh * 0.48f),
+				size = Size(ew * 1.08f, upperH * 1.15f),
 			)
 		}
-		// Faint lash seam glint at peak closure
-		if (blinkClose > 0.72f) {
+		// Soft feathered lower lid rise
+		if (lowerH > 1.5f) {
+			val lowerCenter = Offset(cx, cy + eh * 0.48f - lowerH * 0.4f)
+			drawOval(
+				brush = Brush.radialGradient(
+					0.0f to lidColor.copy(alpha = (0.88f * blinkClose).coerceIn(0f, 0.92f)),
+					0.65f to lidColor.copy(alpha = (0.62f * blinkClose).coerceIn(0f, 0.72f)),
+					1.0f to Color.Transparent,
+					center = lowerCenter,
+					radius = ew * 0.50f,
+				),
+				topLeft = Offset(cx - ew * 0.46f, cy + eh * 0.48f - lowerH),
+				size = Size(ew * 0.92f, lowerH * 1.08f),
+			)
+		}
+		// Subtle curved lash sheen only at peak closure
+		if (blinkClose > 0.78f) {
 			drawLine(
-				color = rimColor.copy(alpha = blinkClose * 0.7f),
-				start = Offset(cx - ew * 0.36f, cy + eh * 0.08f),
-				end = Offset(cx + ew * 0.36f, cy + eh * 0.08f),
-				strokeWidth = ew * 0.04f,
+				color = rimColor.copy(alpha = (blinkClose - 0.5f) * 0.75f),
+				start = Offset(cx - ew * 0.30f, cy + eh * 0.12f),
+				end = Offset(cx + ew * 0.30f, cy + eh * 0.12f),
+				strokeWidth = ew * 0.03f,
 			)
 		}
 	}

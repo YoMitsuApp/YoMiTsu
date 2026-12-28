@@ -1,11 +1,11 @@
 <div align="center">
   <img src="https://raw.githubusercontent.com/YoMitsuApp/.github/main/assets/yomitsu_logo.png" width="136" height="136" alt="YoMiTsu 3D Cyber-Cat Logo" />
-  <h1>YoMiTsu (ヨミツ) — <code>v5.0.8</code></h1>
+  <h1>YoMiTsu (ヨミツ) — <code>v5.0.9</code></h1>
   <h3><em>Read • Watch • Track • Discuss • Report — Pure Kotlin</em></h3>
   <p>Unified pure-Kotlin native Android platform for <b>Comics, Novels, Anime, Donghua, Dramas &amp; Tracking</b> (GPL-3.0) by <b>Amit Kushwaha</b>.</p>
 
   <p>
-    <a href="https://github.com/YoMitsuApp/YoMiTsu/releases/download/v5.0.8/YoMiTsu-android-v5.0.8.apk"><img src="https://img.shields.io/badge/download-YoMiTsu--android--v5.0.8.apk-6e56cf?style=flat&logo=android&logoColor=white&labelColor=555555" alt="Download YoMiTsu-android-v5.0.8.apk" /></a>
+    <a href="https://github.com/YoMitsuApp/YoMiTsu/releases/download/v5.0.9/YoMiTsu-android-v5.0.9.apk"><img src="https://img.shields.io/badge/download-YoMiTsu--android--v5.0.9.apk-6e56cf?style=flat&logo=android&logoColor=white&labelColor=555555" alt="Download YoMiTsu-android-v5.0.9.apk" /></a>
     <a href="https://oneshadowak.github.io"><img src="https://img.shields.io/badge/website-oneshadowak.github.io-6e56cf?style=flat&logo=googlechrome&logoColor=white&labelColor=555555" alt="Official Website" /></a>
     <a href="https://github.com/sponsors/OneShadowAK"><img src="https://img.shields.io/badge/sponsor-OneShadowAK-b85d8e?style=flat&logo=githubsponsors&logoColor=white&labelColor=555555" alt="Sponsor on GitHub" /></a>
     <a href="https://github.com/YoMitsuApp/YoMiTsu/releases"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/YoMitsuApp/.github/main/stats/live-installs.json&style=flat" alt="Live Device Installs" /></a>
@@ -14,7 +14,7 @@
     <a href="https://github.com/YoMitsuApp/yomitsu-parsers"><img src="https://img.shields.io/badge/parsers-1%2C200%2B-7c6bb8?style=flat&logo=github&logoColor=white&labelColor=555555" alt="Parsers Repo" /></a>
     <a href="https://github.com/YoMitsuApp/yomitsu-parsers/issues/new"><img src="https://img.shields.io/badge/report source-yomitsu--parsers-d97706?style=flat&logo=github&logoColor=white&labelColor=555555" alt="Report Broken Source" /></a>
     <a href="https://github.com/YoMitsuApp/YoMiTsu/issues/new"><img src="https://img.shields.io/badge/report bug-YoMiTsu-c96a2b?style=flat&logo=github&logoColor=white&labelColor=555555" alt="Report App Bug" /></a>
-    <a href="https://github.com/YoMitsuApp/YoMiTsu/releases/tag/v5.0.8"><img src="https://img.shields.io/badge/changelog-v5.0.8-3fb950?style=flat&logo=github&logoColor=white&labelColor=555555" alt="Changelog" /></a>
+    <a href="https://github.com/YoMitsuApp/YoMiTsu/releases/tag/v5.0.9"><img src="https://img.shields.io/badge/changelog-v5.0.9-3fb950?style=flat&logo=github&logoColor=white&labelColor=555555" alt="Changelog" /></a>
     <a href="https://github.com/YoMitsuApp/YoMiTsu/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-3fb950?style=flat&labelColor=555555" alt="GPL-3.0" /></a>
   </p>
 </div>
@@ -40,7 +40,7 @@
 
 ---
 
-## Highlights (`v5.0.8`)
+## Highlights (`v5.0.9`)
 
 | Area | Details |
 | :--- | :--- |
@@ -57,7 +57,7 @@
 
 | Platform | Status | Standardized Release Asset |
 | :--- | :--- | :--- |
-| **Android** | Live (`v5.0.8`) | `YoMiTsu-android-v5.0.8.apk` |
+| **Android** | Live (`v5.0.9`) | `YoMiTsu-android-v5.0.9.apk` |
 | **Windows** | Upcoming Kotlin Multiplatform | `YoMiTsu-windows-v<version>.msi` / `.exe` |
 | **Linux** | Upcoming Kotlin Multiplatform | `YoMiTsu-linux-v<version>.AppImage` |
 | **macOS** | Upcoming Kotlin Multiplatform | `YoMiTsu-macos-v<version>.dmg` |
@@ -94,7 +94,7 @@
 ```bash
 ./scripts/verify_ci.sh
 ./gradlew assembleRelease --no-daemon --no-parallel --max-workers=1 -Dorg.gradle.jvmargs="-Xmx3584m -XX:MaxMetaspaceSize=768m"
-# Output: app/build/outputs/apk/release/YoMiTsu-android-v5.0.8.apk
+# Output: app/build/outputs/apk/release/YoMiTsu-android-v5.0.9.apk
 ```
 
 ---

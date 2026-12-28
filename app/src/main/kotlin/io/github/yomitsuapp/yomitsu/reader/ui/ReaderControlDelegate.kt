@@ -77,6 +77,8 @@ class ReaderControlDelegate(
 
 			KeyEvent.KEYCODE_DPAD_CENTER -> listener.toggleUiVisibility()
 
+			KeyEvent.KEYCODE_F -> listener.toggleUiVisibility()
+
 			KeyEvent.KEYCODE_SYSTEM_NAVIGATION_UP,
 			KeyEvent.KEYCODE_DPAD_UP -> switchBy(if (settings.isReaderNavigationInverted) 1 else -1, event, true)
 
