@@ -44,6 +44,9 @@ class PrivacySettingsFragment :
 	@Inject
 	lateinit var suggestionsScheduler: SuggestionsWorker.Scheduler
 
+	@Inject
+	lateinit var telemetryManager: io.github.yomitsuapp.yomitsu.core.telemetry.AppHealthTelemetryManager
+
 	override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
 		addPreferencesFromResource(R.xml.pref_privacy)
 		findPreference<ListPreference>(AppSettings.KEY_INCOGNITO_NSFW)?.run {
@@ -65,6 +68,13 @@ class PrivacySettingsFragment :
 		findPreference<TwoStatePreference>(CommunitySettings.KEY_TELEMETRY)?.setOnPreferenceChangeListener { _, value ->
 			communitySettings.isTelemetryEnabled = value == true
 			true
+		}
+		findPreference<TwoStatePreference>(io.github.yomitsuapp.yomitsu.core.telemetry.AppHealthTelemetryManager.KEY_OPT_IN)?.run {
+			isChecked = telemetryManager.isInstallCounterEnabled()
+			setOnPreferenceChangeListener { _, value ->
+				telemetryManager.setInstallCounterEnabled(value == true)
+				true
+			}
 		}
 	}
 

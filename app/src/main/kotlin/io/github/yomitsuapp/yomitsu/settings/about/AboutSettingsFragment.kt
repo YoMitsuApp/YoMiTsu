@@ -104,7 +104,7 @@ class AboutSettingsFragment : BasePreferenceFragment(R.string.about) {
 			}
 
 			KEY_SPONSOR -> {
-				router.openExternalBrowser(CommunityOnboardingDialog.SPONSOR_URL, preference.title)
+				startActivity(Intent(requireContext(), SponsorHubActivity::class.java))
 				true
 			}
 

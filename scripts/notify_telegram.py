@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Posts a formatted release announcement with changelog summary and direct download
-links into Telegram `# Releases & Changelogs` using `config/telegram_topics.json`.
+Posts a formatted release announcement with changelog summary and standardized APK download
+link into Telegram `# Announcements & Releases` using `config/telegram_topics.json`.
 Never logs or prints `TELEGRAM_BOT_TOKEN`.
 """
 
@@ -20,34 +20,39 @@ import urllib.request
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
-def extract_changelog_section(tag: str) -> str:
-    ver = tag.lstrip("vV")
-    cl = ROOT / "CHANGELOG.md"
-    if not cl.exists():
-        return "See GitHub Release for full patch notes."
-    text = cl.read_text(encoding="utf-8")
-    pat = re.compile(rf"^##\s+\[?v?{re.escape(ver)}\]?[^\n]*\n(.*?)(?=^##\s+|\Z)", re.M | re.S)
-    m = pat.search(text)
-    if not m:
-        return "See GitHub Release for full patch notes."
-    raw = m.group(1).strip()
-    # Keep Telegram HTML safe and comfortably below 4096 chars
+def extract_release_notes(tag: str) -> str:
+    note_file = ROOT / "docs" / "release_notes" / f"{tag}.md"
+    if note_file.exists():
+        raw = note_file.read_text(encoding="utf-8").strip()
+    else:
+        ver = tag.lstrip("vV")
+        cl = ROOT / "CHANGELOG.md"
+        if not cl.exists():
+            return "See GitHub Release for full patch notes."
+        text = cl.read_text(encoding="utf-8")
+        pat = re.compile(rf"^##\s+\[?v?{re.escape(ver)}\]?[^\n]*\n(.*?)(?=^##\s+|\Z)", re.M | re.S)
+        m = pat.search(text)
+        raw = m.group(1).strip() if m else "See GitHub Release for full patch notes."
+
     lines = []
     for line in raw.splitlines():
         s = line.strip()
         if not s:
             continue
-        if s.startswith("### "):
-            lines.append(f"\n<b>{html.escape(s[4:])}</b>")
+        if s.startswith("## ") or s.startswith("### "):
+            heading = s.lstrip("# ").strip()
+            lines.append(f"\n<b>{html.escape(heading)}</b>")
         elif s.startswith("- "):
             clean = re.sub(r"\*\*(.*?)\*\*", r"\1", s[2:])
+            clean = re.sub(r"\[([^\]]+)]\(([^)]+)\)", r"\1", clean)
             clean = clean.replace("`", "")
             lines.append(f"• {html.escape(clean)}")
         else:
-            lines.append(html.escape(s))
+            clean = re.sub(r"\[([^\]]+)]\(([^)]+)\)", r"\1", s)
+            lines.append(html.escape(clean))
     joined = "\n".join(lines).strip()
-    if len(joined) > 2200:
-        joined = joined[:2180].rstrip() + "…"
+    if len(joined) > 2600:
+        joined = joined[:2580].rstrip() + "…"
     return joined
 
 
@@ -68,23 +73,25 @@ def main() -> int:
         return 0
     cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
     chat_id = str(cfg.get("chat_id", "-1005685072238"))
-    thread_id = (cfg.get("topics", {}).get("releases", {}) or {}).get("message_thread_id")
+    topics = cfg.get("topics", {})
+    thread_id = (
+        (topics.get("announcements") or {}).get("message_thread_id")
+        or (topics.get("releases") or {}).get("message_thread_id")
+    )
 
     tag = args.tag
+    apk_name = f"YoMiTsu-android-{tag}.apk"
     rel_base = f"https://github.com/{args.repo}/releases/download/{tag}"
     rel_page = f"https://github.com/{args.repo}/releases/tag/{tag}"
-    notes = extract_changelog_section(tag)
+    notes = extract_release_notes(tag)
 
     text = (
         f"🚀 <b>YoMiTsu {html.escape(tag)} Released!</b>\n"
         f"{notes}\n\n"
-        f"<b>Direct Downloads</b>\n"
-        f"• <a href=\"{rel_base}/yomitsu-android.apk\">Android APK</a>\n"
-        f"• <a href=\"{rel_base}/yomitsu-linux-x64.tar.gz\">Linux x64 (.tar.gz)</a>\n"
-        f"• <a href=\"{rel_base}/yomitsu-windows-x64.zip\">Windows x64 (.zip)</a>\n"
-        f"• <a href=\"{rel_base}/yomitsu-macos.dmg\">macOS (.dmg)</a>\n"
-        f"• <a href=\"{rel_base}/yomitsu-ios-unsigned.ipa\">iOS Unsigned (.ipa)</a>\n"
-        f"• <a href=\"{rel_base}/SHA256SUMS.txt\">SHA256SUMS.txt</a>"
+        f"<b>Direct Download</b>\n"
+        f"• <a href=\"{rel_base}/{apk_name}\">{html.escape(apk_name)}</a>\n"
+        f"• <a href=\"{rel_base}/SHA256SUMS.txt\">SHA256SUMS.txt</a>\n"
+        f"• <a href=\"https://github.com/sponsors/OneShadowAK\">Support &amp; Sponsor on GitHub</a>"
     )
 
     payload: dict = {
@@ -94,8 +101,11 @@ def main() -> int:
         "disable_web_page_preview": True,
         "reply_markup": {
             "inline_keyboard": [
-                [{"text": f"Open {tag} Release", "url": rel_page}],
-                [{"text": "Report Bug / Issue", "url": f"https://github.com/{args.repo}/issues"}],
+                [{"text": f"Download {apk_name}", "url": f"{rel_base}/{apk_name}"}],
+                [
+                    {"text": "Release Notes", "url": rel_page},
+                    {"text": "Sponsor", "url": "https://github.com/sponsors/OneShadowAK"},
+                ],
             ]
         },
     }

@@ -112,8 +112,11 @@ class ModerationRules:
         return int(self.raw.get("warning_auto_delete_seconds", 45))
 
     @property
-    def welcome_auto_delete_seconds(self) -> int:
-        return int(self.raw.get("welcome_auto_delete_seconds", 60))
+    def welcome_auto_delete_seconds(self) -> int | None:
+        raw = self.raw.get("welcome_auto_delete_seconds", None)
+        if raw is None or int(raw) <= 0:
+            return None
+        return int(raw)
 
     @property
     def default_mute_minutes(self) -> int:
@@ -334,6 +337,11 @@ class YoMiTsuCommunityBot:
         self.cfg = topics_cfg
         self.chat_id = str(topics_cfg["chat_id"])
         self.general_thread_id = int(topics_cfg.get("general_thread_id", 1))
+        self.welcome_thread_id = int((topics_cfg.get("topics", {}).get("welcome") or {}).get("message_thread_id") or self.general_thread_id)
+        self.rules_thread_id = int((topics_cfg.get("topics", {}).get("rules") or {}).get("message_thread_id") or self.general_thread_id)
+        self.installs_thread_id = int((topics_cfg.get("topics", {}).get("live_installs") or {}).get("message_thread_id") or self.general_thread_id)
+        self.sponsors_thread_id = int((topics_cfg.get("topics", {}).get("sponsor_requests") or {}).get("message_thread_id") or self.general_thread_id)
+        self.sources_thread_id = int((topics_cfg.get("topics", {}).get("broken_sources") or {}).get("message_thread_id") or self.general_thread_id)
         self.rules = rules
         self.store = store
         self.bot_user_id: int | None = None
@@ -508,20 +516,28 @@ class YoMiTsuCommunityBot:
             return
         mentions = ", ".join(mention_html(m) for m in humans)
         topics = self.cfg.get("topics", {})
+        group_slug = str(self.chat_id).removeprefix("-100")
+        def tlink(key: str, fallback_label: str) -> str:
+            t = topics.get(key) or {}
+            tid = t.get("message_thread_id")
+            label = html.escape(t.get("name", fallback_label))
+            return f'<a href="https://t.me/c/{group_slug}/{tid}"># {label}</a>' if tid else f"<b># {label}</b>"
+
         text = (
             f"👋 Welcome to <b>YoMiTsu Community</b>, {mentions}!\n\n"
-            "Jump into our topics:\n"
-            f"• <b># {html.escape(topics.get('releases', {}).get('name', 'Releases & Changelogs'))}</b>\n"
-            f"• <b># {html.escape(topics.get('source_health', {}).get('name', 'Source Health & Requests'))}</b>\n"
-            f"• <b># {html.escape(topics.get('support', {}).get('name', 'Support & Bug Reports'))}</b>\n"
-            f"• <b># {html.escape(topics.get('donghua_novels', {}).get('name', 'Donghua & Novels'))}</b>\n"
-            f"• <b># {html.escape(topics.get('comics_drama', {}).get('name', 'Comics & Drama'))}</b>\n\n"
-            f"📦 <a href=\"{LATEST_RELEASE_URL}\">Latest Release</a> • Please read the pinned guide in # General.\n"
-            f"<i>(This welcome card auto-deletes in {self.rules.welcome_auto_delete_seconds}s.)</i>"
+            "Jump straight into our dedicated channels (kept permanently clean outside # General):\n"
+            f"• 📜 {tlink('rules', 'Rules & Directory')}\n"
+            f"• 📢 {tlink('announcements', 'Announcements & Releases')}\n"
+            f"• 📊 {tlink('live_installs', 'Live Installs')}\n"
+            f"• 💜 {tlink('sponsor_requests', 'Sponsor Requests')}\n"
+            f"• 🛠 {tlink('broken_sources', 'Broken Sources')}\n"
+            f"• 💬 {tlink('support', 'Support & Bug Reports')}\n\n"
+            f"📦 <a href=\"{LATEST_RELEASE_URL}\">Latest Release</a> • "
+            "💖 <a href=\"https://github.com/sponsors/OneShadowAK\">Sponsor on GitHub</a>"
         )
         payload: dict[str, Any] = {
             "chat_id": self.chat_id,
-            "message_thread_id": self.general_thread_id,
+            "message_thread_id": self.welcome_thread_id,
             "text": text,
             "parse_mode": "HTML",
             "disable_web_page_preview": True,
@@ -530,9 +546,10 @@ class YoMiTsuCommunityBot:
         if not sent.get("ok"):
             payload.pop("message_thread_id", None)
             sent = self.api.call("sendMessage", payload, timeout=15)
-        if sent.get("ok"):
-            mid = int(sent["result"]["message_id"])
-            self.schedule_delete(mid, self.rules.welcome_auto_delete_seconds)
+        # Welcome cards are PERMANENT (`delete_after = None`) inside `# Welcome`.
+        delete_after = self.rules.welcome_auto_delete_seconds
+        if sent.get("ok") and delete_after:
+            self.schedule_delete(int(sent["result"]["message_id"]), delete_after)
 
     def _send_topic_notice(self, thread_id: int | None, text: str, auto_delete_s: int | None = None) -> None:
         payload: dict[str, Any] = {

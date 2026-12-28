@@ -920,6 +920,18 @@
 			android:name="io.github.yomitsuapp.yomitsu.settings.about.AppUpdateActivity"
 			android:label="@string/app_update_available" />
 		<activity
+			android:name="io.github.yomitsuapp.yomitsu.settings.about.SponsorHubActivity"
+			android:exported="true"
+			android:label="Support &amp; Sponsor YoMiTsu"
+			android:theme="@style/Theme.YoMiTsu">
+			<intent-filter>
+				<action android:name="android.intent.action.VIEW" />
+				<category android:name="android.intent.category.DEFAULT" />
+				<category android:name="android.intent.category.BROWSABLE" />
+				<data android:scheme="yomitsu" android:host="sponsor" android:pathPrefix="/callback" />
+			</intent-filter>
+		</activity>
+		<activity
 			android:name="io.github.yomitsuapp.yomitsu.tracker.ui.debug.TrackerDebugActivity"
 			android:label="@string/tracker_debug_info" />
 		<activity

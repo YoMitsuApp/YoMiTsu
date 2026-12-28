@@ -1,9 +1,11 @@
 package io.github.yomitsuapp.yomitsu.settings.appearance
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -48,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -57,12 +60,14 @@ import androidx.compose.ui.unit.sp
 import androidx.fragment.app.Fragment
 import dagger.hilt.android.AndroidEntryPoint
 import io.github.yomitsuapp.yomitsu.R
+import io.github.yomitsuapp.yomitsu.core.sponsors.SponsorManager
 import io.github.yomitsuapp.yomitsu.core.startup.CyberCatMiniPreview
-import io.github.yomitsuapp.yomitsu.core.startup.StartupAnimationConfig
 import io.github.yomitsuapp.yomitsu.core.startup.StartupAnimationCatalog
+import io.github.yomitsuapp.yomitsu.core.startup.StartupAnimationConfig
 import io.github.yomitsuapp.yomitsu.core.startup.StartupAnimationEntry
 import io.github.yomitsuapp.yomitsu.core.startup.StartupAnimationOverlay
 import io.github.yomitsuapp.yomitsu.core.startup.StartupAnimationPrefs
+import io.github.yomitsuapp.yomitsu.settings.about.SponsorHubActivity
 import javax.inject.Inject
 import kotlin.math.roundToInt
 
@@ -71,6 +76,7 @@ private val StudioCard = Color(0xFF120F21)
 private val StudioCardAlt = Color(0xFF1C1633)
 private val StudioPurple = Color(0xFF8B5CF6)
 private val StudioViolet = Color(0xFFC084FC)
+private val StudioGold = Color(0xFFFBBF24)
 private val StudioMuted = Color(0xFFA79BC2)
 
 @AndroidEntryPoint
@@ -94,13 +100,15 @@ class StartupAnimationPickerFragment : Fragment() {
 
 	override fun onResume() {
 		super.onResume()
-		activity?.title = "Splash Screen Studio"
+		activity?.title = "3D Splash Studio"
 	}
 }
 
 @Composable
 private fun SplashScreenStudioScreen(prefs: StartupAnimationPrefs) {
+	val context = LocalContext.current
 	val config by prefs.config.collectAsState()
+	val sponsorStatus by remember { SponsorManager.observe(context) }.collectAsState()
 	val activeEntry = remember(config.selectedAnimationId) {
 		StartupAnimationCatalog.findById(config.selectedAnimationId)
 	}
@@ -114,7 +122,7 @@ private fun SplashScreenStudioScreen(prefs: StartupAnimationPrefs) {
 				horizontalArrangement = Arrangement.spacedBy(10.dp),
 				verticalArrangement = Arrangement.spacedBy(12.dp),
 			) {
-				// Active hero card with live animated preview & Preview Splash button
+				// Active hero card with live animated 3D preview & Preview Splash button
 				item(span = { GridItemSpan(2) }) {
 					Column(
 						modifier = Modifier
@@ -128,16 +136,16 @@ private fun SplashScreenStudioScreen(prefs: StartupAnimationPrefs) {
 						Row(verticalAlignment = Alignment.CenterVertically) {
 							Box(
 								modifier = Modifier
-									.size(72.dp)
-									.clip(RoundedCornerShape(18.dp))
-									.border(1.5.dp, StudioViolet, RoundedCornerShape(18.dp)),
+									.size(width = 72.dp, height = 104.dp)
+									.clip(RoundedCornerShape(16.dp))
+									.border(1.5.dp, StudioViolet, RoundedCornerShape(16.dp)),
 							) {
 								CyberCatMiniPreview(entry = activeEntry, modifier = Modifier.fillMaxSize())
 							}
 							Spacer(Modifier.width(12.dp))
-							Column(modifier = Modifier.weight(1f)) {
+							Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
 								Text(
-									text = if (config.splashEnabled) "ACTIVE • ${config.durationSeconds}S SPLASH" else "DISABLED",
+									text = if (config.splashEnabled) "ACTIVE • ${config.durationSeconds}S 3D/4D SPLASH" else "DISABLED",
 									color = StudioViolet,
 									fontSize = 10.sp,
 									fontWeight = FontWeight.ExtraBold,
@@ -153,7 +161,7 @@ private fun SplashScreenStudioScreen(prefs: StartupAnimationPrefs) {
 									text = activeEntry.subtitle,
 									color = StudioMuted,
 									fontSize = 11.5.sp,
-									maxLines = 2,
+									maxLines = 3,
 									overflow = TextOverflow.Ellipsis,
 								)
 							}
@@ -170,7 +178,7 @@ private fun SplashScreenStudioScreen(prefs: StartupAnimationPrefs) {
 								modifier = Modifier.size(18.dp),
 							)
 							Spacer(Modifier.width(8.dp))
-							Text("Preview Splash (${config.durationSeconds}s)", fontWeight = FontWeight.Bold)
+							Text("Preview 3D Splash (${config.durationSeconds}s)", fontWeight = FontWeight.Bold)
 						}
 					}
 				}
@@ -187,8 +195,8 @@ private fun SplashScreenStudioScreen(prefs: StartupAnimationPrefs) {
 						verticalArrangement = Arrangement.spacedBy(10.dp),
 					) {
 						StudioToggle(
-							title = "Enable Splash Screen",
-							subtitle = "Zero-delay overlay while app initializes in parallel underneath",
+							title = "Enable 3D Splash Screen",
+							subtitle = "Zero-black-screen launch while app initializes in parallel",
 							checked = config.splashEnabled,
 							onCheckedChange = { prefs.setSplashEnabled(it) },
 						)
@@ -200,7 +208,7 @@ private fun SplashScreenStudioScreen(prefs: StartupAnimationPrefs) {
 							) {
 								Text("Splash Duration", color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
 								Text(
-									text = "${config.durationSeconds} seconds • Tap anywhere to skip",
+									text = "${config.durationSeconds} seconds • Tap to skip",
 									color = StudioViolet,
 									fontSize = 11.5.sp,
 									fontWeight = FontWeight.SemiBold,
@@ -210,7 +218,7 @@ private fun SplashScreenStudioScreen(prefs: StartupAnimationPrefs) {
 								value = config.durationSeconds.toFloat(),
 								onValueChange = { prefs.setDurationSeconds(it.roundToInt()) },
 								valueRange = StartupAnimationConfig.MIN_DURATION_SECONDS.toFloat()..StartupAnimationConfig.MAX_DURATION_SECONDS.toFloat(),
-								steps = 3, // 6, 7, 8, 9, 10
+								steps = 3,
 								colors = SliderDefaults.colors(
 									thumbColor = StudioViolet,
 									activeTrackColor = StudioPurple,
@@ -222,20 +230,44 @@ private fun SplashScreenStudioScreen(prefs: StartupAnimationPrefs) {
 				}
 
 				item(span = { GridItemSpan(2) }) {
-					Text(
-						text = "10 Dark-Purple Cyber-Cat Presets",
-						color = Color.White,
-						fontSize = 14.5.sp,
-						fontWeight = FontWeight.Bold,
-						modifier = Modifier.padding(top = 4.dp),
-					)
+					Row(
+						modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+						horizontalArrangement = Arrangement.SpaceBetween,
+						verticalAlignment = Alignment.CenterVertically,
+					) {
+						Text(
+							text = "15 3D/4D Cyber-Cat Presets",
+							color = Color.White,
+							fontSize = 14.5.sp,
+							fontWeight = FontWeight.Bold,
+						)
+						Text(
+							text = if (sponsorStatus.isVerified) "★ Sponsor Unlocked" else "2 Sponsor Exclusive",
+							color = StudioGold,
+							fontSize = 10.5.sp,
+							fontWeight = FontWeight.Bold,
+						)
+					}
 				}
 
 				items(StartupAnimationCatalog.entries, key = { it.id }) { entry ->
+					val isLocked = entry.isSponsorExclusive && !sponsorStatus.isVerified
 					SplashPresetCard(
 						entry = entry,
 						isSelected = entry.id == config.selectedAnimationId,
-						onSelect = { prefs.setSelectedAnimation(entry.id) },
+						isLocked = isLocked,
+						onSelect = {
+							if (isLocked) {
+								Toast.makeText(
+									context,
+									"Preview anytime! Sponsor OneShadowAK on GitHub to equip ${entry.title}.",
+									Toast.LENGTH_SHORT,
+								).show()
+								context.startActivity(Intent(context, SponsorHubActivity::class.java))
+							} else {
+								prefs.setSelectedAnimation(entry.id)
+							}
+						},
 						onPreview = { previewEntry = entry },
 					)
 				}
@@ -252,19 +284,19 @@ private fun SplashScreenStudioScreen(prefs: StartupAnimationPrefs) {
 						verticalArrangement = Arrangement.spacedBy(8.dp),
 					) {
 						Text("Display Options", color = Color.White, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
-						StudioToggle("Show Title & Tagline", "Reveal YoMiTsu • Track • Read • Watch • Enjoy", config.showTitleTagline) {
+						StudioToggle("Kinetic Title & Captions", "Staggered YoMiTsu shimmer & beat subtitles", config.showTitleTagline) {
 							prefs.setShowTitleTagline(it)
 						}
 						StudioToggle("Purple Ambient Glow", "Soft violet radial aura behind cyber-cat", config.showPurpleGlow) {
 							prefs.setShowPurpleGlow(it)
 						}
-						StudioToggle("Violet Sparkles & Dust", "Floating midnight cosmos particles", config.showParticles) {
+						StudioToggle("Atmospheric Particles", "Cosmos dust, sakura, rain & winter snow", config.showParticles) {
 							prefs.setShowParticles(it)
 						}
 						StudioToggle("Cold-Start Only", "Skip splash when returning from background", config.coldStartOnly) {
 							prefs.setColdStartOnly(it)
 						}
-						StudioToggle("Reduce Motion", "Shorter calm fade for accessibility", config.reduceMotion) {
+						StudioToggle("Reduce Motion", "Calm shorter fade for accessibility", config.reduceMotion) {
 							prefs.setReduceMotion(it)
 						}
 						StudioToggle("Battery-Saver Auto-Disable", "Instant jump into app in power saving mode", config.autoDisableBatterySaver) {
@@ -290,11 +322,16 @@ private fun SplashScreenStudioScreen(prefs: StartupAnimationPrefs) {
 private fun SplashPresetCard(
 	entry: StartupAnimationEntry,
 	isSelected: Boolean,
+	isLocked: Boolean,
 	onSelect: () -> Unit,
 	onPreview: () -> Unit,
 ) {
 	val borderColor by animateColorAsState(
-		targetValue = if (isSelected) StudioViolet else StudioPurple.copy(alpha = 0.22f),
+		targetValue = when {
+			isSelected -> StudioViolet
+			entry.isSponsorExclusive -> StudioGold.copy(alpha = 0.55f)
+			else -> StudioPurple.copy(alpha = 0.22f)
+		},
 		label = "splashBorder",
 	)
 	Column(
@@ -310,9 +347,9 @@ private fun SplashPresetCard(
 		Box(
 			modifier = Modifier
 				.fillMaxWidth()
-				.height(104.dp)
+				.height(148.dp)
 				.clip(RoundedCornerShape(12.dp))
-				.border(1.dp, Color(entry.accentHex).copy(alpha = 0.4f), RoundedCornerShape(12.dp)),
+				.border(1.dp, Color(entry.accentHex).copy(alpha = 0.42f), RoundedCornerShape(12.dp)),
 		) {
 			CyberCatMiniPreview(entry = entry, modifier = Modifier.fillMaxSize())
 			if (isSelected) {
@@ -329,16 +366,36 @@ private fun SplashPresetCard(
 					Text("✓", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
 				}
 			}
-			if (entry.isDefault) {
-				Box(
-					modifier = Modifier
-						.align(Alignment.TopStart)
-						.padding(6.dp)
-						.clip(RoundedCornerShape(6.dp))
-						.background(Color(0xCC0D0A1A))
-						.padding(horizontal = 6.dp, vertical = 2.dp),
-				) {
-					Text("DEFAULT", color = StudioViolet, fontSize = 8.5.sp, fontWeight = FontWeight.ExtraBold)
+			when {
+				entry.isSponsorExclusive -> {
+					Box(
+						modifier = Modifier
+							.align(Alignment.TopStart)
+							.padding(6.dp)
+							.clip(RoundedCornerShape(6.dp))
+							.background(Color(0xDD1A1104))
+							.border(0.8.dp, StudioGold.copy(alpha = 0.8f), RoundedCornerShape(6.dp))
+							.padding(horizontal = 6.dp, vertical = 2.dp),
+					) {
+						Text(
+							text = if (isLocked) "★ SPONSOR" else "★ UNLOCKED",
+							color = StudioGold,
+							fontSize = 8.5.sp,
+							fontWeight = FontWeight.ExtraBold,
+						)
+					}
+				}
+				entry.isDefault -> {
+					Box(
+						modifier = Modifier
+							.align(Alignment.TopStart)
+							.padding(6.dp)
+							.clip(RoundedCornerShape(6.dp))
+							.background(Color(0xCC0D0A1A))
+							.padding(horizontal = 6.dp, vertical = 2.dp),
+					) {
+						Text("DEFAULT", color = StudioViolet, fontSize = 8.5.sp, fontWeight = FontWeight.ExtraBold)
+					}
 				}
 			}
 		}
@@ -358,15 +415,25 @@ private fun SplashPresetCard(
 			overflow = TextOverflow.Ellipsis,
 			lineHeight = 13.5.sp,
 		)
-		Box(
-			modifier = Modifier
-				.align(Alignment.End)
-				.clip(RoundedCornerShape(8.dp))
-				.background(StudioPurple.copy(alpha = 0.28f))
-				.clickable(onClick = onPreview)
-				.padding(horizontal = 10.dp, vertical = 4.dp),
+		Row(
+			modifier = Modifier.fillMaxWidth(),
+			horizontalArrangement = Arrangement.SpaceBetween,
+			verticalAlignment = Alignment.CenterVertically,
 		) {
-			Text("Preview", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+			if (isLocked) {
+				Text("Unlock", color = StudioGold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+			} else {
+				Spacer(Modifier.width(1.dp))
+			}
+			Box(
+				modifier = Modifier
+					.clip(RoundedCornerShape(8.dp))
+					.background(StudioPurple.copy(alpha = 0.30f))
+					.clickable(onClick = onPreview)
+					.padding(horizontal = 10.dp, vertical = 4.dp),
+			) {
+				Text("Preview", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+			}
 		}
 	}
 }

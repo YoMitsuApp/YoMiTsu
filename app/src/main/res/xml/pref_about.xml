@@ -79,6 +79,7 @@
 		android:icon="@drawable/ic_heart"
 		android:key="sponsor"
 		android:persistent="false"
-		android:title="@string/community_sponsor" />
+		android:summary="GitHub Sponsors (OneShadowAK) • 100% Safe &amp; Direct Payouts"
+		android:title="Support &amp; Sponsor YoMiTsu" />
 
 </PreferenceScreen>

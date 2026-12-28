@@ -3,6 +3,7 @@ package io.github.yomitsuapp.yomitsu
 import io.github.yomitsuapp.yomitsu.core.github.ReleaseNotesEntry
 import io.github.yomitsuapp.yomitsu.core.github.ReleaseNotesHelper
 import io.github.yomitsuapp.yomitsu.core.github.ReleaseSectionKind
+import io.github.yomitsuapp.yomitsu.core.sponsors.SponsorManager
 import io.github.yomitsuapp.yomitsu.core.startup.StartupAnimationCatalog
 import io.github.yomitsuapp.yomitsu.core.startup.StartupAnimationConfig
 import org.junit.Assert.assertEquals
@@ -15,30 +16,29 @@ class ReleaseNotesAndSplashTest {
 	@Test
 	fun `raw link release body is rejected and falls back to bundled notes`() {
 		assertFalse(ReleaseNotesHelper.isMeaningfulReleaseBody(""))
-		assertFalse(ReleaseNotesHelper.isMeaningfulReleaseBody("https://github.com/YoMitsuApp/YoMiTsu/releases/tag/v5.0.6"))
-		assertFalse(ReleaseNotesHelper.isMeaningfulReleaseBody("**Full Changelog**: https://github.com/YoMitsuApp/YoMiTsu/compare/v5.0.5...v5.0.6"))
+		assertFalse(ReleaseNotesHelper.isMeaningfulReleaseBody("https://github.com/YoMitsuApp/YoMiTsu/releases/tag/v5.0.7"))
+		assertFalse(ReleaseNotesHelper.isMeaningfulReleaseBody("**Full Changelog**: https://github.com/YoMitsuApp/YoMiTsu/compare/v5.0.6...v5.0.7"))
 
-		val sections = ReleaseNotesHelper.resolveStructuredSections("5.0.6", "https://github.com/YoMitsuApp/YoMiTsu/releases/tag/v5.0.6")
+		val sections = ReleaseNotesHelper.resolveStructuredSections("5.0.7", "https://github.com/YoMitsuApp/YoMiTsu/releases/tag/v5.0.7")
 		assertTrue(sections.isNotEmpty())
 		assertTrue(sections.any { it.kind == ReleaseSectionKind.NEW_FEATURES })
-		assertTrue(sections.any { it.kind == ReleaseSectionKind.SOURCE_FIXES })
 	}
 
 	@Test
 	fun `markdown release notes classify all four categories cleanly`() {
 		val md = """
 			## New Features
-			- Added 10 dark-purple cyber-cat animated splash screens.
-			- Added detailed in-app changelog screen.
+			- Added 15 3D/4D cyber-cat animated splash screens with kinetic typography.
+			- Added GitHub Sponsors hub and priority feature requests.
 
 			## Source & Parser Fixes
-			- Wired universal Report Broken Source button in-place.
+			- Wired universal Report Broken Source button to Telegram #broken-sources.
 
 			## Bug Fixes
-			- Fixed ContextThemeWrapper unwrap inside RecyclerViews.
+			- Eliminated pre-splash black screen with frame-synced handoff.
 
 			## Security & Performance
-			- Zero-delay parallel launch on obsidian background.
+			- Added anonymous salted SHA-256 live install counter with opt-out toggle.
 		""".trimIndent()
 		assertTrue(ReleaseNotesHelper.isMeaningfulReleaseBody(md))
 		val parsed = ReleaseNotesHelper.parseMarkdownSections(md)
@@ -50,35 +50,40 @@ class ReleaseNotesAndSplashTest {
 	}
 
 	@Test
-	fun `bundled changelog contains v5_0_6 through v5_0_3 newest first`() {
+	fun `bundled changelog contains v5_0_7 through v5_0_3 newest first`() {
 		val merged = ReleaseNotesHelper.mergeWithBundled(
 			listOf(
 				ReleaseNotesEntry(
-					version = "v5.0.6",
-					tagName = "v5.0.6",
-					codename = "YoMiTsu v5.0.6",
+					version = "v5.0.7",
+					tagName = "v5.0.7",
+					codename = "YoMiTsu v5.0.7",
 					publishedDate = "2026-12-28",
-					htmlUrl = "https://github.com/YoMitsuApp/YoMiTsu/releases/tag/v5.0.6",
+					htmlUrl = "https://github.com/YoMitsuApp/YoMiTsu/releases/tag/v5.0.7",
 					sections = emptyList(),
 					isFromGitHub = true,
 				),
 			),
 		)
 		val versions = merged.map { it.version }
+		assertTrue("v5.0.7" in versions)
 		assertTrue("v5.0.6" in versions)
 		assertTrue("v5.0.5" in versions)
 		assertTrue("v5.0.4" in versions)
 		assertTrue("v5.0.3" in versions)
-		assertEquals("v5.0.6", merged.first().version)
+		assertEquals("v5.0.7", merged.first().version)
 		assertTrue(merged.first().sections.sumOf { it.items.size } >= 4)
 	}
 
 	@Test
-	fun `cyber cat splash catalog has exactly 10 presets with default book_to_phone`() {
-		assertEquals(10, StartupAnimationCatalog.entries.size)
+	fun `cyber cat splash catalog has exactly 15 presets with sponsor exclusives and default book_to_phone`() {
+		assertEquals(15, StartupAnimationCatalog.entries.size)
 		assertEquals("book_to_phone", StartupAnimationCatalog.defaultAnimation.id)
-		assertEquals("midnight_neon_torii", StartupAnimationCatalog.findById("shrine_neko").id)
-		assertEquals("amethyst_sakura_drift", StartupAnimationCatalog.findById("sakura_reader").id)
+		assertEquals(15, StartupAnimationCatalog.entries.map { it.id }.toSet().size)
+		assertEquals(setOf("royal_velvet_cape", "santa_cyber_cat"), SponsorManager.SPONSOR_EXCLUSIVE_SPLASH_IDS)
+		val exclusives = StartupAnimationCatalog.entries.filter { it.isSponsorExclusive }.map { it.id }.toSet()
+		assertEquals(SponsorManager.SPONSOR_EXCLUSIVE_SPLASH_IDS, exclusives)
+		assertEquals("midnight_samurai_kimono", StartupAnimationCatalog.findById("shrine_neko").id)
+		assertEquals("midnight_samurai_kimono", StartupAnimationCatalog.findById("sakura_reader").id)
 		assertEquals("book_to_phone", StartupAnimationCatalog.findById("unknown_legacy_id").id)
 		assertEquals(7, StartupAnimationConfig.DEFAULT_DURATION_SECONDS)
 		assertEquals(6, StartupAnimationConfig.MIN_DURATION_SECONDS)

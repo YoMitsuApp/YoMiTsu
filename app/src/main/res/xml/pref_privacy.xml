@@ -85,6 +85,14 @@
 			android:summary="@string/community_telemetry_summary"
 			android:title="@string/community_telemetry" />
 
+		<SwitchPreferenceCompat
+			android:defaultValue="true"
+			android:icon="@drawable/ic_info_outline"
+			android:key="install_counter_opt_in"
+			android:persistent="false"
+			android:summary="Sends one salted anonymous hash (SDK, arch, version — zero PII) to #live-installs"
+			android:title="Anonymous Live Install Counter" />
+
 	</PreferenceCategory>
 
 </PreferenceScreen>

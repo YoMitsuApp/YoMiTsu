@@ -1,7 +1,7 @@
 {
   "max_strikes": 5,
   "warning_auto_delete_seconds": 45,
-  "welcome_auto_delete_seconds": 60,
+  "welcome_auto_delete_seconds": null,
   "default_mute_minutes": 60,
   "allowed_telegram_refs": [
     "yomitsuapp",

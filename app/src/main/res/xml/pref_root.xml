@@ -97,6 +97,13 @@
 			android:title="@string/network" />
 
 		<Preference
+			android:icon="@drawable/ic_heart"
+			android:key="support_sponsor"
+			android:persistent="false"
+			android:summary="GitHub Sponsors (OneShadowAK), Perks &amp; Priority Requests"
+			android:title="Support &amp; Sponsor YoMiTsu" />
+
+		<Preference
 			android:icon="@drawable/ic_alert_outline"
 			android:key="report_issue"
 			android:persistent="false"

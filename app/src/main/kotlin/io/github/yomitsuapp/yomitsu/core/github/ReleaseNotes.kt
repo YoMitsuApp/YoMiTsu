@@ -193,6 +193,51 @@ object ReleaseNotesHelper {
 
 	val bundledReleases: List<ReleaseNotesEntry> = listOf(
 		ReleaseNotesEntry(
+			version = "v5.0.7",
+			tagName = "v5.0.7",
+			codename = "3D Cyber-Cat Splashes, GitHub Sponsors & Live Sync",
+			publishedDate = "2026-12-28",
+			htmlUrl = "${REPO_RELEASE_BASE}v5.0.7",
+			iconRes = R.drawable.ic_emblem_main,
+			sections = listOf(
+				ReleaseSection(
+					title = "New Features",
+					kind = ReleaseSectionKind.NEW_FEATURES,
+					items = listOf(
+						"15 3D/4D AI-rendered dark-purple cyber-cat splash screens (6–10s configurable) with volumetric fur, natural periodic eye blinking, 3D tilt, and every device angled toward the cat's face (no glasses, no ear waves).",
+						"Kinetic Splash Typography: staggered spring letter entrance on YoMiTsu, continuous violet-to-cyan shimmer sweep, and beat-synced AnimatedContent subtitles.",
+						"GitHub Sponsors (OneShadowAK) Hub inside Settings, About & top-bar heart icon (♡) with Chrome Custom Tab checkout, Sponsor verification perks, and Direct Feature & Source Request bottom sheet.",
+						"Permanent Telegram #welcome channel (auto-delete disabled) + dedicated topic routing (#live-installs, #sponsor-requests, #broken-sources, #rules, #announcements).",
+						"Live Device Install Sync: anonymous salted UUID hash counter (opt-out in Privacy) + 30-min sync-live-stats.yml badge across all repos & website.",
+					),
+				),
+				ReleaseSection(
+					title = "Source & Parser Fixes",
+					kind = ReleaseSectionKind.SOURCE_FIXES,
+					items = listOf(
+						"Broken source submissions now also route alert cards straight to Telegram #broken-sources.",
+						"Release notifier updated to standardized YoMiTsu-android-v5.0.7.apk download links.",
+					),
+				),
+				ReleaseSection(
+					title = "Bug Fixes",
+					kind = ReleaseSectionKind.BUG_FIXES,
+					items = listOf(
+						"Eliminated pre-splash black screen with frame-synchronized setKeepOnScreenCondition { !isFirstSplashFrameDrawn } handoff.",
+						"Replaced flat vector cat with high-DPI 3D/4D cyber-cat artwork presets.",
+					),
+				),
+				ReleaseSection(
+					title = "Security & Performance",
+					kind = ReleaseSectionKind.SECURITY_PERF,
+					items = listOf(
+						"Zero payment credentials ever touch YoMiTsu (Stripe Express runs inside GitHub Sponsors Chrome Custom Tabs).",
+						"Async Dispatchers.Default pre-decoding of active 3D cyber-cat splash artwork and Choreographer frame-deferred warmups.",
+					),
+				),
+			),
+		),
+		ReleaseNotesEntry(
 			version = "v5.0.6",
 			tagName = "v5.0.6",
 			codename = "Detailed Changelog, Universal Reporter & Cyber-Cat Splash",

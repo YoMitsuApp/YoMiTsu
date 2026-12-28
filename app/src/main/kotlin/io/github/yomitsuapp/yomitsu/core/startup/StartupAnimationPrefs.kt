@@ -93,7 +93,7 @@ class StartupAnimationPrefs @Inject constructor(
 			if (pm?.isPowerSaveMode == true) return null
 		}
 		playedThisProcess = true
-		return StartupAnimationCatalog.findById(cfg.selectedAnimationId)
+		return StartupAnimationCatalog.resolvePlayable(context, cfg.selectedAnimationId)
 	}
 
 	companion object {

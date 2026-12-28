@@ -28,6 +28,9 @@ import io.github.yomitsuapp.yomitsu.core.os.RomCompat
 import io.github.yomitsuapp.yomitsu.core.parser.bundle.ParsersUpdater
 import io.github.yomitsuapp.yomitsu.core.prefs.AppSettings
 import io.github.yomitsuapp.yomitsu.core.ui.CrashReportActivity
+import io.github.yomitsuapp.yomitsu.core.startup.SplashBitmapCache
+import io.github.yomitsuapp.yomitsu.core.startup.StartupAnimationCatalog
+import io.github.yomitsuapp.yomitsu.core.startup.StartupAnimationPrefs
 import io.github.yomitsuapp.yomitsu.core.util.SentryInitializer
 import io.github.yomitsuapp.yomitsu.core.util.ext.processLifecycleScope
 import io.github.yomitsuapp.yomitsu.local.data.LocalStorageChanges
@@ -70,6 +73,9 @@ open class BaseApp : Application(), Configuration.Provider {
 	lateinit var parsersUpdater: ParsersUpdater
 
 	@Inject
+	lateinit var startupAnimationPrefs: StartupAnimationPrefs
+
+	@Inject
 	lateinit var localMangaIndexProvider: Provider<LocalMangaIndex>
 
 	@Inject
@@ -103,6 +109,13 @@ open class BaseApp : Application(), Configuration.Provider {
 			ACRA.errorReporter.putCustomData("isMiui", RomCompat.isMiui.getOrNull().toString())
 		}
 		processLifecycleScope.launch(Dispatchers.Default) {
+			if (startupAnimationPrefs.config.value.splashEnabled) {
+				val entry = StartupAnimationCatalog.resolvePlayable(
+					this@BaseApp,
+					startupAnimationPrefs.config.value.selectedAnimationId,
+				)
+				SplashBitmapCache.preload(this@BaseApp, entry)
+			}
 			setupDatabaseObservers()
 			localStorageChanges.collect(localMangaIndexProvider.get())
 		}

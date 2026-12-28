@@ -30,6 +30,36 @@
       "name": "Comics & Drama",
       "icon_color": 13338331,
       "message_thread_id": 17
+    },
+    "welcome": {
+      "name": "Welcome",
+      "icon_color": 9367192,
+      "message_thread_id": 43
+    },
+    "live_installs": {
+      "name": "Live Installs",
+      "icon_color": 7322096,
+      "message_thread_id": 44
+    },
+    "sponsor_requests": {
+      "name": "Sponsor Requests",
+      "icon_color": 16749490,
+      "message_thread_id": 45
+    },
+    "broken_sources": {
+      "name": "Broken Sources",
+      "icon_color": 16478047,
+      "message_thread_id": 46
+    },
+    "rules": {
+      "name": "Rules & Directory",
+      "icon_color": 13338331,
+      "message_thread_id": 47
+    },
+    "announcements": {
+      "name": "Announcements & Releases",
+      "icon_color": 7322096,
+      "message_thread_id": 9
     }
   }
 }

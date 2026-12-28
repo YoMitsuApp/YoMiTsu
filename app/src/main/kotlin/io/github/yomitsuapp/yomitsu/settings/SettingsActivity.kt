@@ -96,7 +96,18 @@ class SettingsActivity :
 		viewModel.onNavigateToPreference.observeEvent(this, ::navigateToPreference)
 	}
 
+	override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean {
+		menu.add(0, 9901, 100, "Support & Sponsor")
+			.setIcon(R.drawable.ic_heart_outline)
+			.setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_IF_ROOM)
+		return super.onCreateOptionsMenu(menu)
+	}
+
 	override fun onOptionsItemSelected(item: android.view.MenuItem): Boolean {
+		if (item.itemId == 9901) {
+			startActivity(Intent(this, io.github.yomitsuapp.yomitsu.settings.about.SponsorHubActivity::class.java))
+			return true
+		}
 		if (item.itemId == android.R.id.home) {
 			if (supportFragmentManager.backStackEntryCount > 0) {
 				supportFragmentManager.popBackStack()

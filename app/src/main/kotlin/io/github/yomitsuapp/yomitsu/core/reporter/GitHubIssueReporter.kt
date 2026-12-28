@@ -286,9 +286,21 @@ object GitHubIssueReporter {
 					return@withContext IssueSubmitResult.Failed("GitHub API error HTTP ${resp.code}: ${text.take(180)}")
 				}
 				val obj = JSONObject(text)
+				val issueNum = obj.optInt("number", 0)
+				val htmlUrl = obj.optString("html_url", "https://github.com/$ORG/$repo/issues")
+				if (reportContext.category == IssueCategory.BROKEN_SOURCE) {
+					runCatching {
+						io.github.yomitsuapp.yomitsu.core.telemetry.TelegramTelemetryNotifier.sendBrokenSourceAlert(
+							sourceName = reportContext.sourceName,
+							panelName = reportContext.panelName,
+							errorSummary = reportContext.errorMessage ?: userDescription,
+							issueUrl = htmlUrl,
+						)
+					}
+				}
 				IssueSubmitResult.Created(
-					issueNumber = obj.optInt("number", 0),
-					htmlUrl = obj.optString("html_url", "https://github.com/$ORG/$repo/issues"),
+					issueNumber = issueNum,
+					htmlUrl = htmlUrl,
 					repoName = "$ORG/$repo",
 					screenshotUploaded = screenshotUrls.isNotEmpty(),
 				)

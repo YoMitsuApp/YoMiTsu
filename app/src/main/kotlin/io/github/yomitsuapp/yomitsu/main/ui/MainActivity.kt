@@ -206,6 +206,8 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 
 	private var pendingStartupAnim: StartupAnimationEntry? = null
 	private var pendingUpdateModal: AppVersion? = null
+	@Volatile
+	private var isFirstSplashFrameDrawn: Boolean = false
 
 	private val viewModel by viewModels<MainViewModel>()
 	private val searchSuggestionViewModel by viewModels<SearchSuggestionViewModel>()
@@ -247,7 +249,9 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		val splashScreen = installSplashScreen()
-		splashScreen.setKeepOnScreenCondition { false }
+		splashScreen.setKeepOnScreenCondition {
+			pendingStartupAnim != null && !isFirstSplashFrameDrawn
+		}
 		splashScreen.setOnExitAnimationListener { splashViewProvider ->
 			// Exit OS splash immediately so our pure-Kotlin StartupAnimationOverlay plays cleanly
 			// and guard against ViewImpl31.getIconView() NPE on recreated/warm launches.
@@ -369,8 +373,11 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 			)
 		} else null
 		renderMainOverlays()
-		// Defer non-critical cold-start network work by 1500ms after first frame so launch & scrolling stay instant
-		window.decorView.post {
+		// Defer non-critical cold-start network work after first rendered frame via Choreographer
+		android.view.Choreographer.getInstance().postFrameCallback {
+			if (pendingStartupAnim == null) {
+				isFirstSplashFrameDrawn = true
+			}
 			lifecycleScope.launch {
 				delay(1500L)
 				if (isFinishing || isDestroyed) return@launch
@@ -620,7 +627,9 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 				anim != null -> StartupAnimationOverlay(
 					animation = anim,
 					config = startupAnimationPrefs.config.value,
+					onFirstFrameDrawn = { isFirstSplashFrameDrawn = true },
 					onFinished = {
+						isFirstSplashFrameDrawn = true
 						pendingStartupAnim = null
 						renderMainOverlays()
 					},

@@ -68,8 +68,8 @@ android {
 		applicationId 'io.github.yomitsuapp.yomitsu'
 		minSdk = 23
 		targetSdk = 37
-		versionCode = 5006
-        versionName = '5.0.6'
+		versionCode = 5007
+        versionName = '5.0.7'
 		generatedDensities = []
 		ndk {
 			// ARM only. x86 and x86_64 devices - Intel Chromebooks, emulators, BlueStacks - run these
@@ -130,6 +130,17 @@ android {
 		def tgTelemetryChatId = readSecret('telegram_chat_id', 'TELEGRAM_CHAT_ID')
 		buildConfigField 'String', 'TELEGRAM_BOT_TOKEN', "\"${tgTelemetryToken.replace('\\', '\\\\').replace('"', '\\"')}\""
 		buildConfigField 'String', 'TELEGRAM_CHAT_ID', "\"${tgTelemetryChatId.replace('\\', '\\\\').replace('"', '\\"')}\""
+		def tgThreadWelcome = readSecret('telegram_thread_welcome', 'TELEGRAM_THREAD_WELCOME') ?: '43'
+		def tgThreadInstalls = readSecret('telegram_thread_installs', 'TELEGRAM_THREAD_INSTALLS') ?: '44'
+		def tgThreadSponsors = readSecret('telegram_thread_sponsors', 'TELEGRAM_THREAD_SPONSORS') ?: '45'
+		def tgThreadSources = readSecret('telegram_thread_sources', 'TELEGRAM_THREAD_SOURCES') ?: '46'
+		def tgThreadReleases = readSecret('telegram_thread_releases', 'TELEGRAM_THREAD_RELEASES') ?: '9'
+		buildConfigField 'int', 'TELEGRAM_THREAD_WELCOME', "${tgThreadWelcome}"
+		buildConfigField 'int', 'TELEGRAM_THREAD_INSTALLS', "${tgThreadInstalls}"
+		buildConfigField 'int', 'TELEGRAM_THREAD_SPONSORS', "${tgThreadSponsors}"
+		buildConfigField 'int', 'TELEGRAM_THREAD_SOURCES', "${tgThreadSources}"
+		buildConfigField 'int', 'TELEGRAM_THREAD_RELEASES', "${tgThreadReleases}"
+		buildConfigField 'String', 'GITHUB_SPONSORS_URL', '"https://github.com/sponsors/OneShadowAK"'
 	}
 	signingConfigs {
 		def keyPropsFile = rootProject.file('key.properties')

@@ -1,15 +1,29 @@
 package io.github.yomitsuapp.yomitsu.core.startup
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -21,6 +35,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -28,54 +44,83 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.max
 import kotlin.math.sin
 
-private val ObsidianTop = Color(0xFF07060E)
-private val ObsidianBottom = Color(0xFF0D0A1A)
-private val FurBlack = Color(0xFF0B0914)
-private val FurHighlight = Color(0xFF1A142E)
-private val InnerEarViolet = Color(0xFF6D28D9)
-private val EyeGlowViolet = Color(0xFFC084FC)
-private val AccentPurple = Color(0xFF8B5CF6)
-private val AccentBright = Color(0xFFA855F7)
+private val CyanGlow = Color(0xFF38BDF8)
+private val WordmarkLetters = listOf('Y', 'o', 'M', 'i', 'T', 's', 'u')
+
+@Composable
+private fun rememberDecodedImageBitmap(@DrawableRes resId: Int): ImageBitmap? {
+	val context = LocalContext.current
+	val cached = remember(resId) { SplashBitmapCache.get(resId)?.asImageBitmap() }
+	val state by produceState(initialValue = cached, resId) {
+		if (value == null) {
+			value = withContext(Dispatchers.Default) {
+				SplashBitmapCache.get(resId)?.asImageBitmap() ?: runCatching {
+					val opts = BitmapFactory.Options().apply {
+						inPreferredConfig = Bitmap.Config.ARGB_8888
+						inScaled = false
+					}
+					BitmapFactory.decodeResource(context.resources, resId, opts)?.asImageBitmap()
+				}.getOrNull()
+			}
+		}
+	}
+	return state
+}
 
 /**
- * Full-screen hardware-accelerated Dark-Purple Cyber-Cat Animated Splash Overlay (`6–10s`).
+ * Full-screen hardware-accelerated **3D/4D Cyber-Cat Animated Splash Overlay** (`6–10s`).
  *
- * Hosted directly inside `MainActivity` so Room DB, Hilt, and parser registries initialize in
- * parallel underneath at 0ms launch delay. Tap anywhere to skip instantly.
+ * - Zero-black-screen launch: calls [onFirstFrameDrawn] as soon as the obsidian backdrop & active
+ *   3D cat frame complete layout/draw so Android 12+ `SplashScreen` hands off seamlessly.
+ * - Multi-layer 4D depth: subtle `rotationX`/`rotationY` perspective parallax, gentle floating hover,
+ *   natural periodic eye blinking (every `2.2–3.5s` including occasional double-blinks),
+ *   preset-specific ambient bokeh/rain/sakura/snow particles, and `book_to_phone` cross-fade + burst.
+ * - Kinetic Typography: staggered letter-by-letter spring entrance on `YoMiTsu`, continuous
+ *   violet-to-cyan metallic shimmer sweep, gentle wave sync, and `AnimatedContent` beat captions.
  */
 @Composable
 fun StartupAnimationOverlay(
 	animation: StartupAnimationEntry,
 	config: StartupAnimationConfig,
+	onFirstFrameDrawn: () -> Unit = {},
 	onFinished: () -> Unit,
 ) {
 	val totalMs = remember(config.durationSeconds, config.reduceMotion) {
-		if (config.reduceMotion) 1200 else (config.durationSeconds.coerceIn(6, 10) * 1000)
+		if (config.reduceMotion) 1400 else (config.durationSeconds.coerceIn(6, 10) * 1000)
 	}
 	val elapsedMs = remember(animation.id, totalMs) { Animatable(0f) }
 	val exitAlpha = remember(animation.id) { Animatable(1f) }
-	var skipped by remember(animation.id) { androidx.compose.runtime.mutableStateOf(false) }
+	var skipped by remember(animation.id) { mutableStateOf(false) }
+	var firstFrameSignaled by remember(animation.id) { mutableStateOf(false) }
+
+	val primaryBmp = rememberDecodedImageBitmap(animation.drawableRes)
+	val secondaryBmp = animation.secondaryDrawableRes?.let { rememberDecodedImageBitmap(it) }
 
 	LaunchedEffect(animation.id, totalMs) {
 		elapsedMs.animateTo(
@@ -83,23 +128,44 @@ fun StartupAnimationOverlay(
 			animationSpec = tween(durationMillis = totalMs, easing = LinearEasing),
 		)
 		if (!skipped) {
-			exitAlpha.animateTo(0f, animationSpec = tween(durationMillis = 340, easing = LinearEasing))
+			exitAlpha.animateTo(0f, animationSpec = tween(durationMillis = 320, easing = LinearEasing))
 			onFinished()
 		}
 	}
 
 	val tSec = elapsedMs.value / 1000f
 	val progress = (elapsedMs.value / totalMs.toFloat()).coerceIn(0f, 1f)
-	val titleAlpha = ((progress - 0.04f) / 0.14f).coerceIn(0f, 1f)
-	val skipHintAlpha = (0.35f + 0.25f * sin(tSec * 2.2f).toFloat()).coerceIn(0.2f, 0.7f)
+	val beatIndex = when {
+		progress < 0.38f -> 0
+		progress < 0.68f -> 1
+		else -> 2
+	}
+	val accent = Color(animation.accentHex)
+	val secondary = Color(animation.secondaryHex)
+	val bgTop = Color(animation.bgTopHex)
+	val bgBottom = Color(animation.bgBottomHex)
+	val skipHintAlpha = (0.34f + 0.24f * sin(tSec * 2.2f).toFloat()).coerceIn(0.20f, 0.72f)
+	val motionScale = if (config.reduceMotion) 0.15f else 1f
+	val density = LocalDensity.current.density
 
 	Box(
 		modifier = Modifier
 			.fillMaxSize()
 			.alpha(exitAlpha.value)
-			.background(
-				Brush.verticalGradient(listOf(Color(animation.bgTopHex), Color(animation.bgBottomHex))),
-			)
+			.background(Brush.verticalGradient(listOf(bgTop, bgBottom)))
+			.onGloballyPositioned {
+				if (!firstFrameSignaled) {
+					firstFrameSignaled = true
+					onFirstFrameDrawn()
+				}
+			}
+			.drawWithContent {
+				drawContent()
+				if (!firstFrameSignaled) {
+					firstFrameSignaled = true
+					onFirstFrameDrawn()
+				}
+			}
 			.clickable(
 				interactionSource = remember { MutableInteractionSource() },
 				indication = null,
@@ -111,46 +177,161 @@ fun StartupAnimationOverlay(
 				},
 			),
 	) {
-		CyberCatSplashCanvas(
-			presetId = animation.id,
-			accent = Color(animation.accentHex),
-			secondary = Color(animation.secondaryHex),
-			bgTop = Color(animation.bgTopHex),
-			bgBottom = Color(animation.bgBottomHex),
-			tSec = tSec,
-			progress = progress,
-			showGlow = config.showPurpleGlow,
-			showParticles = config.showParticles && !config.reduceMotion,
-			modifier = Modifier.fillMaxSize(),
-		)
+		// Layer 1: 4D Perspective 3D Cyber-Cat Hero + Natural Eyelid Blink + Book→Phone Morph
+		val floatY = sin(tSec * 1.45f) * 14f * motionScale
+		val rotY = sin(tSec * 0.85f) * 4.5f * motionScale
+		val rotX = cos(tSec * 0.72f) * 2.8f * motionScale
+		val zoom = 1.035f + (0.045f * sin(progress * PI).toFloat()) * motionScale
 
-		if (config.showTitleTagline) {
-			Column(
-				modifier = Modifier
-					.align(Alignment.BottomCenter)
-					.padding(bottom = 78.dp)
-					.alpha(titleAlpha),
-				horizontalAlignment = Alignment.CenterHorizontally,
-				verticalArrangement = Arrangement.spacedBy(4.dp),
-			) {
-				Text(
-					text = "YoMiTsu",
-					color = Color.White,
-					fontSize = 32.sp,
-					fontWeight = FontWeight.ExtraBold,
-					letterSpacing = 2.sp,
+		// Cross-fade timing for Beat 2 book → phone switch on default preset
+		val hasSwitch = secondaryBmp != null
+		val switchT = if (hasSwitch) smoothstep(((progress - 0.42f) / 0.12f).coerceIn(0f, 1f)) else 0f
+		val blinkClose = if (config.reduceMotion) 0f else computeNaturalBlink(tSec)
+
+		Box(
+			modifier = Modifier
+				.fillMaxSize()
+				.graphicsLayer {
+					cameraDistance = 12f * density
+					translationY = floatY
+					rotationX = rotX
+					rotationY = rotY
+					scaleX = zoom
+					scaleY = zoom
+				},
+		) {
+			if (primaryBmp != null) {
+				Image(
+					bitmap = primaryBmp,
+					contentDescription = animation.title,
+					contentScale = ContentScale.Crop,
+					modifier = Modifier
+						.fillMaxSize()
+						.alpha(if (hasSwitch) (1f - switchT).coerceIn(0f, 1f) else 1f),
 				)
-				Text(
-					text = "Track • Read • Watch • Enjoy",
-					color = Color(0xFFC084FC),
-					fontSize = 13.sp,
-					fontWeight = FontWeight.Medium,
-					letterSpacing = 1.1.sp,
+			}
+			if (secondaryBmp != null && switchT > 0.01f) {
+				Image(
+					bitmap = secondaryBmp,
+					contentDescription = animation.title,
+					contentScale = ContentScale.Crop,
+					modifier = Modifier
+						.fillMaxSize()
+						.alpha(switchT.coerceIn(0f, 1f)),
+				)
+			}
+
+			// Exact Crop-mapped Natural Blinking Eyelids (fur-matched obsidian upper/lower lids)
+			if (blinkClose > 0.02f && primaryBmp != null) {
+				Canvas(modifier = Modifier.fillMaxSize()) {
+					drawNaturalEyelids(
+						imgW = primaryBmp.width.toFloat(),
+						imgH = primaryBmp.height.toFloat(),
+						leftEye = animation.leftEye,
+						rightEye = animation.rightEye,
+						blinkClose = blinkClose,
+						lidColor = Color(animation.eyelidHex),
+						rimColor = secondary.copy(alpha = 0.25f),
+					)
+				}
+			}
+		}
+
+		// Layer 2: Soft Ambient Purple Glow + Switch Particle Burst + Depth Atmospheric Particles
+		Canvas(modifier = Modifier.fillMaxSize()) {
+			val w = size.width
+			val h = size.height
+
+			if (config.showPurpleGlow) {
+				val pulse = 0.16f + 0.07f * sin(tSec * 2.0f)
+				drawCircle(
+					brush = Brush.radialGradient(
+						colors = listOf(accent.copy(alpha = pulse), Color.Transparent),
+						center = Offset(w * 0.5f, h * 0.42f),
+						radius = minOf(w, h) * 0.68f,
+					),
+					radius = minOf(w, h) * 0.68f,
+					center = Offset(w * 0.5f, h * 0.42f),
+				)
+			}
+
+			// Soft top/bottom vignette keeping kinetic title ultra-legible
+			drawRect(
+				brush = Brush.verticalGradient(
+					0.0f to bgTop.copy(alpha = 0.42f),
+					0.24f to Color.Transparent,
+					0.62f to Color.Transparent,
+					0.88f to bgBottom.copy(alpha = 0.86f),
+					1.0f to bgBottom.copy(alpha = 0.96f),
+				),
+			)
+
+			// Book-to-phone sparkle ring burst at Beat 2
+			if (hasSwitch && progress in 0.41f..0.58f) {
+				val bt = ((progress - 0.41f) / 0.17f).coerceIn(0f, 1f)
+				val alpha = (1f - bt) * 0.88f
+				val origin = Offset(w * 0.44f, h * 0.53f)
+				for (i in 0 until 16) {
+					val ang = (i * 22.5f + bt * 30f) * PI / 180.0
+					val dist = minOf(w, h) * (0.04f + bt * 0.34f)
+					val px = origin.x + (cos(ang) * dist).toFloat()
+					val py = origin.y + (sin(ang) * dist * 0.82f).toFloat()
+					drawCircle(
+						color = (if (i % 2 == 0) secondary else CyanGlow).copy(alpha = alpha),
+						radius = (5f + (1f - bt) * 7f) * density / 2.5f,
+						center = Offset(px, py),
+					)
+				}
+			}
+
+			if (config.showParticles && !config.reduceMotion) {
+				drawAmbientParticles(
+					mode = animation.ambientMode,
+					w = w,
+					h = h,
+					tSec = tSec,
+					accent = accent,
+					secondary = secondary,
 				)
 			}
 		}
 
-		// Subtle bottom progress bar + tap-to-skip caption
+		// Layer 3: Kinetic Typography ("YoMiTsu" staggered spring + metallic shimmer + wave)
+		if (config.showTitleTagline) {
+			Column(
+				modifier = Modifier
+					.align(Alignment.BottomCenter)
+					.padding(bottom = 86.dp),
+				horizontalAlignment = Alignment.CenterHorizontally,
+				verticalArrangement = Arrangement.spacedBy(8.dp),
+			) {
+				KineticYoMiTsuWordmark(
+					tSec = tSec,
+					progress = progress,
+					accent = accent,
+					secondary = secondary,
+					reduceMotion = config.reduceMotion,
+				)
+				AnimatedContent(
+					targetState = animation.beatCaptions.getOrElse(beatIndex) { "Track • Read • Watch • Enjoy" },
+					transitionSpec = {
+						(fadeIn(tween(340)) + slideInVertically { it / 2 }) togetherWith
+							(fadeOut(tween(240)) + slideOutVertically { -it / 2 })
+					},
+					label = "splashBeatCaption",
+				) { caption ->
+					Text(
+						text = caption,
+						color = secondary.copy(alpha = 0.94f),
+						fontSize = 13.5.sp,
+						fontWeight = FontWeight.SemiBold,
+						letterSpacing = 1.0.sp,
+					)
+				}
+			}
+		}
+
+		// Layer 4: Subtle glowing progress bar & tap-to-skip hint
 		Column(
 			modifier = Modifier
 				.align(Alignment.BottomCenter)
@@ -160,19 +341,19 @@ fun StartupAnimationOverlay(
 		) {
 			Text(
 				text = "Tap anywhere to skip",
-				color = Color(0xFFA79BC2),
+				color = Color(0xFFB5A8D1),
 				fontSize = 11.sp,
 				fontWeight = FontWeight.Medium,
 			)
-			Spacer(Modifier.height(6.dp))
+			Spacer(Modifier.height(7.dp))
 			Box(
 				modifier = Modifier
 					.clip(RoundedCornerShape(99.dp))
 					.background(Color(0x33FFFFFF)),
 			) {
-				Canvas(modifier = Modifier.height(3.dp).width(160.dp)) {
+				Canvas(modifier = Modifier.height(3.5.dp).width(176.dp)) {
 					drawRoundRect(
-						color = Color(animation.secondaryHex),
+						brush = Brush.horizontalGradient(listOf(accent, secondary, CyanGlow)),
 						size = Size(size.width * progress, size.height),
 						cornerRadius = CornerRadius(size.height, size.height),
 					)
@@ -182,599 +363,283 @@ fun StartupAnimationOverlay(
 	}
 }
 
+@Composable
+private fun KineticYoMiTsuWordmark(
+	tSec: Float,
+	progress: Float,
+	accent: Color,
+	secondary: Color,
+	reduceMotion: Boolean,
+) {
+	val shimmerShift = ((tSec * 210f) % 620f) - 180f
+	val shimmerBrush = Brush.linearGradient(
+		colors = listOf(Color.White, secondary, CyanGlow, Color.White, accent),
+		start = Offset(shimmerShift, 0f),
+		end = Offset(shimmerShift + 220f, 80f),
+	)
+
+	Row(
+		verticalAlignment = Alignment.CenterVertically,
+		horizontalArrangement = Arrangement.spacedBy(2.dp),
+	) {
+		WordmarkLetters.forEachIndexed { idx, ch ->
+			val threshold = 0.03f + idx * 0.028f
+			val entered = progress >= threshold || reduceMotion
+			val letterAlpha by animateFloatAsState(
+				targetValue = if (entered) 1f else 0f,
+				animationSpec = tween(220),
+				label = "lA$idx",
+			)
+			val letterScale by animateFloatAsState(
+				targetValue = if (entered) 1f else 0.35f,
+				animationSpec = spring(dampingRatio = 0.56f, stiffness = Spring.StiffnessMediumLow),
+				label = "lS$idx",
+			)
+			val waveY = if (reduceMotion) 0f else sin(tSec * 2.5f + idx * 0.55f) * 4.5f
+			Text(
+				text = ch.toString(),
+				style = TextStyle(
+					brush = shimmerBrush,
+					fontSize = 36.sp,
+					fontWeight = FontWeight.Black,
+					letterSpacing = 1.6.sp,
+				),
+				modifier = Modifier.graphicsLayer {
+					alpha = letterAlpha
+					scaleX = letterScale
+					scaleY = letterScale
+					translationY = waveY
+				},
+			)
+		}
+	}
+}
+
 /**
- * Self-animating compact mini-preview used inside the 10-preset Splash Screen Studio grid.
+ * Self-animating compact 3D Cyber-Cat card preview for the 15-preset Splash Screen Studio grid.
  */
 @Composable
 fun CyberCatMiniPreview(
 	entry: StartupAnimationEntry,
 	modifier: Modifier = Modifier,
 ) {
+	val bmp = rememberDecodedImageBitmap(entry.drawableRes)
 	var tSec by remember(entry.id) { mutableFloatStateOf(0f) }
+	val density = LocalDensity.current.density
+
 	LaunchedEffect(entry.id) {
 		val start = withFrameNanos { it }
 		while (isActive) {
 			val now = withFrameNanos { it }
-			tSec = ((now - start) / 1_000_000_000f) % 6.5f
-		}
-	}
-	CyberCatSplashCanvas(
-		presetId = entry.id,
-		accent = Color(entry.accentHex),
-		secondary = Color(entry.secondaryHex),
-		bgTop = Color(entry.bgTopHex),
-		bgBottom = Color(entry.bgBottomHex),
-		tSec = tSec,
-		progress = (tSec / 6.5f).coerceIn(0f, 1f),
-		showGlow = true,
-		showParticles = true,
-		isMini = true,
-		modifier = modifier,
-	)
-}
-
-@Composable
-fun CyberCatSplashCanvas(
-	presetId: String,
-	accent: Color,
-	secondary: Color,
-	bgTop: Color,
-	bgBottom: Color,
-	tSec: Float,
-	progress: Float,
-	showGlow: Boolean,
-	showParticles: Boolean,
-	isMini: Boolean = false,
-	modifier: Modifier = Modifier,
-) {
-	Canvas(modifier = modifier) {
-		val w = size.width
-		val h = size.height
-		val cx = w * 0.5f
-		val cy = h * if (isMini) 0.52f else 0.44f
-		val s = minOf(w, h) * if (isMini) 0.34f else 0.25f
-
-		drawRect(brush = Brush.verticalGradient(listOf(bgTop, bgBottom)))
-
-		if (showGlow) {
-			val pulse = 0.22f + 0.08f * sin(tSec * 2.1f).toFloat()
-			drawRadialGlow(Offset(cx, cy), s * 2.7f, accent, pulse)
-		}
-
-		// Preset-specific cosmic backdrop layer
-		drawPresetBackdrop(presetId, cx, cy, s, w, h, tSec, progress, accent, secondary)
-
-		if (showParticles) {
-			drawVioletSparkles(w, h, tSec, accent, secondary, count = if (isMini) 10 else 22)
-		}
-
-		// Gentle floating bob shared by the cyber-cat across presets
-		val bobY = sin(tSec * 1.9f).toFloat() * s * 0.09f
-
-		if (presetId == "book_to_phone") {
-			drawBookToPhoneStoryCat(
-				cx = cx,
-				cy = cy + bobY,
-				s = s,
-				tSec = tSec,
-				progress = progress,
-				accent = accent,
-				secondary = secondary,
-			)
-		} else {
-			drawCyberCatBase(
-				cx = cx,
-				cy = cy + bobY,
-				s = s,
-				tSec = tSec,
-				accent = accent,
-				secondary = secondary,
-				eyeLookX = sin(tSec * 0.9f).toFloat() * 0.14f,
-				smirk = (presetId == "abyssal_cat_emblem" || presetId == "amethyst_sakura_drift"),
-				leanDeg = sin(tSec * 1.2f).toFloat() * 2.5f,
-				showBookGlow = presetId == "starlight_archive" || presetId == "celestial_spirit_scroll",
-			)
-		}
-	}
-}
-
-/**
- * Default funny 3-beat choreography ("Book-to-Phone Switch"):
- * - Beat 1 (`0.00–0.36`): Scholarly reading of a glowing open purple book.
- * - Beat 2 (`0.36–0.56`): Pause, mischievous left-right violet eye glance, snap book shut in a
- *   soft purple particle burst, pull out glowing dark-purple smartphone.
- * - Beat 3 (`0.56–1.00`): Lean back comfortably with happy smirk, paw swiping phone screen!
- */
-private fun DrawScope.drawBookToPhoneStoryCat(
-	cx: Float,
-	cy: Float,
-	s: Float,
-	tSec: Float,
-	progress: Float,
-	accent: Color,
-	secondary: Color,
-) {
-	fun smooth(x: Float): Float {
-		val c = x.coerceIn(0f, 1f)
-		return c * c * (3f - 2f * c)
-	}
-
-	val beat2 = ((progress - 0.36f) / 0.20f).coerceIn(0f, 1f)
-	val beat3 = ((progress - 0.56f) / 0.44f).coerceIn(0f, 1f)
-
-	// Mischievous side-to-side glance during Beat 2
-	val eyeLookX = when {
-		progress < 0.36f -> sin(tSec * 1.4f).toFloat() * 0.12f
-		progress < 0.56f -> sin(beat2 * PI * 3f).toFloat() * 0.55f
-		else -> 0f
-	}
-	val eyeLookY = when {
-		progress < 0.36f -> 0.28f // looking down at book
-		progress < 0.56f -> 0.0f // looking around mischievously
-		else -> 0.24f // cozy eyes down on smartphone
-	}
-	val leanDeg = when {
-		progress < 0.36f -> 4f + sin(tSec * 1.3f).toFloat() * 1.5f // leaning in scholarly
-		progress < 0.56f -> 4f * (1f - smooth(beat2))
-		else -> -8f * smooth((progress - 0.56f) / 0.14f) + sin(tSec * 1.5f).toFloat() * 1.6f // lounging back!
-	}
-	val smirk = progress >= 0.54f
-
-	// Draw the sleek obsidian-black cyber-cat (NO glasses, NO ear signal waves)
-	drawCyberCatBase(
-		cx = cx,
-		cy = cy,
-		s = s,
-		tSec = tSec,
-		accent = accent,
-		secondary = secondary,
-		eyeLookX = eyeLookX,
-		eyeLookY = eyeLookY,
-		smirk = smirk,
-		leanDeg = leanDeg,
-		tailCurlBoost = if (progress >= 0.56f) 1.35f else 1.0f,
-	)
-
-	// Beat 1 & early Beat 2: Open glowing purple book snapping shut
-	if (progress < 0.48f) {
-		val closeT = smooth(((progress - 0.40f) / 0.08f).coerceIn(0f, 1f))
-		val bookY = cy + s * (0.64f - closeT * 0.08f)
-		val bookW = s * (1.24f * (1f - closeT * 0.65f))
-		val bookH = s * 0.52f
-		val bookAlpha = (1f - smooth(((progress - 0.44f) / 0.04f).coerceIn(0f, 1f))).coerceIn(0f, 1f)
-
-		if (bookAlpha > 0.02f) {
-			// Soft upward violet reading glow onto cat's chest & face
-			drawRadialGlow(Offset(cx, bookY - s * 0.25f), s * 1.25f, secondary, 0.28f * bookAlpha)
-
-			// Left & right open pages
-			val leftPage = Path().apply {
-				moveTo(cx, bookY + bookH * 0.25f)
-				quadraticTo(cx - bookW * 0.35f, bookY + bookH * 0.08f, cx - bookW * 0.55f, bookY + bookH * 0.16f)
-				lineTo(cx - bookW * 0.48f, bookY - bookH * 0.45f)
-				quadraticTo(cx - bookW * 0.24f, bookY - bookH * 0.52f, cx, bookY - bookH * 0.35f)
-				close()
-			}
-			val rightPage = Path().apply {
-				moveTo(cx, bookY + bookH * 0.25f)
-				quadraticTo(cx + bookW * 0.35f, bookY + bookH * 0.08f, cx + bookW * 0.55f, bookY + bookH * 0.16f)
-				lineTo(cx + bookW * 0.48f, bookY - bookH * 0.45f)
-				quadraticTo(cx + bookW * 0.24f, bookY - bookH * 0.52f, cx, bookY - bookH * 0.35f)
-				close()
-			}
-			drawPath(leftPage, color = Color(0xFF1E1338).copy(alpha = bookAlpha))
-			drawPath(rightPage, color = Color(0xFF28184C).copy(alpha = bookAlpha))
-			drawPath(leftPage, color = secondary.copy(alpha = 0.8f * bookAlpha), style = Stroke(width = s * 0.032f, join = StrokeJoin.Round))
-			drawPath(rightPage, color = secondary.copy(alpha = 0.8f * bookAlpha), style = Stroke(width = s * 0.032f, join = StrokeJoin.Round))
-
-			// Glowing rune/text lines inside book
-			for (i in 0..2) {
-				val ly = bookY - bookH * (0.20f - i * 0.14f)
-				drawLine(secondary.copy(alpha = 0.55f * bookAlpha), Offset(cx - bookW * 0.36f, ly), Offset(cx - bookW * 0.10f, ly + s * 0.02f), strokeWidth = s * 0.024f, cap = StrokeCap.Round)
-				drawLine(accent.copy(alpha = 0.55f * bookAlpha), Offset(cx + bookW * 0.10f, ly + s * 0.02f), Offset(cx + bookW * 0.36f, ly), strokeWidth = s * 0.024f, cap = StrokeCap.Round)
-			}
+			tSec = ((now - start) / 1_000_000_000f) % 8.0f
 		}
 	}
 
-	// Book-snap purple particle burst (0.43 – 0.56)
-	if (progress in 0.43f..0.58f) {
-		val bt = ((progress - 0.43f) / 0.15f).coerceIn(0f, 1f)
-		val alpha = (1f - bt) * 0.9f
-		val origin = Offset(cx, cy + s * 0.42f)
-		for (i in 0 until 12) {
-			val ang = (i * 30f + bt * 20f) * PI / 180.0
-			val dist = s * (0.15f + bt * 1.15f)
-			val px = origin.x + (cos(ang) * dist).toFloat()
-			val py = origin.y + (sin(ang) * dist * 0.72).toFloat()
-			drawCircle(
-				color = (if (i % 2 == 0) secondary else accent).copy(alpha = alpha),
-				radius = s * (0.045f * (1f - bt * 0.5f)),
-				center = Offset(px, py),
-			)
-		}
-	}
-
-	// Beat 2 end & Beat 3: Glowing dark-purple smartphone + swiping cat paw!
-	if (progress >= 0.49f) {
-		val pullT = smooth(((progress - 0.49f) / 0.11f).coerceIn(0f, 1f))
-		val phoneW = s * 0.46f
-		val phoneH = s * 0.78f
-		val phoneX = cx + s * (0.10f - pullT * 0.10f)
-		val phoneY = cy + s * (1.05f - pullT * 0.46f)
-
-		// Soft purple screen light cast upward onto cat face & whiskers
-		drawRadialGlow(Offset(phoneX, phoneY - s * 0.30f), s * 1.25f, secondary, 0.30f * pullT)
-
-		rotate(degrees = -7f + sin(tSec * 1.6f).toFloat() * 1.8f, pivot = Offset(phoneX, phoneY)) {
-			// Phone body
-			drawRoundRect(
-				color = Color(0xFF0E0B1E).copy(alpha = pullT),
-				topLeft = Offset(phoneX - phoneW * 0.5f, phoneY - phoneH * 0.5f),
-				size = Size(phoneW, phoneH),
-				cornerRadius = CornerRadius(s * 0.09f, s * 0.09f),
-			)
-			drawRoundRect(
-				color = secondary.copy(alpha = 0.9f * pullT),
-				topLeft = Offset(phoneX - phoneW * 0.5f, phoneY - phoneH * 0.5f),
-				size = Size(phoneW, phoneH),
-				cornerRadius = CornerRadius(s * 0.09f, s * 0.09f),
-				style = Stroke(width = s * 0.032f),
-			)
-			// Glowing scrolling feed inside smartphone
-			val scroll = (beat3 * 5f) % 1f
-			for (row in 0..3) {
-				val ry = phoneY - phoneH * 0.34f + ((row * 0.24f - scroll * 0.24f + 0.96f) % 0.72f) * phoneH
-				drawRoundRect(
-					color = (if (row % 2 == 0) accent else secondary).copy(alpha = 0.45f * pullT),
-					topLeft = Offset(phoneX - phoneW * 0.34f, ry),
-					size = Size(phoneW * 0.68f, phoneH * 0.12f),
-					cornerRadius = CornerRadius(s * 0.03f, s * 0.03f),
+	val blinkClose = computeNaturalBlink(tSec)
+	Box(
+		modifier = modifier.background(Color(entry.bgTopHex)),
+	) {
+		if (bmp != null) {
+			Box(
+				modifier = Modifier
+					.fillMaxSize()
+					.graphicsLayer {
+						cameraDistance = 10f * density
+						scaleX = 1.05f + 0.025f * sin(tSec * 1.4f)
+						scaleY = 1.05f + 0.025f * sin(tSec * 1.4f)
+						rotationY = sin(tSec * 1.0f) * 4.2f
+						rotationX = cos(tSec * 0.9f) * 2.4f
+					},
+			) {
+				Image(
+					bitmap = bmp,
+					contentDescription = entry.title,
+					contentScale = ContentScale.Crop,
+					modifier = Modifier.fillMaxSize(),
 				)
+				if (blinkClose > 0.03f) {
+					Canvas(modifier = Modifier.fillMaxSize()) {
+						drawNaturalEyelids(
+							imgW = bmp.width.toFloat(),
+							imgH = bmp.height.toFloat(),
+							leftEye = entry.leftEye,
+							rightEye = entry.rightEye,
+							blinkClose = blinkClose,
+							lidColor = Color(entry.eyelidHex),
+							rimColor = Color(entry.secondaryHex).copy(alpha = 0.2f),
+						)
+					}
+				}
 			}
-			// Play triangle glow hint inside phone
-			val playPath = Path().apply {
-				moveTo(phoneX - s * 0.06f, phoneY - s * 0.08f)
-				lineTo(phoneX + s * 0.09f, phoneY)
-				lineTo(phoneX - s * 0.06f, phoneY + s * 0.08f)
-				close()
-			}
-			drawPath(playPath, color = Color.White.copy(alpha = 0.85f * pullT))
-
-			// Swiping cute black paw across the smartphone
-			val swipeY = phoneY + s * (0.14f - abs(sin(tSec * 3.1f).toFloat()) * 0.26f)
-			val pawCenter = Offset(phoneX + phoneW * 0.28f, swipeY)
-			drawCircle(FurBlack.copy(alpha = pullT), radius = s * 0.11f, center = pawCenter)
-			drawCircle(secondary.copy(alpha = 0.6f * pullT), radius = s * 0.11f, center = pawCenter, style = Stroke(width = s * 0.02f))
-			drawCircle(secondary.copy(alpha = 0.75f * pullT), radius = s * 0.038f, center = pawCenter + Offset(0f, s * 0.01f))
+		}
+		Canvas(modifier = Modifier.fillMaxSize()) {
+			drawAmbientParticles(
+				mode = entry.ambientMode,
+				w = size.width,
+				h = size.height,
+				tSec = tSec,
+				accent = Color(entry.accentHex),
+				secondary = Color(entry.secondaryHex),
+				mini = true,
+			)
 		}
 	}
 }
 
 /**
- * Sleek dark-black cyber-cat silhouette with pointed cat ears, glowing violet eyes, cute whiskers,
- * and slender curving tail — STRICTLY NO glasses/visor and NO signal wave signs above ears.
+ * Natural organic blinking rhythm: single blink every `2.6s` plus occasional cute double-blink.
  */
-private fun DrawScope.drawCyberCatBase(
-	cx: Float,
-	cy: Float,
-	s: Float,
-	tSec: Float,
-	accent: Color,
-	secondary: Color,
-	eyeLookX: Float = 0f,
-	eyeLookY: Float = 0f,
-	smirk: Boolean = false,
-	leanDeg: Float = 0f,
-	tailCurlBoost: Float = 1.0f,
-	showBookGlow: Boolean = false,
-) {
-	val earTwitch = if ((tSec % 3.2f) in 0.0f..0.24f) sin(((tSec % 3.2f) / 0.24f) * PI).toFloat() * 7f else 0f
-	val blinkCycle = tSec % 3.8f
-	val blinkClose = if (blinkCycle in 3.55f..3.76f) sin(((blinkCycle - 3.55f) / 0.21f) * PI).toFloat() else 0f
-
-	// Slender sinusoidal black cat tail (behind body)
-	val tailWave = sin(tSec * 2.4f).toFloat() * s * 0.26f * tailCurlBoost
-	val tailPath = Path().apply {
-		moveTo(cx + s * 0.36f, cy + s * 0.78f)
-		cubicTo(
-			cx + s * 1.15f, cy + s * 0.65f,
-			cx + s * 1.18f + tailWave * 0.4f, cy - s * 0.10f,
-			cx + s * 0.90f + tailWave, cy - s * 0.38f,
-		)
+private fun computeNaturalBlink(tSec: Float): Float {
+	val cyc = tSec % 5.8f
+	fun pulse(start: Float, dur: Float): Float {
+		if (cyc < start || cyc > start + dur) return 0f
+		return sin(((cyc - start) / dur) * PI).toFloat()
 	}
-	drawPath(tailPath, color = FurBlack, style = Stroke(width = s * 0.13f, cap = StrokeCap.Round))
-	drawPath(tailPath, color = accent.copy(alpha = 0.55f), style = Stroke(width = s * 0.032f, cap = StrokeCap.Round))
+	return maxOf(
+		pulse(1.9f, 0.21f),
+		pulse(4.4f, 0.19f),
+		pulse(4.68f, 0.18f), // cute double-blink
+	)
+}
 
-	rotate(degrees = leanDeg, pivot = Offset(cx, cy + s * 0.55f)) {
-		// Torso silhouette
-		val bodyPath = Path().apply {
-			moveTo(cx - s * 0.46f, cy + s * 0.92f)
-			quadraticTo(cx - s * 0.50f, cy + s * 0.30f, cx - s * 0.26f, cy + s * 0.16f)
-			lineTo(cx + s * 0.26f, cy + s * 0.16f)
-			quadraticTo(cx + s * 0.50f, cy + s * 0.30f, cx + s * 0.46f, cy + s * 0.92f)
-			close()
-		}
-		drawPath(bodyPath, FurBlack)
-		drawPath(bodyPath, color = accent.copy(alpha = 0.45f), style = Stroke(width = s * 0.025f))
+/**
+ * Maps normalized image coordinates accurately through `ContentScale.Crop` so animated eyelids
+ * stay pixel-locked onto the cyber-cat's eyes on every screen aspect ratio (phone, foldable, tablet).
+ */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawNaturalEyelids(
+	imgW: Float,
+	imgH: Float,
+	leftEye: EyeBounds,
+	rightEye: EyeBounds,
+	blinkClose: Float,
+	lidColor: Color,
+	rimColor: Color,
+) {
+	val viewW = size.width
+	val viewH = size.height
+	val scale = max(viewW / imgW, viewH / imgH)
+	val scaledW = imgW * scale
+	val scaledH = imgH * scale
+	val offsetX = (viewW - scaledW) * 0.5f
+	val offsetY = (viewH - scaledH) * 0.5f
 
-		// Subtle sleek glowing purple collar trim
-		drawLine(
-			color = secondary.copy(alpha = 0.85f),
-			start = Offset(cx - s * 0.28f, cy + s * 0.23f),
-			end = Offset(cx + s * 0.28f, cy + s * 0.23f),
-			strokeWidth = s * 0.04f,
-			cap = StrokeCap.Round,
-		)
+	for (eye in listOf(leftEye, rightEye)) {
+		val cx = offsetX + eye.cx * scaledW
+		val cy = offsetY + eye.cy * scaledH
+		val ew = eye.width * scaledW * 1.06f
+		val eh = eye.height * scaledH * 1.08f
+		val upperH = (eh * 0.88f * blinkClose).coerceAtLeast(0f)
+		val lowerH = (eh * 0.22f * blinkClose).coerceAtLeast(0f)
 
-		// Left pointed cat ear (no signal waves above!)
-		rotate(degrees = -earTwitch, pivot = Offset(cx - s * 0.30f, cy - s * 0.42f)) {
-			val leftEar = Path().apply {
-				moveTo(cx - s * 0.48f, cy - s * 0.24f)
-				lineTo(cx - s * 0.52f, cy - s * 0.86f)
-				lineTo(cx - s * 0.10f, cy - s * 0.50f)
-				close()
-			}
-			drawPath(leftEar, FurBlack)
-			drawPath(leftEar, accent.copy(alpha = 0.72f), style = Stroke(width = s * 0.028f, join = StrokeJoin.Round))
-			val innerLeft = Path().apply {
-				moveTo(cx - s * 0.42f, cy - s * 0.34f)
-				lineTo(cx - s * 0.44f, cy - s * 0.69f)
-				lineTo(cx - s * 0.21f, cy - s * 0.47f)
-				close()
-			}
-			drawPath(innerLeft, InnerEarViolet.copy(alpha = 0.75f))
-		}
-
-		// Right pointed cat ear (no signal waves above!)
-		rotate(degrees = earTwitch * 0.5f, pivot = Offset(cx + s * 0.30f, cy - s * 0.42f)) {
-			val rightEar = Path().apply {
-				moveTo(cx + s * 0.48f, cy - s * 0.24f)
-				lineTo(cx + s * 0.52f, cy - s * 0.86f)
-				lineTo(cx + s * 0.10f, cy - s * 0.50f)
-				close()
-			}
-			drawPath(rightEar, FurBlack)
-			drawPath(rightEar, accent.copy(alpha = 0.72f), style = Stroke(width = s * 0.028f, join = StrokeJoin.Round))
-			val innerRight = Path().apply {
-				moveTo(cx + s * 0.42f, cy - s * 0.34f)
-				lineTo(cx + s * 0.44f, cy - s * 0.69f)
-				lineTo(cx + s * 0.21f, cy - s * 0.47f)
-				close()
-			}
-			drawPath(innerRight, InnerEarViolet.copy(alpha = 0.75f))
-		}
-
-		// Sleek cat head oval
+		// Upper dark-fur eyelid smoothly dropping over the glossy iris
 		drawOval(
-			color = FurBlack,
-			topLeft = Offset(cx - s * 0.54f, cy - s * 0.56f),
-			size = Size(s * 1.08f, s * 0.84f),
+			brush = Brush.verticalGradient(
+				colors = listOf(lidColor, lidColor.copy(alpha = 0.96f)),
+				startY = cy - eh * 0.54f,
+				endY = cy - eh * 0.54f + upperH,
+			),
+			topLeft = Offset(cx - ew * 0.52f, cy - eh * 0.54f),
+			size = Size(ew * 1.04f, upperH.coerceAtLeast(1f)),
 		)
-		drawOval(
-			brush = Brush.verticalGradient(listOf(secondary.copy(alpha = 0.78f), accent.copy(alpha = 0.35f))),
-			topLeft = Offset(cx - s * 0.54f, cy - s * 0.56f),
-			size = Size(s * 1.08f, s * 0.84f),
-			style = Stroke(width = s * 0.032f),
-		)
-		// Subtle forehead highlight tuft (pure fur, NOT glasses or waves)
-		drawOval(
-			color = FurHighlight,
-			topLeft = Offset(cx - s * 0.24f, cy - s * 0.49f),
-			size = Size(s * 0.48f, s * 0.16f),
-		)
-
-		// Expressive glowing violet eyes (NO glasses, NO visor!)
-		val eyeOffsets = listOf(-s * 0.22f, s * 0.22f)
-		val eyeBaseY = cy - s * 0.15f
-		val eyeW = s * 0.21f
-		val eyeH = (s * 0.23f * (1f - blinkClose * 0.9f)).coerceAtLeast(s * 0.025f)
-		for (dx in eyeOffsets) {
-			val ex = cx + dx
-			drawRadialGlow(Offset(ex, eyeBaseY), s * 0.28f, EyeGlowViolet, 0.34f * (1f - blinkClose * 0.6f))
+		// Subtle lower lid rise
+		if (lowerH > 1f) {
 			drawOval(
-				color = EyeGlowViolet,
-				topLeft = Offset(ex - eyeW * 0.5f, eyeBaseY - eyeH * 0.5f),
-				size = Size(eyeW, eyeH),
+				color = lidColor.copy(alpha = 0.92f),
+				topLeft = Offset(cx - ew * 0.46f, cy + eh * 0.52f - lowerH),
+				size = Size(ew * 0.92f, lowerH),
 			)
-			if (blinkClose < 0.65f) {
-				// Inner deep-violet pupil shifting smoothly with glance
-				val px = ex + eyeLookX * eyeW * 0.36f
-				val py = eyeBaseY + eyeLookY * eyeH * 0.26f
-				drawOval(
-					color = Color(0xFF190A2E),
-					topLeft = Offset(px - eyeW * 0.18f, py - eyeH * 0.36f),
-					size = Size(eyeW * 0.36f, eyeH * 0.72f),
-				)
-				// Crisp white sparkle glint
-				drawCircle(Color.White, radius = s * 0.034f, center = Offset(px - eyeW * 0.16f, py - eyeH * 0.22f))
-			}
 		}
-
-		// Cute tiny violet nose
-		val nose = Path().apply {
-			moveTo(cx - s * 0.045f, cy + s * 0.02f)
-			lineTo(cx + s * 0.045f, cy + s * 0.02f)
-			lineTo(cx, cy + s * 0.07f)
-			close()
-		}
-		drawPath(nose, secondary.copy(alpha = 0.85f))
-
-		// Happy smirk / cute cat mouth
-		val mouth = Path().apply {
-			if (smirk) {
-				moveTo(cx - s * 0.13f, cy + s * 0.11f)
-				quadraticTo(cx - s * 0.04f, cy + s * 0.18f, cx, cy + s * 0.08f)
-				quadraticTo(cx + s * 0.06f, cy + s * 0.20f, cx + s * 0.15f, cy + s * 0.08f)
-			} else {
-				moveTo(cx - s * 0.10f, cy + s * 0.11f)
-				quadraticTo(cx - s * 0.05f, cy + s * 0.16f, cx, cy + s * 0.09f)
-				quadraticTo(cx + s * 0.05f, cy + s * 0.16f, cx + s * 0.10f, cy + s * 0.11f)
-			}
-		}
-		drawPath(mouth, secondary.copy(alpha = 0.9f), style = Stroke(width = s * 0.026f, cap = StrokeCap.Round))
-
-		// Delicate glowing violet whiskers
-		val whiskerAlpha = 0.42f
-		drawLine(secondary.copy(alpha = whiskerAlpha), Offset(cx - s * 0.42f, cy + s * 0.03f), Offset(cx - s * 0.72f, cy - s * 0.02f), strokeWidth = s * 0.018f, cap = StrokeCap.Round)
-		drawLine(secondary.copy(alpha = whiskerAlpha), Offset(cx - s * 0.42f, cy + s * 0.10f), Offset(cx - s * 0.70f, cy + s * 0.14f), strokeWidth = s * 0.018f, cap = StrokeCap.Round)
-		drawLine(secondary.copy(alpha = whiskerAlpha), Offset(cx + s * 0.42f, cy + s * 0.03f), Offset(cx + s * 0.72f, cy - s * 0.02f), strokeWidth = s * 0.018f, cap = StrokeCap.Round)
-		drawLine(secondary.copy(alpha = whiskerAlpha), Offset(cx + s * 0.42f, cy + s * 0.10f), Offset(cx + s * 0.70f, cy + s * 0.14f), strokeWidth = s * 0.018f, cap = StrokeCap.Round)
-
-		if (showBookGlow) {
-			drawRadialGlow(Offset(cx, cy + s * 0.52f), s * 0.95f, secondary, 0.25f)
+		// Faint lash seam glint at peak closure
+		if (blinkClose > 0.72f) {
+			drawLine(
+				color = rimColor.copy(alpha = blinkClose * 0.7f),
+				start = Offset(cx - ew * 0.36f, cy + eh * 0.08f),
+				end = Offset(cx + ew * 0.36f, cy + eh * 0.08f),
+				strokeWidth = ew * 0.04f,
+			)
 		}
 	}
 }
 
-private fun DrawScope.drawPresetBackdrop(
-	presetId: String,
-	cx: Float,
-	cy: Float,
-	s: Float,
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawAmbientParticles(
+	mode: String,
 	w: Float,
 	h: Float,
 	tSec: Float,
-	progress: Float,
 	accent: Color,
 	secondary: Color,
+	mini: Boolean = false,
 ) {
-	when (presetId) {
-		"hologram_manga_scroll" -> {
-			for (i in 0..4) {
-				val drift = ((tSec * 0.22f + i * 0.21f) % 1f)
-				val px = w * (0.14f + i * 0.17f)
-				val py = h * (0.85f - drift * 0.90f)
-				drawRoundRect(
-					color = accent.copy(alpha = 0.20f * sin(drift * PI).toFloat()),
-					topLeft = Offset(px, py),
-					size = Size(s * 0.48f, s * 0.68f),
-					cornerRadius = CornerRadius(s * 0.05f, s * 0.05f),
-					style = Stroke(width = s * 0.02f),
-				)
-			}
-		}
-		"midnight_neon_torii" -> {
-			val tw = s * 2.1f
-			val ty = cy - s * 0.65f
-			drawLine(secondary.copy(alpha = 0.75f), Offset(cx - tw * 0.55f, ty), Offset(cx + tw * 0.55f, ty), strokeWidth = s * 0.08f, cap = StrokeCap.Round)
-			drawLine(accent.copy(alpha = 0.65f), Offset(cx - tw * 0.42f, ty + s * 0.28f), Offset(cx + tw * 0.42f, ty + s * 0.28f), strokeWidth = s * 0.05f, cap = StrokeCap.Round)
-			drawLine(accent.copy(alpha = 0.55f), Offset(cx - tw * 0.34f, ty), Offset(cx - tw * 0.38f, cy + s * 1.15f), strokeWidth = s * 0.06f)
-			drawLine(accent.copy(alpha = 0.55f), Offset(cx + tw * 0.34f, ty), Offset(cx + tw * 0.38f, cy + s * 1.15f), strokeWidth = s * 0.06f)
-			drawCircle(secondary.copy(alpha = 0.14f + 0.05f * sin(tSec * 1.5f).toFloat()), radius = s * 1.35f, center = Offset(cx, cy - s * 0.1f))
-		}
-		"starlight_archive" -> {
-			for (i in 0..5) {
-				val lx = cx + cos(i * 1.05 + tSec * 0.18).toFloat() * s * 1.65f
-				val ly = cy + sin(i * 1.05 + tSec * 0.18).toFloat() * s * 1.15f
-				drawLine(accent.copy(alpha = 0.24f), Offset(cx, cy), Offset(lx, ly), strokeWidth = s * 0.015f)
-				drawCircle(secondary.copy(alpha = 0.75f), radius = s * 0.04f, center = Offset(lx, ly))
-			}
-		}
-		"amethyst_sakura_drift" -> {
-			for (i in 0..10) {
-				val px = (w * ((i * 0.13f + tSec * 0.06f) % 1f))
-				val py = (h * ((i * 0.19f + tSec * 0.11f) % 1f))
-				rotate(tSec * 40f + i * 33f, pivot = Offset(px, py)) {
-					drawOval(
-						color = secondary.copy(alpha = 0.45f),
-						topLeft = Offset(px - s * 0.07f, py - s * 0.035f),
-						size = Size(s * 0.14f, s * 0.07f),
-					)
-				}
-			}
-		}
-		"abyssal_cat_emblem" -> {
-			rotate(tSec * 28f, pivot = Offset(cx, cy)) {
-				val r = s * 1.48f
-				drawArc(
-					color = secondary.copy(alpha = 0.70f),
-					startAngle = 0f,
-					sweepAngle = 210f,
-					useCenter = false,
-					topLeft = Offset(cx - r, cy - r),
-					size = Size(r * 2f, r * 2f),
-					style = Stroke(width = s * 0.04f, cap = StrokeCap.Round),
-				)
-				drawArc(
-					color = accent.copy(alpha = 0.55f),
-					startAngle = 225f,
-					sweepAngle = 100f,
-					useCenter = false,
-					topLeft = Offset(cx - r, cy - r),
-					size = Size(r * 2f, r * 2f),
-					style = Stroke(width = s * 0.028f, cap = StrokeCap.Round),
-				)
-			}
-		}
-		"eight_world_portal" -> {
-			val r = s * 1.62f
-			drawCircle(accent.copy(alpha = 0.30f), radius = r, center = Offset(cx, cy), style = Stroke(width = s * 0.022f))
-			for (i in 0 until 8) {
-				val ang = (i * 45f + tSec * 36f) * PI / 180.0
-				val nx = cx + (cos(ang) * r).toFloat()
-				val ny = cy + (sin(ang) * r).toFloat()
-				drawRadialGlow(Offset(nx, ny), s * 0.22f, secondary, 0.5f)
-				drawCircle(Color.White.copy(alpha = 0.9f), radius = s * 0.055f, center = Offset(nx, ny))
-			}
-		}
-		"rainy_neo_rooftop" -> {
-			for (i in 0..18) {
-				val rx = ((i * 0.09f + 0.04f) % 1f) * w
-				val ry = ((i * 0.17f + tSec * 0.85f) % 1f) * h
+	val n = if (mini) 8 else 24
+	when (mode) {
+		"rain_cyan", "rain_violet" -> {
+			val streakColor = if (mode == "rain_cyan") CyanGlow else secondary
+			for (i in 0 until n) {
+				val rx = ((i * 0.13f + 0.05f) % 1f) * w
+				val ry = ((i * 0.19f + tSec * 0.95f) % 1f) * h
 				drawLine(
-					color = secondary.copy(alpha = 0.32f),
+					color = streakColor.copy(alpha = if (mini) 0.28f else 0.35f),
 					start = Offset(rx, ry),
-					end = Offset(rx - s * 0.08f, ry + s * 0.35f),
-					strokeWidth = s * 0.015f,
-					cap = StrokeCap.Round,
+					end = Offset(rx - w * 0.015f, ry + h * 0.048f),
+					strokeWidth = if (mini) 1.5f else 2.6f,
 				)
 			}
 		}
-		"celestial_spirit_scroll" -> {
-			for (i in 0..2) {
-				val rad = s * (1.28f + i * 0.26f)
-				rotate(tSec * (22f + i * 9f) * if (i % 2 == 0) 1f else -1f, pivot = Offset(cx, cy)) {
-					drawArc(
-						color = (if (i == 1) secondary else accent).copy(alpha = 0.45f),
-						startAngle = i * 50f,
-						sweepAngle = 155f,
-						useCenter = false,
-						topLeft = Offset(cx - rad, cy - rad * 0.65f),
-						size = Size(rad * 2f, rad * 1.3f),
-						style = Stroke(width = s * 0.03f, cap = StrokeCap.Round),
-					)
-				}
+		"sakura" -> {
+			for (i in 0 until n) {
+				val px = w * (((i * 0.17f + tSec * 0.05f) % 1f))
+				val py = h * (((i * 0.23f + tSec * 0.11f) % 1f))
+				drawOval(
+					color = Color(0xFFF472B6).copy(alpha = 0.45f),
+					topLeft = Offset(px, py),
+					size = Size(if (mini) 6f else 14f, if (mini) 3.5f else 7f),
+				)
 			}
 		}
-		"pure_amoled_obsidian" -> {
-			// Intentionally minimal #000000 canvas with subtle pulsing rim behind eyes
-			drawRadialGlow(Offset(cx, cy - s * 0.15f), s * 1.4f, accent, 0.12f + 0.06f * sin(tSec * 1.6f).toFloat())
+		"snow_gold", "snow_frost" -> {
+			val col = if (mode == "snow_gold") Color(0xFFFCD34D) else Color(0xFFD8F3FF)
+			for (i in 0 until n) {
+				val sx = w * (((i * 0.15f + sin(tSec * 0.7f + i) * 0.03f) + 1f) % 1f)
+				val sy = h * (((i * 0.21f + tSec * (0.045f + (i % 3) * 0.015f)) % 1f))
+				drawCircle(
+					color = col.copy(alpha = 0.28f + 0.38f * abs(sin(tSec * 1.6f + i))),
+					radius = if (mini) 2.2f else (3.5f + (i % 3) * 2.2f),
+					center = Offset(sx, sy),
+				)
+			}
+		}
+		"amoled" -> {
+			for (i in 0 until (if (mini) 4 else 10)) {
+				val x = w * (((i * 0.23f) % 0.9f) + 0.05f)
+				val y = h * (1f - ((i * 0.31f + tSec * 0.035f) % 1f))
+				drawCircle(
+					color = secondary.copy(alpha = 0.18f + 0.32f * abs(sin(tSec * 1.5f + i))),
+					radius = if (mini) 1.6f else 3.2f,
+					center = Offset(x, y),
+				)
+			}
+		}
+		else -> {
+			for (i in 0 until n) {
+				val x = w * (((i * 0.173f) % 0.94f + 0.03f) + sin(tSec * 0.45f + i) * 0.02f).coerceIn(0.03f, 0.97f)
+				val y = h * (1f - ((i * 0.29f + tSec * (0.04f + (i % 3) * 0.014f)) % 1f))
+				val alpha = 0.20f + 0.45f * abs(sin(tSec * 1.8f + i * 0.9f))
+				val col = when {
+					i % 5 == 0 -> CyanGlow
+					i % 2 == 0 -> secondary
+					else -> accent
+				}
+				drawCircle(
+					color = col.copy(alpha = alpha),
+					radius = minOf(w, h) * (if (mini) 0.016f else (0.004f + (i % 3) * 0.002f)),
+					center = Offset(x, y),
+				)
+			}
 		}
 	}
 }
 
-private fun DrawScope.drawVioletSparkles(w: Float, h: Float, tSec: Float, accent: Color, secondary: Color, count: Int) {
-	for (i in 0 until count) {
-		val x = w * (((i * 0.173f) % 0.94f + 0.03f) + sin(tSec * 0.4f + i).toFloat() * 0.025f).coerceIn(0.03f, 0.97f)
-		val y = h * ((1f - ((i * 0.29f + tSec * (0.04f + (i % 3) * 0.015f)) % 1f)))
-		val alpha = (0.22f + 0.48f * abs(sin(tSec * 1.9f + i * 0.9f).toFloat()))
-		drawCircle(
-			color = (if (i % 2 == 0) secondary else accent).copy(alpha = alpha),
-			radius = minOf(w, h) * (0.004f + (i % 3) * 0.002f),
-			center = Offset(x, y),
-		)
-	}
-}
-
-private fun DrawScope.drawRadialGlow(center: Offset, radius: Float, color: Color, alpha: Float) {
-	if (alpha <= 0.01f || radius <= 1f) return
-	drawCircle(
-		brush = Brush.radialGradient(
-			colors = listOf(color.copy(alpha = alpha.coerceIn(0f, 1f)), Color.Transparent),
-			center = center,
-			radius = radius,
-		),
-		radius = radius,
-		center = center,
-	)
+private fun smoothstep(x: Float): Float {
+	val c = x.coerceIn(0f, 1f)
+	return c * c * (3f - 2f * c)
 }
