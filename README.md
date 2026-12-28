@@ -1,11 +1,11 @@
 <div align="center">
   <img src="https://raw.githubusercontent.com/YoMitsuApp/.github/main/assets/yomitsu_logo.png" width="136" height="136" alt="YoMiTsu 3D Cyber-Cat Logo" />
-  <h1>YoMiTsu (ヨミツ) — <code>v5.0.9</code></h1>
+  <h1>YoMiTsu (ヨミツ) — <code>v5.1.0</code></h1>
   <h3><em>Read • Watch • Track • Discuss • Report — Pure Kotlin</em></h3>
   <p>Unified pure-Kotlin native Android platform for <b>Comics, Novels, Anime, Donghua, Dramas &amp; Tracking</b> (GPL-3.0) by <b>Amit Kushwaha</b>.</p>
 
   <p>
-    <a href="https://github.com/YoMitsuApp/YoMiTsu/releases/download/v5.0.9/YoMiTsu-android-v5.0.9.apk"><img src="https://img.shields.io/badge/download-YoMiTsu--android--v5.0.9.apk-6e56cf?style=flat&logo=android&logoColor=white&labelColor=555555" alt="Download YoMiTsu-android-v5.0.9.apk" /></a>
+    <a href="https://github.com/YoMitsuApp/YoMiTsu/releases/download/v5.1.0/YoMiTsu-android-v5.1.0.apk"><img src="https://img.shields.io/badge/download-YoMiTsu--android--v5.1.0.apk-6e56cf?style=flat&logo=android&logoColor=white&labelColor=555555" alt="Download YoMiTsu-android-v5.1.0.apk" /></a>
     <a href="https://oneshadowak.github.io"><img src="https://img.shields.io/badge/website-oneshadowak.github.io-6e56cf?style=flat&logo=googlechrome&logoColor=white&labelColor=555555" alt="Official Website" /></a>
     <a href="https://github.com/sponsors/OneShadowAK"><img src="https://img.shields.io/badge/sponsor-OneShadowAK-b85d8e?style=flat&logo=githubsponsors&logoColor=white&labelColor=555555" alt="Sponsor on GitHub" /></a>
     <a href="https://github.com/YoMitsuApp/YoMiTsu/releases"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/YoMitsuApp/.github/main/stats/live-installs.json&style=flat" alt="Live Device Installs" /></a>
@@ -14,7 +14,7 @@
     <a href="https://github.com/YoMitsuApp/yomitsu-parsers"><img src="https://img.shields.io/badge/parsers-1%2C200%2B-7c6bb8?style=flat&logo=github&logoColor=white&labelColor=555555" alt="Parsers Repo" /></a>
     <a href="https://github.com/YoMitsuApp/yomitsu-parsers/issues/new"><img src="https://img.shields.io/badge/report source-yomitsu--parsers-d97706?style=flat&logo=github&logoColor=white&labelColor=555555" alt="Report Broken Source" /></a>
     <a href="https://github.com/YoMitsuApp/YoMiTsu/issues/new"><img src="https://img.shields.io/badge/report bug-YoMiTsu-c96a2b?style=flat&logo=github&logoColor=white&labelColor=555555" alt="Report App Bug" /></a>
-    <a href="https://github.com/YoMitsuApp/YoMiTsu/releases/tag/v5.0.9"><img src="https://img.shields.io/badge/changelog-v5.0.9-3fb950?style=flat&logo=github&logoColor=white&labelColor=555555" alt="Changelog" /></a>
+    <a href="https://github.com/YoMitsuApp/YoMiTsu/releases/tag/v5.1.0"><img src="https://img.shields.io/badge/changelog-v5.1.0-3fb950?style=flat&logo=github&logoColor=white&labelColor=555555" alt="Changelog" /></a>
     <a href="https://github.com/YoMitsuApp/YoMiTsu/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-3fb950?style=flat&labelColor=555555" alt="GPL-3.0" /></a>
   </p>
 </div>
@@ -40,7 +40,13 @@
 
 ---
 
-## Highlights (`v5.0.9`)
+## Highlights (`v5.1.0`)
+- **Dynamic App-Icon-Synced OS Launch Logo:** `Digital Neko` default (`ic_splash_digital_neko`) + all 37 selectable App Icon aliases synced to matching `Theme.YoMiTsu.Splash.<Key>` themes.
+- **Deferred Notification Prompt:** `POST_NOTIFICATIONS` waits until after the 3D cyber-cat splash completes or is skipped.
+- **Full-Parity Compose Desktop App (`:desktopApp`):** Windows, macOS & Linux with animated 3D cyber-cat splash, 8 isolated worlds, responsive Rail/Drawer, Splash Studio, Sponsor Hub & live `:yomitsu-parsers` JVM engine.
+- **Updated Telegram Community:** `https://t.me/+ZmskPRQo9RFmMTI1` synced across all 14 repositories.
+
+### Previous (`v5.0.9`)
 
 | Area | Details |
 | :--- | :--- |
@@ -57,7 +63,8 @@
 
 | Platform | Status | Standardized Release Asset |
 | :--- | :--- | :--- |
-| **Android** | Live (`v5.0.9`) | `YoMiTsu-android-v5.0.9.apk` |
+| **Android** | Live (`v5.1.0`) | `YoMiTsu-android-v5.1.0.apk` |
+| **Linux / Windows / macOS** | Live (`v5.1.0`) | `YoMiTsu-linux-x64-v5.1.0.tar.gz` / `.deb`, `YoMiTsu-windows-x64-v5.1.0.zip` / `.msi`, `YoMiTsu-macos-arm64-v5.1.0.zip` / `.dmg` |
 | **Windows** | Upcoming Kotlin Multiplatform | `YoMiTsu-windows-v<version>.msi` / `.exe` |
 | **Linux** | Upcoming Kotlin Multiplatform | `YoMiTsu-linux-v<version>.AppImage` |
 | **macOS** | Upcoming Kotlin Multiplatform | `YoMiTsu-macos-v<version>.dmg` |
@@ -94,7 +101,7 @@
 ```bash
 ./scripts/verify_ci.sh
 ./gradlew assembleRelease --no-daemon --no-parallel --max-workers=1 -Dorg.gradle.jvmargs="-Xmx3584m -XX:MaxMetaspaceSize=768m"
-# Output: app/build/outputs/apk/release/YoMiTsu-android-v5.0.9.apk
+# Output: app/build/outputs/apk/release/YoMiTsu-android-v5.1.0.apk
 ```
 
 ---
@@ -102,13 +109,13 @@
 ## Telegram Community Directory
 
 <p>
-  <a href="https://t.me/+QL-ESawMITQ0M2I1"><img src="https://img.shields.io/badge/join-community-3b82b6?style=flat&logo=telegram&logoColor=white&labelColor=555555" alt="Telegram Community" /></a>
-  <a href="https://t.me/+QL-ESawMITQ0M2I1"><img src="https://img.shields.io/badge/%23-welcome%20(permanent)-6e56cf?style=flat&logo=telegram&logoColor=white&labelColor=555555" alt="Welcome" /></a>
-  <a href="https://t.me/+QL-ESawMITQ0M2I1"><img src="https://img.shields.io/badge/%23-announcements-3fb950?style=flat&logo=telegram&logoColor=white&labelColor=555555" alt="Announcements" /></a>
-  <a href="https://t.me/+QL-ESawMITQ0M2I1"><img src="https://img.shields.io/badge/%23-live%20installs-6e56cf?style=flat&logo=telegram&logoColor=white&labelColor=555555" alt="Live Installs" /></a>
-  <a href="https://t.me/+QL-ESawMITQ0M2I1"><img src="https://img.shields.io/badge/%23-sponsor%20requests-b85d8e?style=flat&logo=telegram&logoColor=white&labelColor=555555" alt="Sponsor Requests" /></a>
-  <a href="https://t.me/+QL-ESawMITQ0M2I1"><img src="https://img.shields.io/badge/%23-broken%20sources-d97706?style=flat&logo=telegram&logoColor=white&labelColor=555555" alt="Broken Sources" /></a>
-  <a href="https://t.me/+QL-ESawMITQ0M2I1"><img src="https://img.shields.io/badge/%23-rules-6e56cf?style=flat&logo=telegram&logoColor=white&labelColor=555555" alt="Rules" /></a>
+  <a href="https://t.me/+ZmskPRQo9RFmMTI1"><img src="https://img.shields.io/badge/join-community-3b82b6?style=flat&logo=telegram&logoColor=white&labelColor=555555" alt="Telegram Community" /></a>
+  <a href="https://t.me/+ZmskPRQo9RFmMTI1"><img src="https://img.shields.io/badge/%23-welcome%20(permanent)-6e56cf?style=flat&logo=telegram&logoColor=white&labelColor=555555" alt="Welcome" /></a>
+  <a href="https://t.me/+ZmskPRQo9RFmMTI1"><img src="https://img.shields.io/badge/%23-announcements-3fb950?style=flat&logo=telegram&logoColor=white&labelColor=555555" alt="Announcements" /></a>
+  <a href="https://t.me/+ZmskPRQo9RFmMTI1"><img src="https://img.shields.io/badge/%23-live%20installs-6e56cf?style=flat&logo=telegram&logoColor=white&labelColor=555555" alt="Live Installs" /></a>
+  <a href="https://t.me/+ZmskPRQo9RFmMTI1"><img src="https://img.shields.io/badge/%23-sponsor%20requests-b85d8e?style=flat&logo=telegram&logoColor=white&labelColor=555555" alt="Sponsor Requests" /></a>
+  <a href="https://t.me/+ZmskPRQo9RFmMTI1"><img src="https://img.shields.io/badge/%23-broken%20sources-d97706?style=flat&logo=telegram&logoColor=white&labelColor=555555" alt="Broken Sources" /></a>
+  <a href="https://t.me/+ZmskPRQo9RFmMTI1"><img src="https://img.shields.io/badge/%23-rules-6e56cf?style=flat&logo=telegram&logoColor=white&labelColor=555555" alt="Rules" /></a>
 </p>
 
 ---
@@ -133,7 +140,7 @@
 <p>
   <a href="https://oneshadowak.github.io"><img src="https://img.shields.io/badge/developer-Amit%20Kushwaha-6e56cf?style=flat&logo=googlechrome&logoColor=white&labelColor=555555" alt="Amit Kushwaha" /></a>
   <a href="https://github.com/sponsors/OneShadowAK"><img src="https://img.shields.io/badge/sponsor-OneShadowAK-b85d8e?style=flat&logo=githubsponsors&logoColor=white&labelColor=555555" alt="Sponsor" /></a>
-  <a href="https://t.me/+QL-ESawMITQ0M2I1"><img src="https://img.shields.io/badge/telegram-community-3b82b6?style=flat&logo=telegram&logoColor=white&labelColor=555555" alt="Telegram Community" /></a>
+  <a href="https://t.me/+ZmskPRQo9RFmMTI1"><img src="https://img.shields.io/badge/telegram-community-3b82b6?style=flat&logo=telegram&logoColor=white&labelColor=555555" alt="Telegram Community" /></a>
   <a href="mailto:yomitsuapp@gmail.com"><img src="https://img.shields.io/badge/email-yomitsuapp%40gmail.com-d97706?style=flat&logo=gmail&logoColor=white&labelColor=555555" alt="Email" /></a>
   <a href="https://github.com/YoMitsuApp/YoMiTsu/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-3fb950?style=flat&labelColor=555555" alt="GPL-3.0" /></a>
 </p>

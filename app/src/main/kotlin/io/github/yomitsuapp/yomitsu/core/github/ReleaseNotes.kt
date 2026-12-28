@@ -193,6 +193,42 @@ object ReleaseNotesHelper {
 
 	val bundledReleases: List<ReleaseNotesEntry> = listOf(
 		ReleaseNotesEntry(
+			version = "v5.1.0",
+			tagName = "v5.1.0",
+			codename = "Dynamic App-Icon Splash Sync & Full-Parity Desktop App",
+			publishedDate = "2026-12-28",
+			htmlUrl = "${REPO_RELEASE_BASE}v5.1.0",
+			iconRes = R.drawable.ic_emblem_main,
+			sections = listOf(
+				ReleaseSection(
+					title = "New Features",
+					kind = ReleaseSectionKind.NEW_FEATURES,
+					items = listOf(
+						"Digital Neko is now the default Android 12+ OS launch icon (ic_splash_digital_neko) with safe-zone circular padding on #07060E.",
+						"All 37 selectable App Icon launcher aliases now sync their own matching OS launch logo theme automatically (Theme.YoMiTsu.Splash.<Key>).",
+						"Launched full-parity cross-platform Compose Desktop app (Linux, Windows & macOS) with 3D cyber-cat splash, 8 isolated worlds, responsive Rail/Drawer, Splash Studio, Sponsor Hub & live :yomitsu-parsers JVM catalog.",
+						"Added desktop-release.yml GitHub Actions workflow packaging Linux (.tar.gz/.deb), Windows (.zip/.msi) and macOS (.zip/.dmg) releases alongside Android APK.",
+					),
+				),
+				ReleaseSection(
+					title = "Bug Fixes",
+					kind = ReleaseSectionKind.BUG_FIXES,
+					items = listOf(
+						"Deferred Android 13+ POST_NOTIFICATIONS permission prompt until after StartupAnimationOverlay finishes or is skipped so the splash plays uninterrupted.",
+						"Updated Telegram community invite link everywhere across Android, Desktop, automation configs, website & all 14 repositories to https://t.me/+ZmskPRQo9RFmMTI1.",
+					),
+				),
+				ReleaseSection(
+					title = "Security & Performance",
+					kind = ReleaseSectionKind.SECURITY_PERF,
+					items = listOf(
+						"Android :app remains completely decoupled from :desktopApp with zero regressions to phone/tablet layouts, Room schemas, backup formats, or :yomitsu-parsers extractors.",
+						"Standardized multi-platform release asset naming with unified SHA256SUMS.txt.",
+					),
+				),
+			),
+		),
+		ReleaseNotesEntry(
 			version = "v5.0.9",
 			tagName = "v5.0.9",
 			codename = "Adaptive Tablet / Pad & Foldable UI + Splash Polish",

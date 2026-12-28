@@ -140,7 +140,7 @@ enum class MediaWorld(
 			SupportPill("Patreon", "https://www.patreon.com/cw/Shadow_Knight_AK", 0xFFFB923C),
 			SupportPill("BuyMeACoffee", "https://buymeacoffee.com/shadow_knight_ak", 0xFFF5C542),
 			SupportPill("Discord", "https://discord.gg", 0xFF5865F2),
-			SupportPill("Telegram", "https://t.me/+QL-ESawMITQ0M2I1", 0xFF2AABEE),
+			SupportPill("Telegram", "https://t.me/+ZmskPRQo9RFmMTI1", 0xFF2AABEE),
 		)
 
 		fun fromId(id: String?): MediaWorld? =

@@ -342,7 +342,7 @@ private fun SponsorHubScreen(
 					}
 					Spacer(Modifier.height(4.dp))
 					OutlinedButton(
-						onClick = { onOpenUrl("https://t.me/+QL-ESawMITQ0M2I1") },
+						onClick = { onOpenUrl("https://t.me/+ZmskPRQo9RFmMTI1") },
 						shape = RoundedCornerShape(12.dp),
 						modifier = Modifier.fillMaxWidth(),
 					) {

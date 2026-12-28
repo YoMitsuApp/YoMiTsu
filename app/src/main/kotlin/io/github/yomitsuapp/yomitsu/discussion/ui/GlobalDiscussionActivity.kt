@@ -323,7 +323,7 @@ private fun MatrixDiscussionScreen(
 				}
 				Spacer(Modifier.weight(1f))
 				NavPill("TG", false, Color(0xFF2AABEE)) {
-					onOpenExternal("https://t.me/+QL-ESawMITQ0M2I1")
+					onOpenExternal("https://t.me/+ZmskPRQo9RFmMTI1")
 				}
 			}
 

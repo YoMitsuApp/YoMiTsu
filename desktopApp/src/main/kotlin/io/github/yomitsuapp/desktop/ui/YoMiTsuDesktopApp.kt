@@ -1,0 +1,1639 @@
+package io.github.yomitsuapp.desktop.ui
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.yomitsuapp.desktop.model.DesktopPrefsState
+import io.github.yomitsuapp.desktop.model.DesktopPrefsStore
+import io.github.yomitsuapp.desktop.model.DesktopSplashCatalog
+import io.github.yomitsuapp.desktop.model.DesktopTab
+import io.github.yomitsuapp.desktop.model.DesktopWorld
+import io.github.yomitsuapp.desktop.model.SPONSOR_EXCLUSIVE_SPLASH_IDS
+import io.github.yomitsuapp.desktop.model.SavedSeriesEntry
+import io.github.yomitsuapp.desktop.model.YOMITSU_REPO_URL
+import io.github.yomitsuapp.desktop.model.YOMITSU_SPONSORS_URL
+import io.github.yomitsuapp.desktop.model.YOMITSU_TELEGRAM_URL
+import io.github.yomitsuapp.desktop.model.YOMITSU_TRACKERS
+import io.github.yomitsuapp.desktop.model.YOMITSU_VERSION
+import io.github.yomitsuapp.desktop.model.YOMITSU_WEBSITE_URL
+import io.github.yomitsuapp.desktop.parsers.DesktopParserBridge
+import io.github.yomitsuapp.parsers.model.Manga
+import io.github.yomitsuapp.parsers.model.MangaChapter
+import io.github.yomitsuapp.parsers.model.MangaPage
+import io.github.yomitsuapp.parsers.model.ParserMangaSource
+import kotlinx.coroutines.launch
+import java.awt.Desktop
+import java.net.URI
+
+class DesktopAppState(
+	initialPrefs: DesktopPrefsState = DesktopPrefsState(),
+	initialWorld: DesktopWorld = DesktopWorld.fromId(initialPrefs.lastWorldId),
+	initialTab: DesktopTab = DesktopTab.HOME,
+	initialShowSplash: Boolean = initialPrefs.splash.playOnLaunch,
+	initialShowPortal: Boolean = false,
+	val preloadLiveCatalog: Boolean = true,
+) {
+	var prefs by mutableStateOf(initialPrefs)
+	var activeWorld by mutableStateOf(initialWorld)
+	var activeTab by mutableStateOf(initialTab)
+	var showSplash by mutableStateOf(initialShowSplash)
+	var showPortal by mutableStateOf(initialShowPortal)
+	var isFullscreen by mutableStateOf(false)
+
+	var selectedSource by mutableStateOf<ParserMangaSource?>(null)
+	var searchQuery by mutableStateOf("")
+	var catalogItems by mutableStateOf<List<Manga>>(emptyList())
+	var isLoadingCatalog by mutableStateOf(false)
+	var catalogError by mutableStateOf<String?>(null)
+
+	var selectedSeries by mutableStateOf<Manga?>(null)
+	var selectedSeriesDetails by mutableStateOf<Manga?>(null)
+	var isLoadingDetails by mutableStateOf(false)
+
+	var activeChapter by mutableStateOf<MangaChapter?>(null)
+	var readerPages by mutableStateOf<List<MangaPage>>(emptyList())
+	var readerPageIndex by mutableIntStateOf(0)
+	var isLoadingPages by mutableStateOf(false)
+	var readerError by mutableStateOf<String?>(null)
+
+	var statusBanner by mutableStateOf<String?>(null)
+	var updateStatusText by mutableStateOf("Installed: v$YOMITSU_VERSION")
+	var sponsorInput by mutableStateOf(initialPrefs.sponsorUsername)
+	var sponsorMessage by mutableStateOf<String?>(null)
+
+	val history = mutableStateListOf<SavedSeriesEntry>()
+	val library = mutableStateListOf<SavedSeriesEntry>()
+
+	fun persistPrefs(updated: DesktopPrefsState) {
+		prefs = updated
+		DesktopPrefsStore.save(updated)
+	}
+
+	fun switchWorld(world: DesktopWorld) {
+		activeWorld = world
+		showPortal = false
+		selectedSeries = null
+		selectedSeriesDetails = null
+		activeChapter = null
+		catalogError = null
+		catalogItems = emptyList()
+		val worldSources = DesktopParserBridge.sourcesForWorld(world)
+		selectedSource = worldSources.firstOrNull { !it.isBroken } ?: worldSources.firstOrNull()
+		persistPrefs(prefs.copy(lastWorldId = world.id))
+	}
+
+	fun handleEscape(): Boolean {
+		if (showSplash) {
+			showSplash = false
+			return true
+		}
+		if (isFullscreen) {
+			isFullscreen = false
+			return true
+		}
+		if (activeChapter != null) {
+			activeChapter = null
+			return true
+		}
+		if (showPortal) {
+			showPortal = false
+			return true
+		}
+		if (selectedSeries != null) {
+			selectedSeries = null
+			selectedSeriesDetails = null
+			return true
+		}
+		return false
+	}
+
+	fun nextReaderPage() {
+		if (readerPages.isNotEmpty() && readerPageIndex < readerPages.lastIndex) {
+			readerPageIndex++
+		}
+	}
+
+	fun prevReaderPage() {
+		if (readerPageIndex > 0) {
+			readerPageIndex--
+		}
+	}
+}
+
+fun openExternalUrl(url: String) {
+	runCatching {
+		if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+			Desktop.getDesktop().browse(URI(url))
+			return
+		}
+	}
+	runCatching {
+		val os = System.getProperty("os.name").lowercase()
+		when {
+			"linux" in os -> ProcessBuilder("xdg-open", url).start()
+			"mac" in os -> ProcessBuilder("open", url).start()
+			"win" in os -> ProcessBuilder("rundll32", "url.dll,FileProtocolHandler", url).start()
+		}
+	}
+}
+
+@Composable
+fun YoMiTsuDesktopRoot(
+	state: DesktopAppState,
+	onToggleWindowFullscreen: () -> Unit = {},
+	splashRenderAtTimeSec: Float? = null,
+) {
+	val scope = rememberCoroutineScope()
+	val accent = Color(state.activeWorld.accentHex)
+	val secondary = Color(state.activeWorld.secondaryHex)
+	val worldCounts = remember { DesktopParserBridge.countSourcesByWorld() }
+
+	LaunchedEffect(state.activeWorld, state.selectedSource, state.activeTab, state.preloadLiveCatalog) {
+		if (!state.preloadLiveCatalog) return@LaunchedEffect
+		if (state.activeTab == DesktopTab.EXPLORE && state.catalogItems.isEmpty() && !state.isLoadingCatalog) {
+			val src = state.selectedSource
+				?: DesktopParserBridge.sourcesForWorld(state.activeWorld).firstOrNull { !it.isBroken }
+				?: return@LaunchedEffect
+			state.selectedSource = src
+			state.isLoadingCatalog = true
+			state.catalogError = null
+			val res = DesktopParserBridge.loadCatalog(src, state.searchQuery)
+			state.isLoadingCatalog = false
+			res.onSuccess { list -> state.catalogItems = list }
+				.onFailure { err -> state.catalogError = err.message ?: "Failed to load catalog from ${src.title}" }
+		}
+	}
+
+	YoMiTsuDesktopTheme(accentColor = accent, secondaryColor = secondary) {
+		Box(
+			modifier = Modifier
+				.fillMaxSize()
+				.background(
+					Brush.verticalGradient(
+						listOf(Color(state.activeWorld.bgTopHex), Color(state.activeWorld.bgBottomHex)),
+					),
+				),
+		) {
+			BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+				val isCompact = maxWidth < 600.dp
+				val isMedium = maxWidth in 600.dp..1023.dp
+				val isExpanded = maxWidth >= 1024.dp
+
+				if (state.activeChapter != null && state.selectedSource != null) {
+					DesktopReaderView(
+						state = state,
+						source = state.selectedSource!!,
+						chapter = state.activeChapter!!,
+						onToggleFullscreen = {
+							state.isFullscreen = !state.isFullscreen
+							onToggleWindowFullscreen()
+						},
+					)
+				} else {
+					Row(modifier = Modifier.fillMaxSize()) {
+						if (isExpanded) {
+							ExpandedNavDrawer(
+								state = state,
+								worldCounts = worldCounts,
+								onOpenPortal = { state.showPortal = true },
+							)
+						} else if (isMedium) {
+							CompactNavRail(
+								state = state,
+								onOpenPortal = { state.showPortal = true },
+							)
+						}
+
+						Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+							DesktopTopBar(
+								state = state,
+								isCompact = isCompact,
+								sourceCount = worldCounts[state.activeWorld] ?: 0,
+								onOpenPortal = { state.showPortal = true },
+								onRunSearch = {
+									val src = state.selectedSource
+										?: DesktopParserBridge.sourcesForWorld(state.activeWorld).firstOrNull { !it.isBroken }
+									if (src != null) {
+										state.activeTab = DesktopTab.EXPLORE
+										scope.launch {
+											state.selectedSource = src
+											state.isLoadingCatalog = true
+											state.catalogError = null
+											val res = DesktopParserBridge.loadCatalog(src, state.searchQuery)
+											state.isLoadingCatalog = false
+											res.onSuccess { state.catalogItems = it }
+												.onFailure { state.catalogError = it.message ?: "Search failed" }
+										}
+									}
+								},
+							)
+
+							Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+								AnimatedContent(
+									targetState = Triple(state.activeWorld, state.activeTab, state.selectedSeries?.id),
+									transitionSpec = {
+										(fadeIn(tween(220)) + slideInHorizontally(tween(220)) { it / 20 }) togetherWith
+											fadeOut(tween(150))
+									},
+									label = "desktopWorldTabTransition",
+								) { (world, tab, _) ->
+									val showSplit = maxWidth >= 840.dp
+									when {
+										state.selectedSeries != null && !showSplit -> {
+											SeriesDetailPanel(
+												state = state,
+												manga = state.selectedSeriesDetails ?: state.selectedSeries!!,
+												source = state.selectedSource ?: DesktopParserBridge.allSources.first(),
+												onBack = {
+													state.selectedSeries = null
+													state.selectedSeriesDetails = null
+												},
+											)
+										}
+										world == DesktopWorld.TRACKER && tab != DesktopTab.SETTINGS -> {
+											TrackerHubPanel(state = state)
+										}
+										tab == DesktopTab.HOME -> HomeHistoryPanel(state = state, worldCounts = worldCounts)
+										tab == DesktopTab.EXPLORE -> ExploreSplitPanel(state = state, isWide = showSplit)
+										tab == DesktopTab.LIBRARY -> LibraryPanel(state = state)
+										tab == DesktopTab.SOURCES -> SourcesPanel(state = state)
+										tab == DesktopTab.SETTINGS -> SettingsStudioPanel(state = state)
+									}
+								}
+							}
+
+							if (isCompact) {
+								CompactBottomBar(
+									state = state,
+									onOpenPortal = { state.showPortal = true },
+								)
+							}
+						}
+					}
+				}
+			}
+
+			AnimatedVisibility(
+				visible = state.showPortal,
+				enter = fadeIn(tween(220)),
+				exit = fadeOut(tween(180)),
+			) {
+				PortalSwitcherOverlay(
+					state = state,
+					worldCounts = worldCounts,
+					onDismiss = { state.showPortal = false },
+				)
+			}
+
+			if (state.showSplash) {
+				val activePreset = DesktopSplashCatalog.findById(state.prefs.splash.presetId)
+				DesktopSplashOverlay(
+					preset = activePreset,
+					config = state.prefs.splash,
+					renderAtTimeSec = splashRenderAtTimeSec,
+					onFinished = { state.showSplash = false },
+				)
+			}
+		}
+	}
+}
+
+@Composable
+private fun ExpandedNavDrawer(
+	state: DesktopAppState,
+	worldCounts: Map<DesktopWorld, Int>,
+	onOpenPortal: () -> Unit,
+) {
+	val avatar = remember { DesktopResourceImages.load("icons/yomitsu_digital_neko.png") }
+	Surface(
+		color = YoMiTsuColors.Midnight.copy(alpha = 0.96f),
+		modifier = Modifier.width(236.dp).fillMaxHeight(),
+		border = BorderStroke(1.dp, YoMiTsuColors.Border.copy(alpha = 0.7f)),
+	) {
+		Column(
+			modifier = Modifier.fillMaxSize().padding(14.dp).verticalScroll(rememberScrollState()),
+			verticalArrangement = Arrangement.spacedBy(6.dp),
+		) {
+			Row(
+				verticalAlignment = Alignment.CenterVertically,
+				horizontalArrangement = Arrangement.spacedBy(10.dp),
+				modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onOpenPortal).padding(6.dp),
+			) {
+				if (avatar != null) {
+					Image(
+						bitmap = avatar,
+						contentDescription = "YoMiTsu Digital Neko",
+						modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)),
+						contentScale = ContentScale.Crop,
+					)
+				}
+				Column {
+					Text("YoMiTsu", fontSize = 17.sp, fontWeight = FontWeight.Black, color = YoMiTsuColors.TextPrimary)
+					Text("Desktop v$YOMITSU_VERSION", fontSize = 11.sp, color = YoMiTsuColors.Secondary)
+				}
+			}
+
+			Spacer(Modifier.height(4.dp))
+			Text("NAVIGATION", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = YoMiTsuColors.TextMuted, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+			DesktopTab.entries.forEach { tab ->
+				val selected = state.activeTab == tab
+				val accent = Color(state.activeWorld.accentHex)
+				Row(
+					modifier = Modifier
+						.fillMaxWidth()
+						.clip(RoundedCornerShape(12.dp))
+						.background(if (selected) accent.copy(alpha = 0.2f) else Color.Transparent)
+						.border(1.dp, if (selected) accent.copy(alpha = 0.55f) else Color.Transparent, RoundedCornerShape(12.dp))
+						.clickable {
+							state.selectedSeries = null
+							state.activeTab = tab
+						}
+						.padding(horizontal = 12.dp, vertical = 9.dp),
+					verticalAlignment = Alignment.CenterVertically,
+					horizontalArrangement = Arrangement.spacedBy(10.dp),
+				) {
+					Icon(
+						imageVector = tabIcon(tab),
+						contentDescription = tab.label,
+						tint = if (selected) accent else YoMiTsuColors.TextSecondary,
+						modifier = Modifier.size(18.dp),
+					)
+					Text(
+						text = tab.label,
+						fontSize = 13.5.sp,
+						fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+						color = if (selected) YoMiTsuColors.TextPrimary else YoMiTsuColors.TextSecondary,
+					)
+				}
+			}
+
+			HorizontalDivider(color = YoMiTsuColors.Border.copy(alpha = 0.6f), modifier = Modifier.padding(vertical = 6.dp))
+			Row(
+				modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+				horizontalArrangement = Arrangement.SpaceBetween,
+				verticalAlignment = Alignment.CenterVertically,
+			) {
+				Text("8 WORLDS", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = YoMiTsuColors.TextMuted)
+				Text(
+					"Portal",
+					fontSize = 10.5.sp,
+					fontWeight = FontWeight.Bold,
+					color = YoMiTsuColors.Secondary,
+					modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onOpenPortal).padding(horizontal = 6.dp, vertical = 2.dp),
+				)
+			}
+
+			DesktopWorld.entries.forEach { world ->
+				val selected = state.activeWorld == world
+				val wColor = Color(world.accentHex)
+				val count = worldCounts[world] ?: 0
+				Row(
+					modifier = Modifier
+						.fillMaxWidth()
+						.clip(RoundedCornerShape(11.dp))
+						.background(if (selected) wColor.copy(alpha = 0.16f) else Color.Transparent)
+						.border(1.dp, if (selected) wColor.copy(alpha = 0.55f) else Color.Transparent, RoundedCornerShape(11.dp))
+						.clickable { state.switchWorld(world) }
+						.padding(horizontal = 10.dp, vertical = 7.dp),
+					verticalAlignment = Alignment.CenterVertically,
+					horizontalArrangement = Arrangement.spacedBy(9.dp),
+				) {
+					Box(modifier = Modifier.size(9.dp).clip(CircleShape).background(wColor))
+					Text(
+						text = world.shortLabel,
+						fontSize = 12.8.sp,
+						fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+						color = if (selected) YoMiTsuColors.TextPrimary else YoMiTsuColors.TextSecondary,
+						modifier = Modifier.weight(1f),
+						maxLines = 1,
+						overflow = TextOverflow.Ellipsis,
+					)
+					if (world != DesktopWorld.TRACKER) {
+						Text(count.toString(), fontSize = 10.5.sp, color = YoMiTsuColors.TextMuted)
+					}
+				}
+			}
+
+			Spacer(Modifier.weight(1f, fill = true))
+			HorizontalDivider(color = YoMiTsuColors.Border.copy(alpha = 0.6f), modifier = Modifier.padding(vertical = 6.dp))
+			PillActionButton(
+				icon = DesktopIcons.Heart,
+				label = "Sponsor YoMiTsu",
+				containerColor = YoMiTsuColors.Sakura.copy(alpha = 0.18f),
+				contentColor = YoMiTsuColors.Sakura,
+				onClick = { openExternalUrl(YOMITSU_SPONSORS_URL) },
+			)
+			PillActionButton(
+				icon = DesktopIcons.Send,
+				label = "Telegram Community",
+				containerColor = YoMiTsuColors.TelegramBlue.copy(alpha = 0.16f),
+				contentColor = YoMiTsuColors.TelegramBlue,
+				onClick = { openExternalUrl(YOMITSU_TELEGRAM_URL) },
+			)
+		}
+	}
+}
+
+@Composable
+private fun CompactNavRail(
+	state: DesktopAppState,
+	onOpenPortal: () -> Unit,
+) {
+	val avatar = remember(state.activeWorld.avatarResource) { DesktopResourceImages.load(state.activeWorld.avatarResource) }
+	Surface(
+		color = YoMiTsuColors.Midnight.copy(alpha = 0.96f),
+		modifier = Modifier.width(74.dp).fillMaxHeight(),
+		border = BorderStroke(1.dp, YoMiTsuColors.Border.copy(alpha = 0.65f)),
+	) {
+		Column(
+			modifier = Modifier.fillMaxSize().padding(vertical = 12.dp),
+			horizontalAlignment = Alignment.CenterHorizontally,
+			verticalArrangement = Arrangement.spacedBy(8.dp),
+		) {
+			Box(
+				modifier = Modifier.size(44.dp).clip(RoundedCornerShape(13.dp)).border(1.5.dp, Color(state.activeWorld.accentHex), RoundedCornerShape(13.dp)).clickable(onClick = onOpenPortal),
+			) {
+				if (avatar != null) Image(avatar, "Switch World", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+			}
+			Spacer(Modifier.height(6.dp))
+			DesktopTab.entries.forEach { tab ->
+				val selected = state.activeTab == tab
+				val accent = Color(state.activeWorld.accentHex)
+				Column(
+					horizontalAlignment = Alignment.CenterHorizontally,
+					modifier = Modifier
+						.clip(RoundedCornerShape(12.dp))
+						.background(if (selected) accent.copy(alpha = 0.22f) else Color.Transparent)
+						.clickable {
+							state.selectedSeries = null
+							state.activeTab = tab
+						}
+						.padding(horizontal = 10.dp, vertical = 8.dp),
+				) {
+					Icon(tabIcon(tab), tab.label, tint = if (selected) accent else YoMiTsuColors.TextSecondary, modifier = Modifier.size(20.dp))
+					Text(tab.label.take(6), fontSize = 9.5.sp, color = if (selected) YoMiTsuColors.TextPrimary else YoMiTsuColors.TextMuted)
+				}
+			}
+			Spacer(Modifier.weight(1f))
+			IconButton(onClick = { openExternalUrl(YOMITSU_SPONSORS_URL) }) {
+				Icon(DesktopIcons.Heart, "Sponsor", tint = YoMiTsuColors.Sakura, modifier = Modifier.size(20.dp))
+			}
+			IconButton(onClick = { openExternalUrl(YOMITSU_TELEGRAM_URL) }) {
+				Icon(DesktopIcons.Send, "Telegram", tint = YoMiTsuColors.TelegramBlue, modifier = Modifier.size(20.dp))
+			}
+		}
+	}
+}
+
+@Composable
+private fun CompactBottomBar(
+	state: DesktopAppState,
+	onOpenPortal: () -> Unit,
+) {
+	val accent = Color(state.activeWorld.accentHex)
+	Surface(
+		color = YoMiTsuColors.Card.copy(alpha = 0.96f),
+		shape = RoundedCornerShape(24.dp),
+		border = BorderStroke(1.dp, YoMiTsuColors.Border),
+		modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+	) {
+		Row(
+			modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+			horizontalArrangement = Arrangement.SpaceEvenly,
+			verticalAlignment = Alignment.CenterVertically,
+		) {
+			listOf(DesktopTab.HOME, DesktopTab.EXPLORE).forEach { tab ->
+				BottomTabIcon(tab, state.activeTab == tab, accent) { state.selectedSeries = null; state.activeTab = tab }
+			}
+			Box(
+				modifier = Modifier
+					.size(42.dp)
+					.clip(CircleShape)
+					.background(accent.copy(alpha = 0.24f))
+					.border(1.5.dp, accent, CircleShape)
+					.clickable(onClick = onOpenPortal),
+				contentAlignment = Alignment.Center,
+			) {
+				Icon(DesktopIcons.Portal, "Worlds", tint = accent, modifier = Modifier.size(22.dp))
+			}
+			listOf(DesktopTab.LIBRARY, DesktopTab.SETTINGS).forEach { tab ->
+				BottomTabIcon(tab, state.activeTab == tab, accent) { state.selectedSeries = null; state.activeTab = tab }
+			}
+		}
+	}
+}
+
+@Composable
+private fun BottomTabIcon(tab: DesktopTab, selected: Boolean, accent: Color, onClick: () -> Unit) {
+	Box(
+		modifier = Modifier
+			.clip(RoundedCornerShape(14.dp))
+			.background(if (selected) accent.copy(alpha = 0.22f) else Color.Transparent)
+			.clickable(onClick = onClick)
+			.padding(horizontal = 12.dp, vertical = 8.dp),
+	) {
+		Icon(tabIcon(tab), tab.label, tint = if (selected) accent else YoMiTsuColors.TextSecondary, modifier = Modifier.size(20.dp))
+	}
+}
+
+@Composable
+private fun DesktopTopBar(
+	state: DesktopAppState,
+	isCompact: Boolean,
+	sourceCount: Int,
+	onOpenPortal: () -> Unit,
+	onRunSearch: () -> Unit,
+) {
+	val world = state.activeWorld
+	val accent = Color(world.accentHex)
+	val avatar = remember(world.avatarResource) { DesktopResourceImages.load(world.avatarResource) }
+	Row(
+		modifier = Modifier
+			.fillMaxWidth()
+			.padding(horizontal = 16.dp, vertical = 12.dp),
+		verticalAlignment = Alignment.CenterVertically,
+		horizontalArrangement = Arrangement.spacedBy(10.dp),
+	) {
+		Row(
+			verticalAlignment = Alignment.CenterVertically,
+			horizontalArrangement = Arrangement.spacedBy(8.dp),
+			modifier = Modifier
+				.clip(RoundedCornerShape(16.dp))
+				.background(YoMiTsuColors.Card)
+				.border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+				.clickable(onClick = onOpenPortal)
+				.padding(horizontal = 10.dp, vertical = 6.dp),
+		) {
+			if (avatar != null) {
+				Image(avatar, world.title, modifier = Modifier.size(26.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+			}
+			Text(
+				text = if (isCompact) world.shortLabel else world.title,
+				fontWeight = FontWeight.Bold,
+				fontSize = 13.5.sp,
+				color = YoMiTsuColors.TextPrimary,
+				maxLines = 1,
+			)
+		}
+
+		OutlinedTextField(
+			value = state.searchQuery,
+			onValueChange = { state.searchQuery = it },
+			singleLine = true,
+			placeholder = { Text("Search ${world.shortLabel.lowercase()}...", fontSize = 13.sp, color = YoMiTsuColors.TextMuted) },
+			leadingIcon = { Icon(DesktopIcons.Search, "Search", tint = YoMiTsuColors.TextSecondary, modifier = Modifier.size(18.dp)) },
+			trailingIcon = {
+				if (state.searchQuery.isNotBlank()) {
+					IconButton(onClick = onRunSearch) {
+						Icon(DesktopIcons.Next, "Go", tint = accent, modifier = Modifier.size(18.dp))
+					}
+				}
+			},
+			shape = RoundedCornerShape(18.dp),
+			colors = OutlinedTextFieldDefaults.colors(
+				focusedBorderColor = accent,
+				unfocusedBorderColor = YoMiTsuColors.Border,
+				focusedContainerColor = YoMiTsuColors.Card,
+				unfocusedContainerColor = YoMiTsuColors.Card.copy(alpha = 0.85f),
+				focusedTextColor = YoMiTsuColors.TextPrimary,
+				unfocusedTextColor = YoMiTsuColors.TextPrimary,
+			),
+			modifier = Modifier.weight(1f).height(48.dp),
+		)
+
+		if (!isCompact) {
+			Surface(
+				color = YoMiTsuColors.Card,
+				shape = RoundedCornerShape(14.dp),
+				border = BorderStroke(1.dp, YoMiTsuColors.Border),
+			) {
+				Text(
+					text = "$sourceCount sources",
+					fontSize = 11.5.sp,
+					fontWeight = FontWeight.SemiBold,
+					color = accent,
+					modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+				)
+			}
+			IconButton(
+				onClick = onRunSearch,
+				modifier = Modifier.size(38.dp).clip(CircleShape).background(accent.copy(alpha = 0.2f)),
+			) {
+				Icon(DesktopIcons.Refresh, "Refresh", tint = accent, modifier = Modifier.size(18.dp))
+			}
+		}
+	}
+}
+
+@Composable
+private fun HomeHistoryPanel(
+	state: DesktopAppState,
+	worldCounts: Map<DesktopWorld, Int>,
+) {
+	val world = state.activeWorld
+	val accent = Color(world.accentHex)
+	val nekoIcon = remember { DesktopResourceImages.load("icons/yomitsu_digital_neko.png") }
+
+	LazyColumn(
+		contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+		verticalArrangement = Arrangement.spacedBy(16.dp),
+		modifier = Modifier.fillMaxSize(),
+	) {
+		item {
+			Surface(
+				shape = RoundedCornerShape(22.dp),
+				color = YoMiTsuColors.Card,
+				border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+				modifier = Modifier.fillMaxWidth(),
+			) {
+				Row(
+					modifier = Modifier
+						.fillMaxWidth()
+						.background(Brush.horizontalGradient(listOf(accent.copy(alpha = 0.22f), Color.Transparent)))
+						.padding(20.dp),
+					verticalAlignment = Alignment.CenterVertically,
+					horizontalArrangement = Arrangement.spacedBy(16.dp),
+				) {
+					if (nekoIcon != null) {
+						Image(
+							bitmap = nekoIcon,
+							contentDescription = "Digital Neko",
+							modifier = Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)),
+							contentScale = ContentScale.Crop,
+						)
+					}
+					Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+						Text(world.badge, fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold, color = accent, letterSpacing = 1.sp)
+						Text(
+							if (world == DesktopWorld.MAIN) "YoMiTsu Desktop Command Hub" else world.title,
+							fontSize = 20.sp,
+							fontWeight = FontWeight.Black,
+							color = YoMiTsuColors.TextPrimary,
+						)
+						Text(world.description, fontSize = 12.8.sp, color = YoMiTsuColors.TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+						Spacer(Modifier.height(4.dp))
+						Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+							Button(
+								onClick = { state.activeTab = DesktopTab.EXPLORE },
+								colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = YoMiTsuColors.Obsidian),
+								shape = RoundedCornerShape(12.dp),
+								contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+							) {
+								Text("Browse ${worldCounts[world] ?: 0} Sources", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+							}
+							OutlinedButton(
+								onClick = { state.showSplash = true },
+								shape = RoundedCornerShape(12.dp),
+								border = BorderStroke(1.dp, accent.copy(alpha = 0.6f)),
+								contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+							) {
+								Text("Play 3D Splash", fontSize = 12.sp, color = YoMiTsuColors.TextPrimary)
+							}
+						}
+					}
+				}
+			}
+		}
+
+		item {
+			Text("Isolated Media Worlds", fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = YoMiTsuColors.TextPrimary)
+		}
+
+		item {
+			Row(
+				modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+				horizontalArrangement = Arrangement.spacedBy(12.dp),
+			) {
+				DesktopWorld.entries.filter { it != DesktopWorld.MAIN }.forEach { w ->
+					val wColor = Color(w.accentHex)
+					val portalImg = remember(w.portalResource) { w.portalResource?.let { DesktopResourceImages.load(it) } }
+					Surface(
+						shape = RoundedCornerShape(18.dp),
+						color = YoMiTsuColors.Card,
+						border = BorderStroke(1.dp, if (state.activeWorld == w) wColor else wColor.copy(alpha = 0.35f)),
+						modifier = Modifier.width(168.dp).height(210.dp).clickable { state.switchWorld(w) },
+					) {
+						Box(modifier = Modifier.fillMaxSize()) {
+							if (portalImg != null) {
+								Image(portalImg, w.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+							}
+							Box(
+								modifier = Modifier.fillMaxSize().background(
+									Brush.verticalGradient(listOf(Color.Transparent, YoMiTsuColors.Obsidian.copy(alpha = 0.45f), YoMiTsuColors.Obsidian.copy(alpha = 0.94f))),
+								),
+							)
+							Column(
+								modifier = Modifier.align(Alignment.BottomStart).padding(12.dp),
+								verticalArrangement = Arrangement.spacedBy(2.dp),
+							) {
+								Text(w.shortLabel, fontWeight = FontWeight.Black, fontSize = 15.sp, color = Color.White)
+								Text(
+									if (w == DesktopWorld.TRACKER) "7 Live Trackers" else "${worldCounts[w] ?: 0} sources",
+									fontSize = 11.sp,
+									fontWeight = FontWeight.SemiBold,
+									color = wColor,
+								)
+							}
+						}
+					}
+				}
+			}
+		}
+
+		item {
+			Text("Recent History", fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = YoMiTsuColors.TextPrimary)
+		}
+
+		if (state.history.isEmpty()) {
+			item {
+				Surface(
+					shape = RoundedCornerShape(16.dp),
+					color = YoMiTsuColors.Card.copy(alpha = 0.8f),
+					border = BorderStroke(1.dp, YoMiTsuColors.Border),
+					modifier = Modifier.fillMaxWidth(),
+				) {
+					Column(
+						modifier = Modifier.padding(24.dp),
+						horizontalAlignment = Alignment.CenterHorizontally,
+						verticalArrangement = Arrangement.spacedBy(6.dp),
+					) {
+						Icon(DesktopIcons.History, null, tint = accent, modifier = Modifier.size(28.dp))
+						Text("No reading or watching history yet", fontWeight = FontWeight.SemiBold, color = YoMiTsuColors.TextPrimary)
+						Text("Open Explore to browse live :yomitsu-parsers sources across Comics, Novels, Anime, Donghua & Drama.", fontSize = 12.sp, color = YoMiTsuColors.TextMuted, textAlign = TextAlign.Center)
+					}
+				}
+			}
+		} else {
+			items(state.history.toList(), key = { "${it.sourceName}_${it.id}" }) { entry ->
+				Surface(
+					shape = RoundedCornerShape(14.dp),
+					color = YoMiTsuColors.Card,
+					border = BorderStroke(1.dp, YoMiTsuColors.Border),
+					modifier = Modifier.fillMaxWidth(),
+				) {
+					Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+						NetworkCoverImage(entry.coverUrl, entry.title, null, Modifier.size(48.dp, 68.dp).clip(RoundedCornerShape(8.dp)))
+						Column(modifier = Modifier.weight(1f)) {
+							Text(entry.title, fontWeight = FontWeight.Bold, color = YoMiTsuColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+							Text("${entry.sourceTitle} • ${entry.lastChapterTitle ?: "Opened"}", fontSize = 12.sp, color = YoMiTsuColors.TextSecondary)
+						}
+					}
+				}
+			}
+		}
+
+		item {
+			Row(
+				modifier = Modifier.fillMaxWidth(),
+				horizontalArrangement = Arrangement.spacedBy(10.dp),
+			) {
+				Surface(
+					shape = RoundedCornerShape(14.dp),
+					color = YoMiTsuColors.Card,
+					border = BorderStroke(1.dp, YoMiTsuColors.Sakura.copy(alpha = 0.4f)),
+					modifier = Modifier.weight(1f).clickable { openExternalUrl(YOMITSU_SPONSORS_URL) },
+				) {
+					Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+						Icon(DesktopIcons.Heart, "Sponsor", tint = YoMiTsuColors.Sakura, modifier = Modifier.size(20.dp))
+						Column {
+							Text("Support YoMiTsu", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = YoMiTsuColors.TextPrimary)
+							Text("GitHub Sponsors", fontSize = 11.sp, color = YoMiTsuColors.TextMuted)
+						}
+					}
+				}
+				Surface(
+					shape = RoundedCornerShape(14.dp),
+					color = YoMiTsuColors.Card,
+					border = BorderStroke(1.dp, YoMiTsuColors.TelegramBlue.copy(alpha = 0.4f)),
+					modifier = Modifier.weight(1f).clickable { openExternalUrl(YOMITSU_TELEGRAM_URL) },
+				) {
+					Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+						Icon(DesktopIcons.Send, "Telegram", tint = YoMiTsuColors.TelegramBlue, modifier = Modifier.size(20.dp))
+						Column {
+							Text("Telegram Community", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = YoMiTsuColors.TextPrimary)
+							Text("Announcements & Help", fontSize = 11.sp, color = YoMiTsuColors.TextMuted)
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+@Composable
+private fun ExploreSplitPanel(
+	state: DesktopAppState,
+	isWide: Boolean,
+) {
+	val scope = rememberCoroutineScope()
+	val worldSources = remember(state.activeWorld) { DesktopParserBridge.sourcesForWorld(state.activeWorld) }
+	val accent = Color(state.activeWorld.accentHex)
+
+	Row(modifier = Modifier.fillMaxSize()) {
+		Column(modifier = Modifier.weight(if (isWide && state.selectedSeries != null) 0.56f else 1f).fillMaxHeight()) {
+			// Source chips row
+			Row(
+				modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
+				horizontalArrangement = Arrangement.spacedBy(8.dp),
+			) {
+				worldSources.take(28).forEach { src ->
+					val selected = state.selectedSource?.name == src.name
+					Surface(
+						shape = RoundedCornerShape(99.dp),
+						color = if (selected) accent.copy(alpha = 0.24f) else YoMiTsuColors.Card,
+						border = BorderStroke(1.dp, if (selected) accent else YoMiTsuColors.Border),
+						modifier = Modifier.clickable {
+							state.selectedSource = src
+							state.selectedSeries = null
+							scope.launch {
+								state.isLoadingCatalog = true
+								state.catalogError = null
+								val res = DesktopParserBridge.loadCatalog(src, state.searchQuery)
+								state.isLoadingCatalog = false
+								res.onSuccess { state.catalogItems = it }
+									.onFailure { state.catalogError = it.message ?: "Failed loading ${src.title}" }
+							}
+						},
+					) {
+						Text(
+							text = if (src.isBroken) "${src.title} (!)" else src.title,
+							fontSize = 11.5.sp,
+							fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+							color = if (selected) YoMiTsuColors.TextPrimary else YoMiTsuColors.TextSecondary,
+							modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+						)
+					}
+				}
+			}
+
+			Spacer(Modifier.height(6.dp))
+
+			when {
+				state.isLoadingCatalog -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+					Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+						CircularProgressIndicator(color = accent)
+						Text("Loading from ${state.selectedSource?.title ?: "source"}...", color = YoMiTsuColors.TextSecondary, fontSize = 13.sp)
+					}
+				}
+				state.catalogError != null -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+					Surface(shape = RoundedCornerShape(18.dp), color = YoMiTsuColors.Card, border = BorderStroke(1.dp, YoMiTsuColors.Sakura.copy(alpha = 0.4f))) {
+						Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+							Text("Source could not load", fontWeight = FontWeight.Bold, color = YoMiTsuColors.TextPrimary)
+							Text(state.catalogError!!, fontSize = 12.sp, color = YoMiTsuColors.TextMuted, textAlign = TextAlign.Center)
+							Button(
+								onClick = {
+									val src = state.selectedSource ?: return@Button
+									scope.launch {
+										state.isLoadingCatalog = true
+										state.catalogError = null
+										DesktopParserBridge.loadCatalog(src, state.searchQuery)
+											.onSuccess { state.catalogItems = it }
+											.onFailure { state.catalogError = it.message }
+										state.isLoadingCatalog = false
+									}
+								},
+								colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = YoMiTsuColors.Obsidian),
+							) { Text("Retry") }
+						}
+					}
+				}
+				state.catalogItems.isEmpty() -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+					Text(
+						text = "Select a source above to browse ${state.activeWorld.title} (${worldSources.size} JVM parsers ready).",
+						color = YoMiTsuColors.TextSecondary,
+						textAlign = TextAlign.Center,
+					)
+				}
+				else -> LazyVerticalGrid(
+					columns = GridCells.Adaptive(minSize = 152.dp),
+					contentPadding = PaddingValues(16.dp),
+					horizontalArrangement = Arrangement.spacedBy(12.dp),
+					verticalArrangement = Arrangement.spacedBy(12.dp),
+					modifier = Modifier.fillMaxSize(),
+				) {
+					items(state.catalogItems, key = { it.id }) { manga ->
+						val isSelected = state.selectedSeries?.id == manga.id
+						Surface(
+							shape = RoundedCornerShape(14.dp),
+							color = YoMiTsuColors.Card,
+							border = BorderStroke(if (isSelected) 2.dp else 1.dp, if (isSelected) accent else YoMiTsuColors.Border),
+							modifier = Modifier.clickable {
+								state.selectedSeries = manga
+								state.selectedSeriesDetails = manga
+								val src = state.selectedSource ?: return@clickable
+								scope.launch {
+									state.isLoadingDetails = true
+									DesktopParserBridge.loadDetails(src, manga).onSuccess {
+										state.selectedSeriesDetails = it
+									}
+									state.isLoadingDetails = false
+								}
+							},
+						) {
+							Column {
+								NetworkCoverImage(
+									url = manga.coverUrl,
+									title = manga.title,
+									referer = state.selectedSource?.let { runCatching { "https://${DesktopParserBridge.newParserInstance(it).domain}/" }.getOrNull() },
+									modifier = Modifier.fillMaxWidth().aspectRatio(0.72f).clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)),
+								)
+								Text(
+									text = manga.title,
+									fontSize = 12.5.sp,
+									fontWeight = FontWeight.SemiBold,
+									color = YoMiTsuColors.TextPrimary,
+									maxLines = 2,
+									overflow = TextOverflow.Ellipsis,
+									modifier = Modifier.padding(10.dp),
+								)
+							}
+						}
+					}
+				}
+			}
+		}
+
+		if (isWide && state.selectedSeries != null && state.selectedSource != null) {
+			Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(YoMiTsuColors.Border))
+			Box(modifier = Modifier.weight(0.44f).fillMaxHeight()) {
+				SeriesDetailPanel(
+					state = state,
+					manga = state.selectedSeriesDetails ?: state.selectedSeries!!,
+					source = state.selectedSource!!,
+					onBack = {
+						state.selectedSeries = null
+						state.selectedSeriesDetails = null
+					},
+				)
+			}
+		}
+	}
+}
+
+@Composable
+private fun SeriesDetailPanel(
+	state: DesktopAppState,
+	manga: Manga,
+	source: ParserMangaSource,
+	onBack: () -> Unit,
+) {
+	val scope = rememberCoroutineScope()
+	val accent = Color(state.activeWorld.accentHex)
+	val saved = state.library.any { it.id == manga.id && it.sourceName == source.name }
+	val chapters = manga.chapters.orEmpty()
+
+	Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+		Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+			IconButton(onClick = onBack) { Icon(DesktopIcons.Back, "Back", tint = YoMiTsuColors.TextPrimary) }
+			Text(manga.title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = YoMiTsuColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+		}
+		Spacer(Modifier.height(10.dp))
+		Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+			NetworkCoverImage(manga.largeCoverUrl ?: manga.coverUrl, manga.title, null, Modifier.size(104.dp, 148.dp).clip(RoundedCornerShape(12.dp)))
+			Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
+				Text(source.title, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = accent)
+				Text(manga.authors.joinToString(", ").ifBlank { "Unknown author" }, fontSize = 12.sp, color = YoMiTsuColors.TextSecondary)
+				manga.state?.let {
+					Text(it.name, fontSize = 11.sp, color = YoMiTsuColors.Emerald, fontWeight = FontWeight.Bold)
+				}
+				Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+					Button(
+						onClick = {
+							if (saved) {
+								state.library.removeAll { it.id == manga.id && it.sourceName == source.name }
+							} else {
+								state.library.add(
+									0,
+									SavedSeriesEntry(manga.id, source.name, source.title, state.activeWorld.id, manga.title, manga.url, manga.publicUrl, manga.coverUrl),
+								)
+							}
+						},
+						colors = ButtonDefaults.buttonColors(containerColor = if (saved) YoMiTsuColors.CardElevated else accent, contentColor = if (saved) YoMiTsuColors.TextPrimary else YoMiTsuColors.Obsidian),
+						shape = RoundedCornerShape(10.dp),
+						contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+					) {
+						Text(if (saved) "In Library" else "+ Library", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+					}
+					OutlinedButton(
+						onClick = { openExternalUrl(manga.publicUrl) },
+						shape = RoundedCornerShape(10.dp),
+						contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+					) {
+						Text("Browser", fontSize = 12.sp, color = YoMiTsuColors.TextSecondary)
+					}
+				}
+			}
+		}
+		if (!manga.description.isNullOrBlank()) {
+			Spacer(Modifier.height(10.dp))
+			Text(
+				manga.description!!.replace(Regex("<[^>]+>"), " ").trim(),
+				fontSize = 12.sp,
+				color = YoMiTsuColors.TextSecondary,
+				maxLines = 4,
+				overflow = TextOverflow.Ellipsis,
+			)
+		}
+		Spacer(Modifier.height(12.dp))
+		Text("Chapters / Episodes (${chapters.size})", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = YoMiTsuColors.TextPrimary)
+		Spacer(Modifier.height(6.dp))
+		if (state.isLoadingDetails && chapters.isEmpty()) {
+			Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
+				CircularProgressIndicator(color = accent, modifier = Modifier.size(24.dp))
+			}
+		} else {
+			LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
+				items(chapters, key = { it.id }) { ch ->
+					Surface(
+						shape = RoundedCornerShape(10.dp),
+						color = YoMiTsuColors.Card,
+						border = BorderStroke(1.dp, YoMiTsuColors.Border),
+						modifier = Modifier.fillMaxWidth().clickable {
+							state.history.removeAll { it.id == manga.id && it.sourceName == source.name }
+							state.history.add(
+								0,
+								SavedSeriesEntry(manga.id, source.name, source.title, state.activeWorld.id, manga.title, manga.url, manga.publicUrl, manga.coverUrl, ch.title ?: "Ch. ${ch.numberString() ?: "?"}"),
+							)
+							if (state.activeWorld.isVideoWorld) {
+								openExternalUrl(manga.publicUrl)
+							} else {
+								state.activeChapter = ch
+								state.readerPages = emptyList()
+								state.readerPageIndex = 0
+								state.readerError = null
+								scope.launch {
+									state.isLoadingPages = true
+									DesktopParserBridge.loadPages(source, ch)
+										.onSuccess { state.readerPages = it }
+										.onFailure { state.readerError = it.message ?: "Failed to load pages" }
+									state.isLoadingPages = false
+								}
+							}
+						},
+					) {
+						Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+							Text(
+								ch.title?.takeIf { it.isNotBlank() } ?: "Chapter ${ch.numberString() ?: "?"}",
+								fontSize = 12.5.sp,
+								color = YoMiTsuColors.TextPrimary,
+								maxLines = 1,
+								overflow = TextOverflow.Ellipsis,
+								modifier = Modifier.weight(1f),
+							)
+							Icon(if (state.activeWorld.isVideoWorld) DesktopIcons.Play else DesktopIcons.Next, "Open", tint = accent, modifier = Modifier.size(16.dp))
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+@Composable
+private fun DesktopReaderView(
+	state: DesktopAppState,
+	source: ParserMangaSource,
+	chapter: MangaChapter,
+	onToggleFullscreen: () -> Unit,
+) {
+	val accent = Color(state.activeWorld.accentHex)
+	val page = state.readerPages.getOrNull(state.readerPageIndex)
+	val resolvedUrl by produceState<String?>(initialValue = null, page?.id) {
+		value = if (page == null) null else DesktopParserBridge.resolvePageUrl(source, page).getOrNull()
+	}
+
+	Column(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+		if (!state.isFullscreen) {
+			Row(
+				modifier = Modifier.fillMaxWidth().background(YoMiTsuColors.Midnight.copy(alpha = 0.92f)).padding(horizontal = 12.dp, vertical = 8.dp),
+				verticalAlignment = Alignment.CenterVertically,
+				horizontalArrangement = Arrangement.spacedBy(8.dp),
+			) {
+				IconButton(onClick = { state.activeChapter = null }) { Icon(DesktopIcons.Back, "Close", tint = YoMiTsuColors.TextPrimary) }
+				Text(
+					chapter.title?.ifBlank { null } ?: "Chapter ${chapter.numberString() ?: "?"}",
+					fontWeight = FontWeight.Bold,
+					color = YoMiTsuColors.TextPrimary,
+					modifier = Modifier.weight(1f),
+					maxLines = 1,
+				)
+				Text(
+					if (state.readerPages.isEmpty()) "0 / 0" else "${state.readerPageIndex + 1} / ${state.readerPages.size}",
+					fontSize = 12.sp,
+					color = accent,
+					fontWeight = FontWeight.Bold,
+				)
+				Text("←/→ Space • F Fullscreen • Esc", fontSize = 11.sp, color = YoMiTsuColors.TextMuted)
+				IconButton(onClick = onToggleFullscreen) { Icon(DesktopIcons.Fullscreen, "Fullscreen", tint = YoMiTsuColors.TextPrimary) }
+			}
+		}
+
+		Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+			when {
+				state.isLoadingPages -> CircularProgressIndicator(color = accent)
+				state.readerError != null -> Text(state.readerError!!, color = YoMiTsuColors.Sakura)
+				resolvedUrl != null -> NetworkCoverImage(resolvedUrl, "Page ${state.readerPageIndex + 1}", null, Modifier.fillMaxSize(), ContentScale.Fit)
+				else -> Text("No page image loaded. Press Esc to return.", color = YoMiTsuColors.TextSecondary)
+			}
+			Row(modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+				OutlinedButton(onClick = { state.prevReaderPage() }, enabled = state.readerPageIndex > 0) {
+					Icon(DesktopIcons.Back, "Prev", tint = Color.White, modifier = Modifier.size(16.dp))
+					Text(" Prev", color = Color.White)
+				}
+				Button(
+					onClick = { state.nextReaderPage() },
+					enabled = state.readerPageIndex < state.readerPages.lastIndex,
+					colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = YoMiTsuColors.Obsidian),
+				) {
+					Text("Next ")
+					Icon(DesktopIcons.Next, "Next", modifier = Modifier.size(16.dp))
+				}
+			}
+		}
+	}
+}
+
+@Composable
+private fun LibraryPanel(state: DesktopAppState) {
+	val accent = Color(state.activeWorld.accentHex)
+	val filtered = state.library.filter { state.activeWorld == DesktopWorld.MAIN || it.worldId == state.activeWorld.id }
+	if (filtered.isEmpty()) {
+		Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+			Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+				Icon(DesktopIcons.Library, null, tint = accent, modifier = Modifier.size(34.dp))
+				Text("Your ${state.activeWorld.shortLabel} library is empty", fontWeight = FontWeight.Bold, color = YoMiTsuColors.TextPrimary)
+				Text("Tap + Library on any series in Explore to bookmark it here.", fontSize = 12.5.sp, color = YoMiTsuColors.TextMuted)
+			}
+		}
+		return
+	}
+	LazyVerticalGrid(
+		columns = GridCells.Adaptive(minSize = 152.dp),
+		contentPadding = PaddingValues(16.dp),
+		horizontalArrangement = Arrangement.spacedBy(12.dp),
+		verticalArrangement = Arrangement.spacedBy(12.dp),
+	) {
+		items(filtered, key = { "${it.sourceName}_${it.id}" }) { entry ->
+			Surface(
+				shape = RoundedCornerShape(14.dp),
+				color = YoMiTsuColors.Card,
+				border = BorderStroke(1.dp, YoMiTsuColors.Border),
+				modifier = Modifier.clickable { openExternalUrl(entry.publicUrl) },
+			) {
+				Column {
+					NetworkCoverImage(entry.coverUrl, entry.title, null, Modifier.fillMaxWidth().aspectRatio(0.72f))
+					Text(entry.title, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = YoMiTsuColors.TextPrimary, maxLines = 2, modifier = Modifier.padding(10.dp))
+				}
+			}
+		}
+	}
+}
+
+@Composable
+private fun SourcesPanel(state: DesktopAppState) {
+	val scope = rememberCoroutineScope()
+	val sources = remember(state.activeWorld) { DesktopParserBridge.sourcesForWorld(state.activeWorld) }
+	val accent = Color(state.activeWorld.accentHex)
+	LazyVerticalGrid(
+		columns = GridCells.Adaptive(minSize = 240.dp),
+		contentPadding = PaddingValues(16.dp),
+		horizontalArrangement = Arrangement.spacedBy(10.dp),
+		verticalArrangement = Arrangement.spacedBy(10.dp),
+	) {
+		items(sources, key = { it.name }) { src ->
+			Surface(
+				shape = RoundedCornerShape(14.dp),
+				color = YoMiTsuColors.Card,
+				border = BorderStroke(1.dp, if (src.isBroken) YoMiTsuColors.Sakura.copy(alpha = 0.35f) else YoMiTsuColors.Border),
+				modifier = Modifier.clickable {
+					state.selectedSource = src
+					state.activeTab = DesktopTab.EXPLORE
+					scope.launch {
+						state.isLoadingCatalog = true
+						state.catalogError = null
+						DesktopParserBridge.loadCatalog(src, "")
+							.onSuccess { state.catalogItems = it }
+							.onFailure { state.catalogError = it.message }
+						state.isLoadingCatalog = false
+					}
+				},
+			) {
+				Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+					Box(
+						modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(accent.copy(alpha = 0.2f)),
+						contentAlignment = Alignment.Center,
+					) {
+						Text(src.title.take(1).uppercase(), fontWeight = FontWeight.Black, color = accent)
+					}
+					Column(modifier = Modifier.weight(1f)) {
+						Text(src.title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = YoMiTsuColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+						Text("${src.mediaDomain.title} • ${src.locale.uppercase()}${if (src.isBroken) " • Broken" else ""}", fontSize = 11.sp, color = YoMiTsuColors.TextMuted)
+					}
+				}
+			}
+		}
+	}
+}
+
+@Composable
+private fun TrackerHubPanel(state: DesktopAppState) {
+	LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+		item {
+			Text("YoMiTsu Tracker • 7 Live Services", fontSize = 20.sp, fontWeight = FontWeight.Black, color = YoMiTsuColors.TextPrimary)
+			Text("Open any connected tracker platform directly from your desktop workspace.", fontSize = 12.5.sp, color = YoMiTsuColors.TextSecondary)
+		}
+		items(YOMITSU_TRACKERS) { tracker ->
+			val col = Color(tracker.accentHex)
+			Surface(
+				shape = RoundedCornerShape(16.dp),
+				color = YoMiTsuColors.Card,
+				border = BorderStroke(1.dp, col.copy(alpha = 0.45f)),
+				modifier = Modifier.fillMaxWidth().clickable { openExternalUrl(tracker.url) },
+			) {
+				Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+					Box(Modifier.size(40.dp).clip(CircleShape).background(col.copy(alpha = 0.2f)), contentAlignment = Alignment.Center) {
+						Text(tracker.name.take(1), color = col, fontWeight = FontWeight.Black, fontSize = 18.sp)
+					}
+					Column(Modifier.weight(1f)) {
+						Text(tracker.name, fontWeight = FontWeight.Bold, color = YoMiTsuColors.TextPrimary)
+						Text(tracker.subtitle, fontSize = 12.sp, color = YoMiTsuColors.TextSecondary)
+					}
+					Text("Open →", color = col, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+				}
+			}
+		}
+	}
+}
+
+@Composable
+private fun SettingsStudioPanel(state: DesktopAppState) {
+	val scope = rememberCoroutineScope()
+	val accent = Color(state.activeWorld.accentHex)
+	val splash = state.prefs.splash
+
+	LazyColumn(
+		contentPadding = PaddingValues(16.dp),
+		verticalArrangement = Arrangement.spacedBy(16.dp),
+		modifier = Modifier.fillMaxSize(),
+	) {
+		item {
+			Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+				Column {
+					Text("Splash Screen Studio", fontSize = 20.sp, fontWeight = FontWeight.Black, color = YoMiTsuColors.TextPrimary)
+					Text("15 animated 3D/4D cyber-cat launch presets synced across Desktop & Android", fontSize = 12.5.sp, color = YoMiTsuColors.TextSecondary)
+				}
+				Button(
+					onClick = { state.showSplash = true },
+					colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = YoMiTsuColors.Obsidian),
+				) { Text("Preview Now", fontWeight = FontWeight.Bold) }
+			}
+		}
+
+		item {
+			Surface(shape = RoundedCornerShape(18.dp), color = YoMiTsuColors.Card, border = BorderStroke(1.dp, YoMiTsuColors.Border)) {
+				Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+					Text("Duration: ${splash.durationSeconds}s", fontWeight = FontWeight.SemiBold, color = YoMiTsuColors.TextPrimary)
+					Slider(
+						value = splash.durationSeconds.toFloat(),
+						onValueChange = { state.persistPrefs(state.prefs.copy(splash = splash.copy(durationSeconds = it.toInt().coerceIn(6, 10)))) },
+						valueRange = 6f..10f,
+						steps = 3,
+						colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent),
+					)
+					SettingSwitchRow("Play splash on launch", splash.playOnLaunch, accent) {
+						state.persistPrefs(state.prefs.copy(splash = splash.copy(playOnLaunch = it)))
+					}
+					SettingSwitchRow("Ambient particles", splash.showParticles, accent) {
+						state.persistPrefs(state.prefs.copy(splash = splash.copy(showParticles = it)))
+					}
+					SettingSwitchRow("Purple cosmic glow", splash.showPurpleGlow, accent) {
+						state.persistPrefs(state.prefs.copy(splash = splash.copy(showPurpleGlow = it)))
+					}
+					SettingSwitchRow("Kinetic YoMiTsu title & captions", splash.showTitleTagline, accent) {
+						state.persistPrefs(state.prefs.copy(splash = splash.copy(showTitleTagline = it)))
+					}
+					SettingSwitchRow("Reduce motion", splash.reduceMotion, accent) {
+						state.persistPrefs(state.prefs.copy(splash = splash.copy(reduceMotion = it)))
+					}
+				}
+			}
+		}
+
+		item {
+			Text("Choose 3D Cyber-Cat Preset", fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = YoMiTsuColors.TextPrimary)
+		}
+
+		item {
+			Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+				DesktopSplashCatalog.presets.chunked(3).forEach { rowPresets ->
+					Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+						rowPresets.forEach { preset ->
+							val selected = splash.presetId == preset.id
+							val locked = preset.id in SPONSOR_EXCLUSIVE_SPLASH_IDS && !state.prefs.sponsorVerified
+							Surface(
+								shape = RoundedCornerShape(14.dp),
+								color = YoMiTsuColors.Card,
+								border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) Color(preset.accentHex) else YoMiTsuColors.Border),
+								modifier = Modifier.weight(1f).clickable {
+									if (locked) {
+										openExternalUrl(YOMITSU_SPONSORS_URL)
+									} else {
+										state.persistPrefs(state.prefs.copy(splash = splash.copy(presetId = preset.id)))
+									}
+								},
+							) {
+								Column {
+									Box(modifier = Modifier.fillMaxWidth().height(124.dp)) {
+										DesktopCyberCatMiniPreview(preset, Modifier.fillMaxSize())
+										if (selected) {
+											Box(
+												Modifier.align(Alignment.TopEnd).padding(6.dp).clip(RoundedCornerShape(8.dp)).background(Color(preset.accentHex)).padding(horizontal = 6.dp, vertical = 2.dp),
+											) {
+												Text("ACTIVE", fontSize = 9.sp, fontWeight = FontWeight.Black, color = Color.Black)
+											}
+										} else if (locked) {
+											Box(
+												Modifier.align(Alignment.TopEnd).padding(6.dp).clip(RoundedCornerShape(8.dp)).background(YoMiTsuColors.Gold).padding(horizontal = 6.dp, vertical = 2.dp),
+											) {
+												Text("SPONSOR", fontSize = 9.sp, fontWeight = FontWeight.Black, color = Color.Black)
+											}
+										}
+									}
+									Column(Modifier.padding(9.dp)) {
+										Text(preset.title, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = YoMiTsuColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+										Text(preset.ambientMode, fontSize = 10.sp, color = YoMiTsuColors.TextMuted)
+									}
+								}
+							}
+						}
+						repeat(3 - rowPresets.size) { Spacer(Modifier.weight(1f)) }
+					}
+				}
+			}
+		}
+
+		// Sponsor Hub
+		item {
+			Surface(shape = RoundedCornerShape(18.dp), color = YoMiTsuColors.Card, border = BorderStroke(1.dp, YoMiTsuColors.Sakura.copy(alpha = 0.45f))) {
+				Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+					Text("Support & GitHub Sponsors", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = YoMiTsuColors.TextPrimary)
+					Text("Verify your public GitHub username token-free via sponsors.json to unlock Sponsor-Exclusive 3D Cyber-Cat presets.", fontSize = 12.sp, color = YoMiTsuColors.TextSecondary)
+					Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+						OutlinedTextField(
+							value = state.sponsorInput,
+							onValueChange = { state.sponsorInput = it },
+							label = { Text("GitHub username", fontSize = 11.5.sp) },
+							singleLine = true,
+							modifier = Modifier.weight(1f),
+						)
+						Button(
+							onClick = {
+								scope.launch {
+									val res = DesktopParserBridge.verifyPublicSponsor(state.sponsorInput)
+									res.onSuccess { tier ->
+										if (tier != null) {
+											state.persistPrefs(state.prefs.copy(sponsorUsername = state.sponsorInput.trim(), sponsorVerified = true, sponsorTier = tier))
+											state.sponsorMessage = "Verified sponsor ($tier)!"
+										} else {
+											state.sponsorMessage = "Not found in public sponsors.json yet."
+										}
+									}.onFailure { state.sponsorMessage = "Verification failed: ${it.message}" }
+								}
+							},
+							colors = ButtonDefaults.buttonColors(containerColor = YoMiTsuColors.Sakura, contentColor = YoMiTsuColors.Obsidian),
+						) { Text("Verify", fontWeight = FontWeight.Bold) }
+					}
+					state.sponsorMessage?.let { Text(it, fontSize = 12.sp, color = YoMiTsuColors.Emerald) }
+					Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+						Button(onClick = { openExternalUrl(YOMITSU_SPONSORS_URL) }, colors = ButtonDefaults.buttonColors(containerColor = YoMiTsuColors.Sakura, contentColor = YoMiTsuColors.Obsidian)) {
+							Text("Become a Sponsor", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+						}
+						OutlinedButton(onClick = { openExternalUrl(YOMITSU_TELEGRAM_URL) }) {
+							Text("Join Telegram", color = YoMiTsuColors.TelegramBlue, fontSize = 12.sp)
+						}
+					}
+				}
+			}
+		}
+
+		// About & Updates
+		item {
+			Surface(shape = RoundedCornerShape(18.dp), color = YoMiTsuColors.Card, border = BorderStroke(1.dp, YoMiTsuColors.Border)) {
+				Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+					Text("About YoMiTsu Desktop v$YOMITSU_VERSION", fontWeight = FontWeight.Bold, color = YoMiTsuColors.TextPrimary)
+					Text("${DesktopParserBridge.allSources.size} JVM sources loaded • ${state.updateStatusText}", fontSize = 12.sp, color = YoMiTsuColors.TextSecondary)
+					Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+						OutlinedButton(onClick = {
+							scope.launch {
+								state.updateStatusText = "Checking GitHub Releases..."
+								DesktopParserBridge.checkLatestRelease()
+									.onSuccess { (tag, _) -> state.updateStatusText = "Latest release: $tag" }
+									.onFailure { state.updateStatusText = "Check failed (${it.message})" }
+							}
+						}) { Text("Check Updates", color = accent, fontSize = 12.sp) }
+						OutlinedButton(onClick = { openExternalUrl(YOMITSU_REPO_URL) }) { Text("GitHub Repo", color = YoMiTsuColors.TextSecondary, fontSize = 12.sp) }
+						OutlinedButton(onClick = { openExternalUrl(YOMITSU_WEBSITE_URL) }) { Text("Website", color = YoMiTsuColors.TextSecondary, fontSize = 12.sp) }
+					}
+				}
+			}
+		}
+	}
+}
+
+@Composable
+private fun PortalSwitcherOverlay(
+	state: DesktopAppState,
+	worldCounts: Map<DesktopWorld, Int>,
+	onDismiss: () -> Unit,
+) {
+	Box(
+		modifier = Modifier
+			.fillMaxSize()
+			.background(YoMiTsuColors.Obsidian.copy(alpha = 0.94f))
+			.clickable(onClick = onDismiss)
+			.padding(28.dp),
+	) {
+		Column(
+			modifier = Modifier.fillMaxSize().widthIn(max = 1080.dp).align(Alignment.Center),
+			verticalArrangement = Arrangement.spacedBy(18.dp),
+		) {
+			Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+				Column {
+					Text("YOMITSU MULTIVERSE PORTAL", fontSize = 11.sp, fontWeight = FontWeight.Black, color = YoMiTsuColors.Secondary, letterSpacing = 1.6.sp)
+					Text("Choose Your Isolated World", fontSize = 24.sp, fontWeight = FontWeight.Black, color = Color.White)
+				}
+				IconButton(onClick = onDismiss) { Icon(DesktopIcons.Close, "Close", tint = Color.White) }
+			}
+			LazyVerticalGrid(
+				columns = GridCells.Adaptive(minSize = 220.dp),
+				horizontalArrangement = Arrangement.spacedBy(14.dp),
+				verticalArrangement = Arrangement.spacedBy(14.dp),
+			) {
+				items(DesktopWorld.entries, key = { it.id }) { world ->
+					val wColor = Color(world.accentHex)
+					val portal = remember(world.portalResource) { world.portalResource?.let { DesktopResourceImages.load(it) } }
+					val avatar = remember(world.avatarResource) { DesktopResourceImages.load(world.avatarResource) }
+					Surface(
+						shape = RoundedCornerShape(20.dp),
+						color = YoMiTsuColors.Card,
+						border = BorderStroke(if (state.activeWorld == world) 2.dp else 1.dp, wColor.copy(alpha = if (state.activeWorld == world) 0.95f else 0.45f)),
+						modifier = Modifier.height(210.dp).clickable { state.switchWorld(world) },
+					) {
+						Box(Modifier.fillMaxSize()) {
+							if (portal != null) {
+								Image(portal, world.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+							} else {
+								Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(world.bgTopHex), wColor.copy(alpha = 0.25f)))))
+							}
+							Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, YoMiTsuColors.Obsidian.copy(alpha = 0.92f)))))
+							Column(Modifier.align(Alignment.BottomStart).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+								Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+									if (avatar != null) Image(avatar, null, Modifier.size(28.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+									Text(world.title, fontWeight = FontWeight.Black, fontSize = 15.sp, color = Color.White, maxLines = 1)
+								}
+								Text(world.badge, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = wColor)
+								Text(
+									if (world == DesktopWorld.TRACKER) "MAL • AniList • Kitsu • ComicK • +3" else "${worldCounts[world] ?: 0} sources isolated",
+									fontSize = 11.sp,
+									color = YoMiTsuColors.TextSecondary,
+								)
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+@Composable
+private fun SettingSwitchRow(label: String, checked: Boolean, accent: Color, onCheckedChange: (Boolean) -> Unit) {
+	Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+		Text(label, fontSize = 13.sp, color = YoMiTsuColors.TextPrimary)
+		Switch(
+			checked = checked,
+			onCheckedChange = onCheckedChange,
+			colors = SwitchDefaults.colors(checkedThumbColor = YoMiTsuColors.Obsidian, checkedTrackColor = accent),
+		)
+	}
+}
+
+@Composable
+private fun PillActionButton(icon: ImageVector, label: String, containerColor: Color, contentColor: Color, onClick: () -> Unit) {
+	Surface(
+		shape = RoundedCornerShape(12.dp),
+		color = containerColor,
+		border = BorderStroke(1.dp, contentColor.copy(alpha = 0.35f)),
+		modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+	) {
+		Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+			Icon(icon, label, tint = contentColor, modifier = Modifier.size(16.dp))
+			Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = contentColor, maxLines = 1)
+		}
+	}
+}
+
+@Composable
+private fun NetworkCoverImage(
+	url: String?,
+	title: String,
+	referer: String?,
+	modifier: Modifier = Modifier,
+	contentScale: ContentScale = ContentScale.Crop,
+) {
+	val bitmap by produceState<ImageBitmap?>(initialValue = null, url) {
+		if (!url.isNullOrBlank()) {
+			val bytes = DesktopParserBridge.fetchImageBytes(url, referer)
+			value = bytes?.let { DesktopResourceImages.decodeBytes(it) }
+		}
+	}
+	Box(modifier = modifier.background(YoMiTsuColors.CardElevated), contentAlignment = Alignment.Center) {
+		if (bitmap != null) {
+			Image(bitmap!!, title, contentScale = contentScale, modifier = Modifier.fillMaxSize())
+		} else {
+			Text(title.take(2).uppercase(), fontWeight = FontWeight.Black, fontSize = 14.sp, color = YoMiTsuColors.TextMuted)
+		}
+	}
+}
+
+private fun tabIcon(tab: DesktopTab): ImageVector = when (tab) {
+	DesktopTab.HOME -> DesktopIcons.History
+	DesktopTab.EXPLORE -> DesktopIcons.Explore
+	DesktopTab.LIBRARY -> DesktopIcons.Library
+	DesktopTab.SOURCES -> DesktopIcons.Sources
+	DesktopTab.SETTINGS -> DesktopIcons.Settings
+}

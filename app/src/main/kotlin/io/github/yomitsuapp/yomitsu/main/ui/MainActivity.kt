@@ -206,6 +206,8 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 
 	private var pendingStartupAnim: StartupAnimationEntry? = null
 	private var pendingUpdateModal: AppVersion? = null
+	private var deferredNotificationPermissionRequest: Boolean = false
+	private var hasRequestedNotificationsPermission: Boolean = false
 	@Volatile
 	private var isFirstSplashFrameDrawn: Boolean = false
 
@@ -639,6 +641,10 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 						isFirstSplashFrameDrawn = true
 						pendingStartupAnim = null
 						renderMainOverlays()
+						if (deferredNotificationPermissionRequest) {
+							deferredNotificationPermissionRequest = false
+							window.decorView.post { maybeRequestNotificationsPermission() }
+						}
 					},
 				)
 				showGlobalOnboarding -> GlobalOnboardingOverlay(
@@ -1024,7 +1030,11 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 			}
 			withResumed {
 				MangaPrefetchService.prefetchLast(this@MainActivity)
-				requestNotificationsPermission()
+				if (pendingStartupAnim != null) {
+					deferredNotificationPermissionRequest = true
+				} else {
+					maybeRequestNotificationsPermission()
+				}
 				startService(Intent(this@MainActivity, LocalIndexUpdateService::class.java))
 				startService(Intent(this@MainActivity, PeriodicalBackupService::class.java))
 			}
@@ -1077,6 +1087,12 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 		adjustFabVisibility(isSearchOpened = isOpened)
 		bottomNav?.showOrHide(!isOpened)
 		updateContainerBottomMargin()
+	}
+
+	private fun maybeRequestNotificationsPermission() {
+		if (hasRequestedNotificationsPermission || isFinishing || isDestroyed) return
+		hasRequestedNotificationsPermission = true
+		requestNotificationsPermission()
 	}
 
 	private fun requestNotificationsPermission() {

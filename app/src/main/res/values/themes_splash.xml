@@ -3,8 +3,120 @@
 	<style name="Theme.YoMiTsu.Splash" parent="Theme.SplashScreen">
 		<item name="android:windowBackground">#07060E</item>
 		<item name="windowSplashScreenBackground">#07060E</item>
-		<item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_cybercat_os</item>
+		<item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_digital_neko</item>
 		<item name="windowSplashScreenIconBackgroundColor">#07060E</item>
 		<item name="postSplashScreenTheme">@style/Theme.YoMiTsu</item>
+	</style>
+
+	<style name="Theme.YoMiTsu.Splash.DigitalNeko" parent="Theme.YoMiTsu.Splash">
+		<item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_digital_neko</item>
+	</style>
+	<style name="Theme.YoMiTsu.Splash.YoMiTsuCrest" parent="Theme.YoMiTsu.Splash">
+		<item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_alias_yo_mi_tsu_crest</item>
+	</style>
+	<style name="Theme.YoMiTsu.Splash.LaptopPeek" parent="Theme.YoMiTsu.Splash">
+		<item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_alias_laptop_peek</item>
+	</style>
+	<style name="Theme.YoMiTsu.Splash.PortalNeko" parent="Theme.YoMiTsu.Splash">
+		<item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_alias_portal_neko</item>
+	</style>
+	<style name="Theme.YoMiTsu.Splash.CozyLaptop" parent="Theme.YoMiTsu.Splash">
+		<item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_alias_cozy_laptop</item>
+	</style>
+	<style name="Theme.YoMiTsu.Splash.MidnightReader" parent="Theme.YoMiTsu.Splash">
+		<item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_alias_midnight_reader</item>
+	</style>
+	<style name="Theme.YoMiTsu.Splash.MangaCompanion" parent="Theme.YoMiTsu.Splash">
+		<item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_alias_manga_companion</item>
+	</style>
+	<style name="Theme.YoMiTsu.Splash.ScholarNeko" parent="Theme.YoMiTsu.Splash">
+		<item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_alias_scholar_neko</item>
+	</style>
+	<style name="Theme.YoMiTsu.Splash.BookmarkCat" parent="Theme.YoMiTsu.Splash">
+		<item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_alias_bookmark_cat</item>
+	</style>
+	<style name="Theme.YoMiTsu.Splash.SakuraReader" parent="Theme.YoMiTsu.Splash">
+		<item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_alias_sakura_reader</item>
+	</style>
+	<style name="Theme.YoMiTsu.Splash.LibraryNeko" parent="Theme.YoMiTsu.Splash">
+		<item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_alias_library_neko</item>
+	</style>
+	<style name="Theme.YoMiTsu.Splash.BookHeart" parent="Theme.YoMiTsu.Splash">
+		<item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_alias_book_heart</item>
+	</style>
+	<style name="Theme.YoMiTsu.Splash.BookNap" parent="Theme.YoMiTsu.Splash">
+		<item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_alias_book_nap</item>
+	</style>
+	<style name="Theme.YoMiTsu.Splash.MelodyBooks" parent="Theme.YoMiTsu.Splash">
+		<item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_alias_melody_books</item>
+	</style>
+	<style name="Theme.YoMiTsu.Splash.NightStreamer" parent="Theme.YoMiTsu.Splash">
+		<item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_alias_night_streamer</item>
+	</style>
+	<style name="Theme.YoMiTsu.Splash.CinematicNeko" parent="Theme.YoMiTsu.Splash">
+		<item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_alias_cinematic_neko</item>
+	</style>
+	<style name="Theme.YoMiTsu.Splash.DramaNight" parent="Theme.YoMiTsu.Splash">
+		<item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_alias_drama_night</item>
+	</style>
+	<style name="Theme.YoMiTsu.Splash.GamerNeko" parent="Theme.YoMiTsu.Splash">
+		<item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_alias_gamer_neko</item>
+	</style>
+	<style name="Theme.YoMiTsu.Splash.AudioNeko" parent="Theme.YoMiTsu.Splash">
+		<item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_alias_audio_neko</item>
+	</style>
+	<style name="Theme.YoMiTsu.Splash.PopcornNeko" parent="Theme.YoMiTsu.Splash">
+		<item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_alias_popcorn_neko</item>
+	</style>
+	<style name="Theme.YoMiTsu.Splash.ClapperNeko" parent="Theme.YoMiTsu.Splash">
+		<item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_alias_clapper_neko</item>
+	</style>
+	<style name="Theme.YoMiTsu.Splash.LoFiNeko" parent="Theme.YoMiTsu.Splash">
+		<item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_alias_lo_fi_neko</item>
+	</style>
+	<style name="Theme.YoMiTsu.Splash.PocketNeko" parent="Theme.YoMiTsu.Splash">
+		<item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_alias_pocket_neko</item>
+	</style>
+	<style name="Theme.YoMiTsu.Splash.TabletCompanion" parent="Theme.YoMiTsu.Splash">
+		<item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_alias_tablet_companion</item>
+	</style>
+	<style name="Theme.YoMiTsu.Splash.BeanbagNeko" parent="Theme.YoMiTsu.Splash">
+		<item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_alias_beanbag_neko</item>
+	</style>
+	<style name="Theme.YoMiTsu.Splash.PawPhone" parent="Theme.YoMiTsu.Splash">
+		<item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_alias_paw_phone</item>
+	</style>
+	<style name="Theme.YoMiTsu.Splash.HoodieScroll" parent="Theme.YoMiTsu.Splash">
+		<item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_alias_hoodie_scroll</item>
+	</style>
+	<style name="Theme.YoMiTsu.Splash.StylusNeko" parent="Theme.YoMiTsu.Splash">
+		<item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_alias_stylus_neko</item>
+	</style>
+	<style name="Theme.YoMiTsu.Splash.MoonlightDream" parent="Theme.YoMiTsu.Splash">
+		<item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_alias_moonlight_dream</item>
+	</style>
+	<style name="Theme.YoMiTsu.Splash.ShrineNeko" parent="Theme.YoMiTsu.Splash">
+		<item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_alias_shrine_neko</item>
+	</style>
+	<style name="Theme.YoMiTsu.Splash.WindowNeko" parent="Theme.YoMiTsu.Splash">
+		<item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_alias_window_neko</item>
+	</style>
+	<style name="Theme.YoMiTsu.Splash.CloudDream" parent="Theme.YoMiTsu.Splash">
+		<item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_alias_cloud_dream</item>
+	</style>
+	<style name="Theme.YoMiTsu.Splash.PagodaMoon" parent="Theme.YoMiTsu.Splash">
+		<item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_alias_pagoda_moon</item>
+	</style>
+	<style name="Theme.YoMiTsu.Splash.SakuraCrescent" parent="Theme.YoMiTsu.Splash">
+		<item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_alias_sakura_crescent</item>
+	</style>
+	<style name="Theme.YoMiTsu.Splash.BlossomOrbit" parent="Theme.YoMiTsu.Splash">
+		<item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_alias_blossom_orbit</item>
+	</style>
+	<style name="Theme.YoMiTsu.Splash.NeonNeko" parent="Theme.YoMiTsu.Splash">
+		<item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_alias_neon_neko</item>
+	</style>
+	<style name="Theme.YoMiTsu.Splash.SilentNight" parent="Theme.YoMiTsu.Splash">
+		<item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_alias_silent_night</item>
 	</style>
 </resources>
