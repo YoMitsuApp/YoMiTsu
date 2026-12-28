@@ -252,6 +252,7 @@ fun YoMiTsuDesktopRoot(
 				val isCompact = maxWidth < 600.dp
 				val isMedium = maxWidth in 600.dp..1023.dp
 				val isExpanded = maxWidth >= 1024.dp
+				val showSplit = maxWidth >= 840.dp
 
 				if (state.activeChapter != null && state.selectedSource != null) {
 					DesktopReaderView(
@@ -311,7 +312,6 @@ fun YoMiTsuDesktopRoot(
 									},
 									label = "desktopWorldTabTransition",
 								) { (world, tab, _) ->
-									val showSplit = maxWidth >= 840.dp
 									when {
 										state.selectedSeries != null && !showSplit -> {
 											SeriesDetailPanel(
