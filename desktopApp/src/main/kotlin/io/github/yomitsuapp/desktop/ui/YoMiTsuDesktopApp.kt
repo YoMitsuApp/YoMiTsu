@@ -751,9 +751,9 @@ private fun HomeHistoryPanel(
 								onClick = { state.activeTab = DesktopTab.EXPLORE },
 								colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = YoMiTsuColors.Obsidian),
 								shape = RoundedCornerShape(12.dp),
-								contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+								contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
 							) {
-								Text("Browse ${worldCounts[world] ?: 0} Sources", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+								Text("Explore (${worldCounts[world] ?: 0})", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
 							}
 							OutlinedButton(
 								onClick = { state.showSplash = true },
@@ -761,7 +761,7 @@ private fun HomeHistoryPanel(
 								border = BorderStroke(1.dp, accent.copy(alpha = 0.6f)),
 								contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
 							) {
-								Text("Play 3D Splash", fontSize = 12.sp, color = YoMiTsuColors.TextPrimary)
+								Text("3D Splash", fontSize = 12.sp, color = YoMiTsuColors.TextPrimary, maxLines = 1)
 							}
 						}
 					}

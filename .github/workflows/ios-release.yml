@@ -22,8 +22,8 @@ concurrency:
 
 jobs:
   build-ios:
-    name: Build Universal iPhone & iPadOS IPA (macos-latest)
-    runs-on: macos-latest
+    name: Build Universal iPhone & iPadOS IPA (macos-15)
+    runs-on: macos-15
     timeout-minutes: 40
     steps:
       - name: Checkout YoMiTsu
@@ -49,7 +49,7 @@ jobs:
       - name: Publish yomitsu-parsers-kmp (JVM + iosArm64 + iosSimulatorArm64)
         working-directory: yomitsu-parsers
         run: |
-          ./gradlew --no-daemon -p kmp test jvmTest publishToMavenLocal || ./gradlew --no-daemon -p kmp jvmTest publishToMavenLocal
+          ./gradlew --no-daemon -p kmp jvmTest publishToMavenLocal
 
       - name: Link Compose Multiplatform iOS/iPadOS Frameworks
         working-directory: YoMiTsu
