@@ -50,6 +50,18 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+          gradle-home-cache-cleanup: true
+
+      - name: Cache Kotlin/Native Compiler & LLVM Toolchains (~/.konan)
+        uses: actions/cache@v4
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ runner.arch }}-kt2.2.10-${{ hashFiles('YoMiTsu/iosApp/build.gradle.kts', 'yomitsu-parsers/kmp/build.gradle.kts') }}
+          restore-keys: |
+            konan-${{ runner.os }}-${{ runner.arch }}-kt2.2.10-
+            konan-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Publish yomitsu-parsers-kmp (JVM + iosArm64 + iosSimulatorArm64)
         working-directory: yomitsu-parsers
