@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="https://raw.githubusercontent.com/YoMitsuApp/.github/main/assets/yomitsu_logo.png" width="136" height="136" alt="YoMiTsu 3D Cyber-Cat Logo" />
+  <img src="https://raw.githubusercontent.com/YoMitsuApp/.github/main/assets/yomitsu-app-logo.png" width="136" height="136" alt="YoMiTsu Digital Neko App Logo" />
   <h1>YoMiTsu (ヨミツ) — <code>v5.2.0</code></h1>
   <h3><em>Read • Watch • Track • Discuss • Report — Pure Kotlin</em></h3>
   <p>Unified pure-Kotlin native Android platform for <b>Comics, Novels, Anime, Donghua, Dramas &amp; Tracking</b> (GPL-3.0) by <b>Amit Kushwaha</b>.</p>
