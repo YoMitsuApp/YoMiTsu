@@ -93,7 +93,7 @@ jobs:
         run: |
           mkdir -p desktop-out
           VER="${TAG}"
-          if [[ "${VER}" != v* ]]; then VER="v5.1.0"; fi
+          if [[ "${VER}" != v* ]]; then VER="v5.2.0"; fi
           ./gradlew --no-daemon -p desktopApp createDistributable
           tar -czf "desktop-out/YoMiTsu-linux-x64-${VER}.tar.gz" -C desktopApp/build/compose/binaries/main/app YoMiTsu
           ./gradlew --no-daemon -p desktopApp packageDeb || echo "packageDeb optional fallback skipped"
@@ -110,7 +110,7 @@ jobs:
           TAG: ${{ inputs.release_tag || github.ref_name }}
         run: |
           New-Item -ItemType Directory -Force -Path desktop-out | Out-Null
-          $ver = if ($env:TAG -like 'v*') { $env:TAG } else { 'v5.1.0' }
+          $ver = if ($env:TAG -like 'v*') { $env:TAG } else { 'v5.2.0' }
           .\gradlew.bat --no-daemon -p desktopApp createDistributable
           Compress-Archive -Path desktopApp/build/compose/binaries/main/app/YoMiTsu/* -DestinationPath "desktop-out/YoMiTsu-windows-x64-$ver.zip" -Force
           try {
@@ -130,7 +130,7 @@ jobs:
         run: |
           mkdir -p desktop-out
           VER="${TAG}"
-          if [[ "${VER}" != v* ]]; then VER="v5.1.0"; fi
+          if [[ "${VER}" != v* ]]; then VER="v5.2.0"; fi
           ./gradlew --no-daemon -p desktopApp createDistributable
           ditto -c -k --sequesterRsrc --keepParent desktopApp/build/compose/binaries/main/app/YoMiTsu.app "desktop-out/YoMiTsu-macos-arm64-${VER}.zip"
           ./gradlew --no-daemon -p desktopApp packageDmg || echo "packageDmg optional fallback skipped"

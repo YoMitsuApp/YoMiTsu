@@ -68,8 +68,8 @@ android {
 		applicationId 'io.github.yomitsuapp.yomitsu'
 		minSdk = 23
 		targetSdk = 37
-		versionCode = 5010
-        versionName = '5.1.0'
+		versionCode = 5020
+        versionName = '5.2.0'
 		generatedDensities = []
 		ndk {
 			// ARM only. x86 and x86_64 devices - Intel Chromebooks, emulators, BlueStacks - run these

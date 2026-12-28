@@ -250,6 +250,17 @@ fun DesktopSplashOverlay(
 					1.0f to bgBottom.copy(alpha = 0.97f),
 				),
 			)
+			// Smooth horizontal vignette blending portrait hero edges seamlessly into widescreen #07060E
+			drawRect(
+				brush = Brush.horizontalGradient(
+					0.0f to bgBottom.copy(alpha = 0.96f),
+					0.24f to bgBottom.copy(alpha = 0.62f),
+					0.36f to Color.Transparent,
+					0.64f to Color.Transparent,
+					0.76f to bgBottom.copy(alpha = 0.62f),
+					1.0f to bgBottom.copy(alpha = 0.96f),
+				),
+			)
 			if (hasSwitch && progress in 0.41f..0.58f) {
 				val bt = ((progress - 0.41f) / 0.17f).coerceIn(0f, 1f)
 				val alpha = (1f - bt) * 0.9f

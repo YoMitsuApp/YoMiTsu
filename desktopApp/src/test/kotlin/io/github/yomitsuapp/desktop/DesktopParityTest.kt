@@ -21,7 +21,7 @@ class DesktopParityTest {
 		assertEquals(7, YOMITSU_TRACKERS.size)
 		assertEquals("https://t.me/+ZmskPRQo9RFmMTI1", YOMITSU_TELEGRAM_URL)
 		assertEquals("https://github.com/sponsors/OneShadowAK", YOMITSU_SPONSORS_URL)
-		assertEquals("5.1.0", YOMITSU_VERSION)
+		assertEquals("5.2.0", YOMITSU_VERSION)
 	}
 
 	@Test

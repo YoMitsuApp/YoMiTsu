@@ -193,6 +193,41 @@ object ReleaseNotesHelper {
 
 	val bundledReleases: List<ReleaseNotesEntry> = listOf(
 		ReleaseNotesEntry(
+			version = "v5.2.0",
+			tagName = "v5.2.0",
+			codename = "Post-Splash Gate, Multi-Device Guides & iPadOS/iOS Phase 3",
+			publishedDate = "2026-12-28",
+			htmlUrl = "${REPO_RELEASE_BASE}v5.2.0",
+			iconRes = R.drawable.ic_emblem_main,
+			sections = listOf(
+				ReleaseSection(
+					title = "New Features",
+					kind = ReleaseSectionKind.NEW_FEATURES,
+					items = listOf(
+						"Phase 3 iPadOS & iOS Universal support (iosArm64 & iosSimulatorArm64): added yomitsu-parsers-kmp (Darwin NSURLSession + 1,443 indexed sources + live MangaDex/AniList) and Compose Multiplatform iosApp (.ipa & simulator .app.zip).",
+						"Added How to Download & Install guides (Android + Play Protect/Obtainium, Windows, macOS, Linux, iPadOS/iOS) across Org Overview, Repo, Profile & interactive tabbed Download Hub on oneshadowak.github.io.",
+						"Added reassuring Google Play Protect verification dialog and inline note inside AppUpdateActivity before launching APK updates.",
+					),
+				),
+				ReleaseSection(
+					title = "Bug Fixes",
+					kind = ReleaseSectionKind.BUG_FIXES,
+					items = listOf(
+						"Centralized MainPanelReadinessGate in MainActivity strictly blocking POST_NOTIFICATIONS until StartupAnimationOverlay fully exits, Main Panel is visibly resumed, and a 350ms settle delay finishes.",
+						"Desktop polish: fixed '1 source' singular grammar and added smooth horizontal #07060E widescreen vignette edges around the portrait 3D cyber-cat splash.",
+					),
+				),
+				ReleaseSection(
+					title = "Security & Performance",
+					kind = ReleaseSectionKind.SECURITY_PERF,
+					items = listOf(
+						"Additive KMP layout keeps Android :app, Room schemas, backup formats, :desktopApp & JVM :yomitsu-parsers extractors 100% untouched.",
+						"Automated Android, Desktop (Linux/Windows/macOS) & iOS/iPadOS builds with unified SHA256SUMS.txt.",
+					),
+				),
+			),
+		),
+		ReleaseNotesEntry(
 			version = "v5.1.0",
 			tagName = "v5.1.0",
 			codename = "Dynamic App-Icon Splash Sync & Full-Parity Desktop App",

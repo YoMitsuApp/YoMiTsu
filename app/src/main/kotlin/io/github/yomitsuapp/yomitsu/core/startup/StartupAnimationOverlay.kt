@@ -38,7 +38,9 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -111,6 +113,7 @@ fun StartupAnimationOverlay(
 	onFirstFrameDrawn: () -> Unit = {},
 	onFinished: () -> Unit,
 ) {
+	val scope = rememberCoroutineScope()
 	val totalMs = remember(config.durationSeconds, config.reduceMotion) {
 		if (config.reduceMotion) 1400 else (config.durationSeconds.coerceIn(6, 10) * 1000)
 	}
@@ -173,7 +176,10 @@ fun StartupAnimationOverlay(
 				onClick = {
 					if (!skipped) {
 						skipped = true
-						onFinished()
+						scope.launch {
+							exitAlpha.animateTo(0f, animationSpec = tween(durationMillis = 140, easing = LinearEasing))
+							onFinished()
+						}
 					}
 				},
 			),

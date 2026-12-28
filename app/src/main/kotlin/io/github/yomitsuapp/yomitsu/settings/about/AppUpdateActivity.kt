@@ -18,6 +18,7 @@ import androidx.core.text.buildSpannedString
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import dagger.hilt.android.AndroidEntryPoint
 import io.noties.markwon.Markwon
@@ -75,11 +76,7 @@ class AppUpdateActivity : BaseActivity<ActivityAppUpdateBinding>(), View.OnClick
 		viewModel.downloadState.observe(this, ::onDownloadStateChanged)
 		viewModel.onError.observeEvent(this, ::onError)
 		viewModel.onDownloadDone.observeEvent(this) { intent ->
-			try {
-				startActivity(intent)
-			} catch (e: ActivityNotFoundException) {
-				e.printStackTraceDebug()
-			}
+			showPlayProtectNoteAndLaunchInstaller(intent)
 		}
 	}
 
@@ -136,6 +133,9 @@ class AppUpdateActivity : BaseActivity<ActivityAppUpdateBinding>(), View.OnClick
 				append(getString(R.string.size_s, FileSize.BYTES.format(this@AppUpdateActivity, version.apkSize)))
 				appendLine()
 				appendLine()
+				append("Note: If Google Play Protect shows \"App scan recommended\" when installing this official GitHub Release APK, tap Scan app (~5 seconds) to verify the signature cleanly.")
+				appendLine()
+				appendLine()
 				append(markwon.toMarkdown(formattedMarkdown))
 			}
 		}
@@ -144,11 +144,7 @@ class AppUpdateActivity : BaseActivity<ActivityAppUpdateBinding>(), View.OnClick
 
 	private fun doUpdate() {
 		viewModel.installIntent.value?.let { intent ->
-			try {
-				startActivity(intent)
-			} catch (e: Exception) {
-				onError(e)
-			}
+			showPlayProtectNoteAndLaunchInstaller(intent)
 			return
 		}
 		if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
@@ -156,6 +152,25 @@ class AppUpdateActivity : BaseActivity<ActivityAppUpdateBinding>(), View.OnClick
 		} else {
 			viewModel.startDownload()
 		}
+	}
+
+	private fun showPlayProtectNoteAndLaunchInstaller(intent: Intent) {
+		MaterialAlertDialogBuilder(this)
+			.setTitle("Google Play Protect Verification")
+			.setMessage(
+				"Because YoMiTsu is distributed directly via GitHub Releases rather than the Play Store, " +
+					"Google Play Protect may prompt \"App scan recommended\" on first install.\n\n" +
+					"Tap Scan app (~5 seconds) to verify our official release signature safely, then continue installing.",
+			)
+			.setPositiveButton("Install Update") { _, _ ->
+				try {
+					startActivity(intent)
+				} catch (e: Exception) {
+					if (e is ActivityNotFoundException) e.printStackTraceDebug() else onError(e)
+				}
+			}
+			.setNegativeButton(android.R.string.cancel, null)
+			.show()
 	}
 
 	private fun openInBrowser() {

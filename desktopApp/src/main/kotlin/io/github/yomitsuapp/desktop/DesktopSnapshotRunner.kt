@@ -88,5 +88,29 @@ fun main(args: Array<String>) {
 		state = DesktopAppState(initialShowSplash = false, initialWorld = DesktopWorld.MAIN, initialTab = DesktopTab.HOME, preloadLiveCatalog = false),
 	)
 
-	println("All 5 headless desktop snapshots written to ${outDir.absolutePath}")
+	// 6. iPad Pro Portrait (1024x1366) — adaptive side drawer / rail + multi-column grid
+	renderPng(
+		width = 1024,
+		height = 1366,
+		outFile = File(outDir, "ipad_pro_portrait_1024x1366.png"),
+		state = DesktopAppState(initialShowSplash = false, initialWorld = DesktopWorld.COMIC, initialTab = DesktopTab.SOURCES, preloadLiveCatalog = false),
+	)
+
+	// 7. iPad Pro Landscape (1366x1024) — full expanded drawer + 8-world hub
+	renderPng(
+		width = 1366,
+		height = 1024,
+		outFile = File(outDir, "ipad_pro_landscape_1366x1024.png"),
+		state = DesktopAppState(initialShowSplash = false, initialWorld = DesktopWorld.MAIN, initialTab = DesktopTab.HOME, preloadLiveCatalog = false),
+	)
+
+	// 8. iPhone Compact (393x852) — floating bottom nav
+	renderPng(
+		width = 393,
+		height = 852,
+		outFile = File(outDir, "iphone_393x852.png"),
+		state = DesktopAppState(initialShowSplash = false, initialWorld = DesktopWorld.MAIN, initialTab = DesktopTab.HOME, preloadLiveCatalog = false),
+	)
+
+	println("All 8 headless desktop/tablet/phone snapshots written to ${outDir.absolutePath}")
 }

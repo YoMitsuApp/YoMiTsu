@@ -101,16 +101,45 @@ class SplashAliasAndNotificationTest {
 	}
 
 	@Test
-	fun `MainActivity defers POST_NOTIFICATIONS until after StartupAnimationOverlay finishes`() {
+	fun `MainActivity defers POST_NOTIFICATIONS strictly via MainPanelReadinessGate`() {
 		val root = locateProjectRoot()
 		val mainActivity = File(root, "app/src/main/kotlin/io/github/yomitsuapp/yomitsu/main/ui/MainActivity.kt").readText()
-		assertTrue(mainActivity.contains("deferredNotificationPermissionRequest"))
-		assertTrue(mainActivity.contains("if (pendingStartupAnim != null) {\n\t\t\t\t\tdeferredNotificationPermissionRequest = true"))
-		assertTrue(mainActivity.contains("maybeRequestNotificationsPermission()"))
+		assertTrue(mainActivity.contains("MainPanelReadinessGate()"))
+		assertTrue(mainActivity.contains("onSplashCompletelyDismissed()"))
+		assertTrue(mainActivity.contains("delay(350L)"))
+		assertTrue(mainActivity.contains("consumeIfReadyForNotificationPrompt()"))
 		assertTrue(
-			"onFirstStart must not invoke requestNotificationsPermission() unconditionally while splash plays",
+			"onFirstStart must not invoke requestNotificationsPermission() directly",
 			!mainActivity.contains("MangaPrefetchService.prefetchLast(this@MainActivity)\n\t\t\t\trequestNotificationsPermission()"),
 		)
+	}
+
+	@Test
+	fun `MainPanelReadinessGate blocks prompts until splash exits and main panel resumes`() {
+		val gate = io.github.yomitsuapp.yomitsu.core.startup.MainPanelReadinessGate()
+		gate.onSplashShown()
+		gate.onMainPanelResumed()
+		gate.requestNotificationPromptWhenReady()
+
+		assertFalse("Must stay blocked while splash overlay is visible", gate.isMainPanelReadyForPrompts)
+		assertFalse("Must not consume while splash is visible", gate.consumeIfReadyForNotificationPrompt())
+
+		gate.onMainPanelPaused()
+		gate.onSplashCompletelyDismissed()
+		assertFalse("Must stay blocked while paused", gate.consumeIfReadyForNotificationPrompt())
+
+		gate.onMainPanelResumed()
+		assertTrue("Ready once splash dismissed and main panel resumed", gate.isMainPanelReadyForPrompts)
+		assertTrue("First prompt after readiness must succeed", gate.consumeIfReadyForNotificationPrompt())
+		assertFalse("Prompt must never fire twice per session", gate.consumeIfReadyForNotificationPrompt())
+	}
+
+	@Test
+	fun `AppUpdateActivity includes Google Play Protect first-install note`() {
+		val root = locateProjectRoot()
+		val txt = File(root, "app/src/main/kotlin/io/github/yomitsuapp/yomitsu/settings/about/AppUpdateActivity.kt").readText()
+		assertTrue(txt.contains("Google Play Protect"))
+		assertTrue(txt.contains("Scan app"))
 	}
 
 	@Test

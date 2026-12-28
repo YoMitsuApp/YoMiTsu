@@ -42,6 +42,7 @@ import io.github.yomitsuapp.yomitsu.core.telemetry.AppHealthTelemetryManager
 import io.github.yomitsuapp.yomitsu.core.ui.menu.GlassMenuAction
 import io.github.yomitsuapp.yomitsu.core.ui.menu.GlassMenuDialog
 import io.github.yomitsuapp.yomitsu.core.startup.StartupAnimationEntry
+import io.github.yomitsuapp.yomitsu.core.startup.MainPanelReadinessGate
 import io.github.yomitsuapp.yomitsu.core.startup.StartupAnimationOverlay
 import io.github.yomitsuapp.yomitsu.core.startup.StartupAnimationPrefs
 import io.github.yomitsuapp.yomitsu.settings.appearance.BrandCustomizerActivity
@@ -206,8 +207,8 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 
 	private var pendingStartupAnim: StartupAnimationEntry? = null
 	private var pendingUpdateModal: AppVersion? = null
-	private var deferredNotificationPermissionRequest: Boolean = false
-	private var hasRequestedNotificationsPermission: Boolean = false
+	private val mainPanelReadinessGate = MainPanelReadinessGate()
+	private var pendingNotificationPromptJob: kotlinx.coroutines.Job? = null
 	@Volatile
 	private var isFirstSplashFrameDrawn: Boolean = false
 
@@ -378,6 +379,11 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 				io.github.yomitsuapp.yomitsu.core.startup.SplashBitmapCache.preloadSync(this, active)
 			}
 		} else null
+		if (pendingStartupAnim != null) {
+			mainPanelReadinessGate.onSplashShown()
+		} else {
+			mainPanelReadinessGate.onSplashCompletelyDismissed()
+		}
 		renderMainOverlays()
 		if (pendingStartupAnim != null) {
 			window.decorView.postDelayed({ isFirstSplashFrameDrawn = true }, 1200L)
@@ -641,10 +647,8 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 						isFirstSplashFrameDrawn = true
 						pendingStartupAnim = null
 						renderMainOverlays()
-						if (deferredNotificationPermissionRequest) {
-							deferredNotificationPermissionRequest = false
-							window.decorView.post { maybeRequestNotificationsPermission() }
-						}
+						mainPanelReadinessGate.onSplashCompletelyDismissed()
+						scheduleNotificationPromptIfReady()
 					},
 				)
 				showGlobalOnboarding -> GlobalOnboardingOverlay(
@@ -770,6 +774,9 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 	}
 
 	override fun onPause() {
+		mainPanelReadinessGate.onMainPanelPaused()
+		pendingNotificationPromptJob?.cancel()
+		pendingNotificationPromptJob = null
 		viewBinding.navAmbientOverlay?.pause()
 		super.onPause()
 	}
@@ -777,6 +784,8 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 	override fun onResume() {
 		super.onResume()
 		viewBinding.navAmbientOverlay?.resume()
+		mainPanelReadinessGate.onMainPanelResumed()
+		scheduleNotificationPromptIfReady()
 		val enabled = communitySettings.isEnabled
 		if (isCommunityEnabled != enabled) {
 			isCommunityEnabled = enabled
@@ -1030,11 +1039,9 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 			}
 			withResumed {
 				MangaPrefetchService.prefetchLast(this@MainActivity)
-				if (pendingStartupAnim != null) {
-					deferredNotificationPermissionRequest = true
-				} else {
-					maybeRequestNotificationsPermission()
-				}
+				mainPanelReadinessGate.onMainPanelResumed()
+				mainPanelReadinessGate.requestNotificationPromptWhenReady()
+				scheduleNotificationPromptIfReady()
 				startService(Intent(this@MainActivity, LocalIndexUpdateService::class.java))
 				startService(Intent(this@MainActivity, PeriodicalBackupService::class.java))
 			}
@@ -1089,10 +1096,22 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 		updateContainerBottomMargin()
 	}
 
-	private fun maybeRequestNotificationsPermission() {
-		if (hasRequestedNotificationsPermission || isFinishing || isDestroyed) return
-		hasRequestedNotificationsPermission = true
-		requestNotificationsPermission()
+	private fun scheduleNotificationPromptIfReady() {
+		if (!mainPanelReadinessGate.isMainPanelReadyForPrompts ||
+			!mainPanelReadinessGate.isNotificationPermissionPending ||
+			mainPanelReadinessGate.hasRequestedNotificationPermission
+		) {
+			return
+		}
+		if (pendingNotificationPromptJob?.isActive == true) return
+		pendingNotificationPromptJob = lifecycleScope.launch {
+			delay(350L)
+			withResumed {
+				if (!isFinishing && !isDestroyed && mainPanelReadinessGate.consumeIfReadyForNotificationPrompt()) {
+					requestNotificationsPermission()
+				}
+			}
+		}
 	}
 
 	private fun requestNotificationsPermission() {

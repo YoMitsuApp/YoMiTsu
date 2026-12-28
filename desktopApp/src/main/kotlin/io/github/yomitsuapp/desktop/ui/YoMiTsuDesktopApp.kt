@@ -682,7 +682,7 @@ private fun DesktopTopBar(
 				border = BorderStroke(1.dp, YoMiTsuColors.Border),
 			) {
 				Text(
-					text = "$sourceCount sources",
+					text = sourceCountLabel(sourceCount),
 					fontSize = 11.5.sp,
 					fontWeight = FontWeight.SemiBold,
 					color = accent,
@@ -802,7 +802,7 @@ private fun HomeHistoryPanel(
 							) {
 								Text(w.shortLabel, fontWeight = FontWeight.Black, fontSize = 15.sp, color = Color.White)
 								Text(
-									if (w == DesktopWorld.TRACKER) "7 Live Trackers" else "${worldCounts[w] ?: 0} sources",
+									if (w == DesktopWorld.TRACKER) "7 Live Trackers" else sourceCountLabel(worldCounts[w] ?: 0),
 									fontSize = 11.sp,
 									fontWeight = FontWeight.SemiBold,
 									color = wColor,
@@ -1567,7 +1567,7 @@ private fun PortalSwitcherOverlay(
 								}
 								Text(world.badge, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = wColor)
 								Text(
-									if (world == DesktopWorld.TRACKER) "MAL • AniList • Kitsu • ComicK • +3" else "${worldCounts[world] ?: 0} sources isolated",
+									if (world == DesktopWorld.TRACKER) "MAL • AniList • Kitsu • ComicK • +3" else "${sourceCountLabel(worldCounts[world] ?: 0)} isolated",
 									fontSize = 11.sp,
 									color = YoMiTsuColors.TextSecondary,
 								)
@@ -1629,6 +1629,8 @@ private fun NetworkCoverImage(
 		}
 	}
 }
+
+private fun sourceCountLabel(count: Int): String = if (count == 1) "1 source" else "$count sources"
 
 private fun tabIcon(tab: DesktopTab): ImageVector = when (tab) {
 	DesktopTab.HOME -> DesktopIcons.History

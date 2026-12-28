@@ -1,0 +1,140 @@
+name: iOS & iPadOS App Build & Release
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional existing GitHub Release tag to attach IPA assets to (e.g. v5.2.0)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-ios:
+    name: Build Universal iPhone & iPadOS IPA (macos-latest)
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout YoMiTsu
+        uses: actions/checkout@v4
+        with:
+          path: YoMiTsu
+
+      - name: Checkout yomitsu-parsers
+        uses: actions/checkout@v4
+        with:
+          repository: YoMitsuApp/yomitsu-parsers
+          path: yomitsu-parsers
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Publish yomitsu-parsers-kmp (JVM + iosArm64 + iosSimulatorArm64)
+        working-directory: yomitsu-parsers
+        run: |
+          ./gradlew --no-daemon -p kmp test jvmTest publishToMavenLocal || ./gradlew --no-daemon -p kmp jvmTest publishToMavenLocal
+
+      - name: Link Compose Multiplatform iOS/iPadOS Frameworks
+        working-directory: YoMiTsu
+        run: |
+          ./gradlew --no-daemon -p iosApp linkReleaseFrameworkIosArm64 linkReleaseFrameworkIosSimulatorArm64
+
+      - name: Install XcodeGen & Generate YoMiTsu.xcodeproj
+        working-directory: YoMiTsu/iosApp
+        run: |
+          command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
+          xcodegen generate
+
+      - name: Build Unsigned Device .ipa & Simulator .app.zip
+        working-directory: YoMiTsu/iosApp
+        env:
+          TAG: ${{ inputs.release_tag || github.ref_name }}
+        run: |
+          VER="${TAG}"
+          if [[ "${VER}" != v* ]]; then VER="v5.2.0"; fi
+          mkdir -p out
+
+          # 1. Physical iPhone / iPad Universal unsigned IPA (AltStore / SideStore / Sideloadly / TrollStore)
+          xcodebuild -project YoMiTsu.xcodeproj \
+            -scheme YoMiTsu \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/dd-device \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+          mkdir -p build/ipa/Payload
+          cp -R build/dd-device/Build/Products/Release-iphoneos/YoMiTsu.app build/ipa/Payload/
+          (cd build/ipa && zip -qry "../YoMiTsu-ios-ipados-${VER}.ipa" Payload)
+          mv "build/YoMiTsu-ios-ipados-${VER}.ipa" out/
+
+          # 2. iOS / iPadOS Simulator arm64 build
+          xcodebuild -project YoMiTsu.xcodeproj \
+            -scheme YoMiTsu \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -arch arm64 \
+            -derivedDataPath build/dd-sim \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+          ditto -c -k --sequesterRsrc --keepParent \
+            build/dd-sim/Build/Products/Release-iphonesimulator/YoMiTsu.app \
+            "out/YoMiTsu-ios-simulator-${VER}.app.zip"
+          ls -lh out/
+
+      - name: Upload iOS/iPadOS Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-ipados-packages
+          path: YoMiTsu/iosApp/out/*
+          overwrite: true
+
+  publish-ios-assets:
+    name: Attach iOS/iPadOS Packages & Refresh SHA256SUMS
+    needs: build-ios
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download iOS/iPadOS Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: ios-ipados-packages
+          path: release-files
+
+      - name: Upload IPA to GitHub Release & Refresh SHA256SUMS
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag || github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          ls -lh release-files
+          if ! gh release view "${TAG}" --repo "${REPO}" >/dev/null 2>&1; then
+            gh release create "${TAG}" --repo "${REPO}" --title "YoMiTsu ${TAG}" --notes "YoMiTsu ${TAG} multi-platform release." --latest || true
+          fi
+          gh release upload "${TAG}" release-files/* --repo "${REPO}" --clobber
+
+          mkdir -p sum-work
+          gh release download "${TAG}" --repo "${REPO}" --dir sum-work --clobber
+          rm -f sum-work/SHA256SUMS.txt
+          (cd sum-work && sha256sum YoMiTsu-* > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          gh release upload "${TAG}" sum-work/SHA256SUMS.txt --repo "${REPO}" --clobber
