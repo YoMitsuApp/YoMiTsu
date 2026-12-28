@@ -12,6 +12,11 @@ on:
         description: 'Optional existing GitHub Release tag to attach IPA assets to (e.g. v5.2.0)'
         required: false
         default: ''
+      build_simulator:
+        description: 'Also link & build optional arm64 iOS Simulator .app.zip'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -58,11 +63,18 @@ jobs:
 
       - name: Install XcodeGen & Generate YoMiTsu.xcodeproj
         working-directory: YoMiTsu/iosApp
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: '1'
-          HOMEBREW_NO_INSTALL_CLEANUP: '1'
         run: |
-          command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            mkdir -p /tmp/xcodegen
+            if curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip -o /tmp/xcodegen/xcodegen.zip; then
+              unzip -q -o /tmp/xcodegen/xcodegen.zip -d /tmp/xcodegen
+              export PATH="/tmp/xcodegen/xcodegen/bin:$PATH"
+              echo "/tmp/xcodegen/xcodegen/bin" >> "$GITHUB_PATH"
+              /tmp/xcodegen/xcodegen/bin/xcodegen --version
+            else
+              HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install xcodegen
+            fi
+          fi
           xcodegen generate
 
       - name: Build Unsigned Device .ipa (iPhone & iPadOS)
@@ -100,6 +112,7 @@ jobs:
           overwrite: true
 
       - name: Link & Build Optional iOS Simulator arm64 .app.zip
+        if: inputs.build_simulator == true
         working-directory: YoMiTsu
         continue-on-error: true
         env:
@@ -127,6 +140,7 @@ jobs:
           ls -lh out/
 
       - name: Upload Optional Simulator Artifact
+        if: inputs.build_simulator == true
         uses: actions/upload-artifact@v4
         continue-on-error: true
         with:
