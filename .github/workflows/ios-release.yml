@@ -54,7 +54,8 @@ jobs:
       - name: Link Compose Multiplatform iOS/iPadOS Frameworks
         working-directory: YoMiTsu
         run: |
-          ./gradlew --no-daemon -p iosApp linkReleaseFrameworkIosArm64 linkReleaseFrameworkIosSimulatorArm64
+          ./gradlew --no-daemon -p iosApp linkReleaseFrameworkIosArm64 -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
+          ./gradlew --no-daemon -p iosApp linkReleaseFrameworkIosSimulatorArm64 -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
 
       - name: Install XcodeGen & Generate YoMiTsu.xcodeproj
         working-directory: YoMiTsu/iosApp
@@ -85,6 +86,7 @@ jobs:
           cp -R build/dd-device/Build/Products/Release-iphoneos/YoMiTsu.app build/ipa/Payload/
           (cd build/ipa && zip -qry "../YoMiTsu-ios-ipados-${VER}.ipa" Payload)
           mv "build/YoMiTsu-ios-ipados-${VER}.ipa" out/
+          unzip -l "out/YoMiTsu-ios-ipados-${VER}.ipa" | head -n 30
 
           # 2. iOS / iPadOS Simulator arm64 build (optional on Intel host)
           if xcodebuild -project YoMiTsu.xcodeproj \
