@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=YoMiTsu
+Comment=Read, Watch, Track & Discuss — Comics, Novels, Anime, Donghua & Drama
+Exec=/usr/bin/yomitsu
+Icon=yomitsu
+Terminal=false
+Categories=Graphics;Viewer;Network;
+StartupWMClass=io-github-yomitsuapp-desktop-MainKt

@@ -25,4 +25,30 @@
         android:persistent="false"
         android:title="@string/periodic_backups" />
 
+    <PreferenceCategory
+        android:title="Cross-Device Portable Backup &amp; WebDAV Sync">
+
+        <Preference
+            android:icon="@drawable/ic_save"
+            android:key="portable_backup_export"
+            android:persistent="false"
+            android:summary="Export favorites, history, categories &amp; reader prefs as YoMiTsu-backup-YYYYMMDD.zip (Android, Desktop &amp; iOS)"
+            android:title="Export Portable Backup (.zip)" />
+
+        <Preference
+            android:icon="@drawable/ic_backup_restore"
+            android:key="portable_backup_import"
+            android:persistent="false"
+            android:summary="Import &amp; merge a portable .zip or .json backup (latest timestamp wins)"
+            android:title="Import / Merge Portable Backup" />
+
+        <Preference
+            android:icon="@drawable/ic_sync"
+            android:key="portable_webdav_sync"
+            android:persistent="false"
+            android:summary="Optional local-first WebDAV cloud sync (HTTP PUT/GET, latest timestamp wins)"
+            android:title="WebDAV Cross-Device Sync" />
+
+    </PreferenceCategory>
+
 </PreferenceScreen>

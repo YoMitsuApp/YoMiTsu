@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.github.yomitsuapp.desktop.DesktopParityTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-28T11:20:48.941Z" hostname="Avan" time="0.244">
+  <properties/>
+  <testcase name="desktop bridge loads real yomitsu-parsers JVM sources across domains" classname="io.github.yomitsuapp.desktop.DesktopParityTest" time="0.212"/>
+  <testcase name="desktop app exposes all 8 isolated worlds and 7 trackers" classname="io.github.yomitsuapp.desktop.DesktopParityTest" time="0.005"/>
+  <testcase name="portable backup zip round trips and merges by latest timestamp" classname="io.github.yomitsuapp.desktop.DesktopParityTest" time="0.018"/>
+  <testcase name="desktop splash studio bundles all 15 cyber cat assets and Digital Neko icon" classname="io.github.yomitsuapp.desktop.DesktopParityTest" time="0.007"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

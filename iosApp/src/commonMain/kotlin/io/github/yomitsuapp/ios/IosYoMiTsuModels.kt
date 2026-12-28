@@ -4,7 +4,7 @@ import io.github.yomitsuapp.parsers.kmp.KmpMediaDomain
 import io.github.yomitsuapp.parsers.kmp.KmpSource
 import io.github.yomitsuapp.parsers.kmp.YoMiTsuKmpSources
 
-const val IOS_YOMITSU_VERSION = "5.2.0"
+const val IOS_YOMITSU_VERSION = "5.3.0"
 const val IOS_TELEGRAM_URL = "https://t.me/+ZmskPRQo9RFmMTI1"
 const val IOS_SPONSORS_URL = "https://github.com/sponsors/OneShadowAK"
 const val IOS_REPO_URL = "https://github.com/YoMitsuApp/YoMiTsu"

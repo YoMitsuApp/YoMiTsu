@@ -5,7 +5,7 @@ plugins {
 }
 
 group = "io.github.yomitsuapp"
-version = "5.2.0"
+version = "5.3.0"
 
 kotlin {
 	listOf(
@@ -26,7 +26,7 @@ kotlin {
 			implementation(compose.animation)
 			implementation(compose.ui)
 			implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
-			implementation("io.github.yomitsuapp:yomitsu-parsers-kmp:5.2.0")
+			implementation("io.github.yomitsuapp:yomitsu-parsers-kmp:5.3.0")
 		}
 	}
 }

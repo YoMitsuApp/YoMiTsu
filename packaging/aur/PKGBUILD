@@ -1,0 +1,26 @@
+# Maintainer: Amit Kushwaha <yomitsuapp@gmail.com>
+pkgname=yomitsu-bin
+pkgver=5.2.0
+pkgrel=1
+pkgdesc="YoMiTsu — Unified Reader, Viewer & Tracker for Comics, Novels, Anime, Donghua & Drama (Compose Desktop)"
+arch=('x86_64')
+url="https://github.com/YoMitsuApp/YoMiTsu"
+license=('GPL-3.0-or-later')
+depends=('alsa-lib' 'freetype2' 'libx11' 'libxi' 'libxrender' 'libxtst' 'fontconfig')
+provides=('yomitsu')
+conflicts=('yomitsu')
+source=("${pkgname}-${pkgver}.tar.gz::https://github.com/YoMitsuApp/YoMiTsu/releases/download/v${pkgver}/YoMiTsu-linux-x64-v${pkgver}.tar.gz"
+        "yomitsu.desktop"
+        "yomitsu.png::https://yomitsuapp.github.io/assets/yomitsu-app-logo.png")
+sha256sums=('90794f79090d942a924709617850cf6da942a7f474a8c52f5ff17226682ad8c6'
+            'SKIP'
+            'SKIP')
+
+package() {
+  install -dm755 "${pkgdir}/opt/yomitsu"
+  cp -a "${srcdir}/YoMiTsu/." "${pkgdir}/opt/yomitsu/"
+  install -dm755 "${pkgdir}/usr/bin"
+  ln -s "/opt/yomitsu/bin/YoMiTsu" "${pkgdir}/usr/bin/yomitsu"
+  install -Dm644 "${srcdir}/yomitsu.desktop" "${pkgdir}/usr/share/applications/yomitsu.desktop"
+  install -Dm644 "${srcdir}/yomitsu.png" "${pkgdir}/usr/share/icons/hicolor/512x512/apps/yomitsu.png"
+}

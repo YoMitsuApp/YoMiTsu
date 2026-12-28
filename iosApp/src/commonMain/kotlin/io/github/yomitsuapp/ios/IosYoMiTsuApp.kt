@@ -510,6 +510,52 @@ private fun IosSettingsView(activePresetId: String, onSelectPreset: (String) -> 
 			}
 		}
 		item {
+			val scope = rememberCoroutineScope()
+			var backupJson by remember { mutableStateOf("") }
+			var webDavUrl by remember { mutableStateOf(IosPortableSyncStore.loadWebDavUrl()) }
+			var webDavUser by remember { mutableStateOf(IosPortableSyncStore.loadWebDavUser()) }
+			var webDavPass by remember { mutableStateOf("") }
+			var syncStatus by remember { mutableStateOf<String?>(null) }
+
+			Surface(shape = RoundedCornerShape(16.dp), color = Card, border = BorderStroke(1.dp, Border)) {
+				Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+					Text("Cross-Device Portable Backup & WebDAV Sync", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+					Text("Compatible with Android & Desktop (yomitsu-portable-backup-v1, latest timestamp wins).", color = TextSecondary, fontSize = 11.5.sp)
+					Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+						Button(onClick = {
+							backupJson = IosPortableSyncStore.exportJson(activePresetId)
+							syncStatus = "Exported JSON snapshot (${backupJson.length} chars)"
+						}, colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = Obsidian)) {
+							Text("Export JSON", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+						}
+						OutlinedButton(onClick = {
+							IosPortableSyncStore.importAndMergeJson(backupJson, activePresetId)
+								.onSuccess { syncStatus = "Merged (${it.favorites.size} favs, ${it.history.size} history)" }
+								.onFailure { syncStatus = "Import failed: ${it.message}" }
+						}) { Text("Import / Merge", color = TextPrimary, fontSize = 12.sp) }
+					}
+					OutlinedTextField(value = backupJson, onValueChange = { backupJson = it }, label = { Text("Portable backup JSON", fontSize = 11.sp) }, maxLines = 4, modifier = Modifier.fillMaxWidth())
+					OutlinedTextField(value = webDavUrl, onValueChange = { webDavUrl = it }, label = { Text("WebDAV URL (optional)", fontSize = 11.sp) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+					Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+						OutlinedTextField(value = webDavUser, onValueChange = { webDavUser = it }, label = { Text("User", fontSize = 11.sp) }, singleLine = true, modifier = Modifier.weight(1f))
+						OutlinedTextField(value = webDavPass, onValueChange = { webDavPass = it }, label = { Text("Pass", fontSize = 11.sp) }, singleLine = true, modifier = Modifier.weight(1f))
+					}
+					Button(onClick = {
+						IosPortableSyncStore.saveWebDavConfig(webDavUrl, webDavUser)
+						scope.launch {
+							syncStatus = "Syncing..."
+							IosPortableSyncStore.syncWebDav(webDavUrl, webDavUser, webDavPass, activePresetId)
+								.onSuccess { syncStatus = "Synced (${it.favorites.size} favs, ${it.history.size} history)" }
+								.onFailure { syncStatus = "Sync failed: ${it.message}" }
+						}
+					}, colors = ButtonDefaults.buttonColors(containerColor = Secondary, contentColor = Obsidian)) {
+						Text("Sync WebDAV", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+					}
+					syncStatus?.let { Text(it, color = Secondary, fontSize = 11.5.sp) }
+				}
+			}
+		}
+		item {
 			Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
 				Button(onClick = { openIosExternalUrl(IOS_SPONSORS_URL) }, colors = ButtonDefaults.buttonColors(containerColor = Sakura, contentColor = Obsidian)) { Text("Sponsor", fontWeight = FontWeight.Bold) }
 				OutlinedButton(onClick = { openIosExternalUrl(IOS_TELEGRAM_URL) }) { Text("Telegram", color = TelegramBlue) }

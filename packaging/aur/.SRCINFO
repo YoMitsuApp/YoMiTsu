@@ -1,0 +1,24 @@
+pkgbase = yomitsu-bin
+	pkgdesc = YoMiTsu — Unified Reader, Viewer & Tracker for Comics, Novels, Anime, Donghua & Drama (Compose Desktop)
+	pkgver = 5.2.0
+	pkgrel = 1
+	url = https://github.com/YoMitsuApp/YoMiTsu
+	arch = x86_64
+	license = GPL-3.0-or-later
+	depends = alsa-lib
+	depends = freetype2
+	depends = libx11
+	depends = libxi
+	depends = libxrender
+	depends = libxtst
+	depends = fontconfig
+	provides = yomitsu
+	conflicts = yomitsu
+	source = yomitsu-bin-5.2.0.tar.gz::https://github.com/YoMitsuApp/YoMiTsu/releases/download/v5.2.0/YoMiTsu-linux-x64-v5.2.0.tar.gz
+	source = yomitsu.desktop
+	source = yomitsu.png::https://yomitsuapp.github.io/assets/yomitsu-app-logo.png
+	sha256sums = 90794f79090d942a924709617850cf6da942a7f474a8c52f5ff17226682ad8c6
+	sha256sums = SKIP
+	sha256sums = SKIP
+
+pkgname = yomitsu-bin

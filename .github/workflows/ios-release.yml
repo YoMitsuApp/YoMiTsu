@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Optional existing GitHub Release tag to attach IPA assets to (e.g. v5.2.0)'
+        description: 'Optional existing GitHub Release tag to attach IPA assets to (e.g. v5.3.0)'
         required: false
         default: ''
       build_simulator:
@@ -95,7 +95,7 @@ jobs:
           TAG: ${{ inputs.release_tag || github.ref_name }}
         run: |
           VER="${TAG}"
-          if [[ "${VER}" != v* ]]; then VER="v5.2.0"; fi
+          if [[ "${VER}" != v* ]]; then VER="v5.3.0"; fi
           mkdir -p out
 
           # Physical iPhone / iPad Universal unsigned IPA (AltStore / SideStore / Sideloadly / TrollStore)
@@ -131,7 +131,7 @@ jobs:
           TAG: ${{ inputs.release_tag || github.ref_name }}
         run: |
           VER="${TAG}"
-          if [[ "${VER}" != v* ]]; then VER="v5.2.0"; fi
+          if [[ "${VER}" != v* ]]; then VER="v5.3.0"; fi
           ./gradlew --no-daemon -p iosApp linkReleaseFrameworkIosSimulatorArm64 -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
           cd iosApp
           xcodebuild -project YoMiTsu.xcodeproj \

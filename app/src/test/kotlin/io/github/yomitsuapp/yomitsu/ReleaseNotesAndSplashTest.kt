@@ -54,18 +54,18 @@ class ReleaseNotesAndSplashTest {
 		val merged = ReleaseNotesHelper.mergeWithBundled(
 			listOf(
 				ReleaseNotesEntry(
-					version = "v5.2.0",
-					tagName = "v5.2.0",
-					codename = "YoMiTsu v5.2.0",
+					version = "v5.3.0",
+					tagName = "v5.3.0",
+					codename = "YoMiTsu v5.3.0",
 					publishedDate = "2026-12-28",
-					htmlUrl = "https://github.com/YoMitsuApp/YoMiTsu/releases/tag/v5.2.0",
+					htmlUrl = "https://github.com/YoMitsuApp/YoMiTsu/releases/tag/v5.3.0",
 					sections = emptyList(),
 					isFromGitHub = true,
 				),
 			),
 		)
 		val versions = merged.map { it.version }
-		assertTrue("v5.2.0" in versions)
+		assertTrue("v5.3.0" in versions)
 		assertTrue("v5.1.0" in versions)
 		assertTrue("v5.0.9" in versions)
 		assertTrue("v5.0.8" in versions)
@@ -74,7 +74,7 @@ class ReleaseNotesAndSplashTest {
 		assertTrue("v5.0.5" in versions)
 		assertTrue("v5.0.4" in versions)
 		assertTrue("v5.0.3" in versions)
-		assertEquals("v5.2.0", merged.first().version)
+		assertEquals("v5.3.0", merged.first().version)
 		assertTrue(merged.first().sections.sumOf { it.items.size } >= 4)
 	}
 

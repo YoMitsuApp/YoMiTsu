@@ -4,7 +4,7 @@ import io.github.yomitsuapp.parsers.model.MediaDomain
 import java.io.File
 import java.util.Properties
 
-const val YOMITSU_VERSION = "5.2.0"
+const val YOMITSU_VERSION = "5.3.0"
 const val YOMITSU_TELEGRAM_URL = "https://t.me/+ZmskPRQo9RFmMTI1"
 const val YOMITSU_SPONSORS_URL = "https://github.com/sponsors/OneShadowAK"
 const val YOMITSU_WEBSITE_URL = "https://oneshadowak.github.io/"
@@ -375,6 +375,8 @@ data class DesktopPrefsState(
 	val sponsorUsername: String = "",
 	val sponsorVerified: Boolean = false,
 	val sponsorTier: String = "",
+	val webDavUrl: String = "",
+	val webDavUser: String = "",
 )
 
 object DesktopPrefsStore {
@@ -397,6 +399,8 @@ object DesktopPrefsStore {
 			sponsorUsername = props.getProperty("sponsor.username", ""),
 			sponsorVerified = props.getProperty("sponsor.verified", "false").toBoolean(),
 			sponsorTier = props.getProperty("sponsor.tier", ""),
+			webDavUrl = props.getProperty("sync.webDavUrl", ""),
+			webDavUser = props.getProperty("sync.webDavUser", ""),
 		)
 	}.getOrDefault(DesktopPrefsState())
 
@@ -415,6 +419,8 @@ object DesktopPrefsStore {
 				setProperty("sponsor.username", state.sponsorUsername)
 				setProperty("sponsor.verified", state.sponsorVerified.toString())
 				setProperty("sponsor.tier", state.sponsorTier)
+				setProperty("sync.webDavUrl", state.webDavUrl)
+				setProperty("sync.webDavUser", state.webDavUser)
 			}
 			file.outputStream().use { props.store(it, "YoMiTsu Desktop Preferences") }
 		}

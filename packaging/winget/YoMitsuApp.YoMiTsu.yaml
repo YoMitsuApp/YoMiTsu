@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.singleton.1.6.0.schema.json
+PackageIdentifier: YoMitsuApp.YoMiTsu
+PackageVersion: 5.2.0
+PackageLocale: en-US
+Publisher: YoMitsuApp
+PublisherUrl: https://yomitsuapp.github.io/
+PublisherSupportUrl: https://github.com/YoMitsuApp/YoMiTsu/issues
+Author: Amit Kushwaha (OneShadowAK)
+PackageName: YoMiTsu
+PackageUrl: https://github.com/YoMitsuApp/YoMiTsu
+License: GPL-3.0-or-later
+LicenseUrl: https://github.com/YoMitsuApp/YoMiTsu/blob/main/LICENSE
+ShortDescription: Unified Reader, Viewer & Tracker for Comics, Novels, Anime, Donghua & Drama.
+ReleaseNotesUrl: https://github.com/YoMitsuApp/YoMiTsu/releases/tag/v5.2.0
+Installers:
+  - Architecture: x64
+    InstallerType: msi
+    InstallerUrl: https://github.com/YoMitsuApp/YoMiTsu/releases/download/v5.2.0/YoMiTsu-windows-x64-v5.2.0.msi
+    InstallerSha256: 62E1AECE7A3A9C557D34F6C2A5337AF3A7B84A549324829CB8C53B1B1BD0A805
+ManifestType: singleton
+ManifestVersion: 1.6.0

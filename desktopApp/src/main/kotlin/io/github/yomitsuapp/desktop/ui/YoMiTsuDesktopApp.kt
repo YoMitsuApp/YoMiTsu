@@ -89,6 +89,9 @@ import io.github.yomitsuapp.desktop.model.YOMITSU_SPONSORS_URL
 import io.github.yomitsuapp.desktop.model.YOMITSU_TELEGRAM_URL
 import io.github.yomitsuapp.desktop.model.YOMITSU_TRACKERS
 import io.github.yomitsuapp.desktop.model.YOMITSU_VERSION
+import io.github.yomitsuapp.desktop.sync.DesktopPortableSync
+import io.github.yomitsuapp.desktop.sync.DesktopWebDavConfig
+import io.github.yomitsuapp.desktop.sync.PortableBackupBundle
 import io.github.yomitsuapp.desktop.model.YOMITSU_WEBSITE_URL
 import io.github.yomitsuapp.desktop.parsers.DesktopParserBridge
 import io.github.yomitsuapp.parsers.model.Manga
@@ -1486,6 +1489,91 @@ private fun SettingsStudioPanel(state: DesktopAppState) {
 							Text("Join Telegram", color = YoMiTsuColors.TelegramBlue, fontSize = 12.sp)
 						}
 					}
+				}
+			}
+		}
+
+		// Cross-Device Portable Backup & WebDAV Sync
+		item {
+			var webDavUrl by remember { mutableStateOf(state.prefs.webDavUrl) }
+			var webDavUser by remember { mutableStateOf(state.prefs.webDavUser) }
+			var webDavPass by remember { mutableStateOf("") }
+			var syncMessage by remember { mutableStateOf<String?>(null) }
+
+			Surface(shape = RoundedCornerShape(18.dp), color = YoMiTsuColors.Card, border = BorderStroke(1.dp, YoMiTsuColors.Border)) {
+				Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+					Text("Cross-Device Portable Backup & WebDAV Sync", fontWeight = FontWeight.Bold, color = YoMiTsuColors.TextPrimary)
+					Text("Compatible with Android, Desktop & iPadOS/iOS (yomitsu-portable-backup-v1, latest timestamp wins).", fontSize = 12.sp, color = YoMiTsuColors.TextSecondary)
+					Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+						Button(onClick = {
+							val outFile = DesktopPortableSync.exportZip(state.library.toList(), state.history.toList(), state.prefs)
+							syncMessage = "Exported ${outFile.name} to ${outFile.parent}"
+						}, colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = YoMiTsuColors.Obsidian)) {
+							Text("Export Backup (.zip)", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+						}
+						OutlinedButton(onClick = {
+							val latest = DesktopPortableSync.backupsDir.listFiles { f -> f.extension == "zip" || f.extension == "json" }
+								?.maxByOrNull { it.lastModified() }
+							if (latest == null) {
+								syncMessage = "No backup found in ${DesktopPortableSync.backupsDir.absolutePath}"
+							} else {
+								runCatching { DesktopPortableSync.importFile(latest) }.onSuccess { imported ->
+									val local = PortableBackupBundle(
+										favorites = state.library.toList(),
+										history = state.history.toList(),
+										splashPresetId = state.prefs.splash.presetId,
+										reduceMotion = state.prefs.splash.reduceMotion,
+									)
+									val merged = DesktopPortableSync.merge(local, imported)
+									state.library.clear(); state.library.addAll(merged.favorites)
+									state.history.clear(); state.history.addAll(merged.history)
+									syncMessage = "Merged ${latest.name} (${merged.favorites.size} library, ${merged.history.size} history)"
+								}.onFailure { syncMessage = "Import failed: ${it.message}" }
+							}
+						}) { Text("Import / Merge Latest", color = YoMiTsuColors.TextPrimary, fontSize = 12.sp) }
+					}
+					OutlinedTextField(
+						value = webDavUrl,
+						onValueChange = { webDavUrl = it },
+						label = { Text("WebDAV Server URL (optional)", fontSize = 12.sp) },
+						singleLine = true,
+						modifier = Modifier.fillMaxWidth(),
+						colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = accent, unfocusedBorderColor = YoMiTsuColors.Border, focusedTextColor = YoMiTsuColors.TextPrimary, unfocusedTextColor = YoMiTsuColors.TextPrimary),
+					)
+					Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+						OutlinedTextField(value = webDavUser, onValueChange = { webDavUser = it }, label = { Text("Username", fontSize = 12.sp) }, singleLine = true, modifier = Modifier.weight(1f), colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = accent, unfocusedBorderColor = YoMiTsuColors.Border, focusedTextColor = YoMiTsuColors.TextPrimary, unfocusedTextColor = YoMiTsuColors.TextPrimary))
+						OutlinedTextField(value = webDavPass, onValueChange = { webDavPass = it }, label = { Text("Password", fontSize = 12.sp) }, singleLine = true, modifier = Modifier.weight(1f), colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = accent, unfocusedBorderColor = YoMiTsuColors.Border, focusedTextColor = YoMiTsuColors.TextPrimary, unfocusedTextColor = YoMiTsuColors.TextPrimary))
+					}
+					Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+						OutlinedButton(onClick = {
+							state.persistPrefs(state.prefs.copy(webDavUrl = webDavUrl.trim(), webDavUser = webDavUser.trim()))
+							syncMessage = "Saved WebDAV endpoint locally"
+						}) { Text("Save WebDAV", color = YoMiTsuColors.TextSecondary, fontSize = 12.sp) }
+						Button(onClick = {
+							state.persistPrefs(state.prefs.copy(webDavUrl = webDavUrl.trim(), webDavUser = webDavUser.trim()))
+							scope.launch {
+								syncMessage = "Syncing with WebDAV..."
+								val local = PortableBackupBundle(
+									favorites = state.library.toList(),
+									history = state.history.toList(),
+									splashPresetId = state.prefs.splash.presetId,
+									reduceMotion = state.prefs.splash.reduceMotion,
+									prefsUpdatedAtMs = System.currentTimeMillis(),
+								)
+								val res = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+									DesktopPortableSync.syncWithWebDav(DesktopWebDavConfig(webDavUrl, webDavUser, webDavPass), local)
+								}
+								res.onSuccess { merged ->
+									state.library.clear(); state.library.addAll(merged.favorites)
+									state.history.clear(); state.history.addAll(merged.history)
+									syncMessage = "WebDAV synced (${merged.favorites.size} library, ${merged.history.size} history)"
+								}.onFailure { syncMessage = "Sync failed: ${it.message}" }
+							}
+						}, colors = ButtonDefaults.buttonColors(containerColor = YoMiTsuColors.Emerald, contentColor = YoMiTsuColors.Obsidian)) {
+							Text("Sync WebDAV", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+						}
+					}
+					syncMessage?.let { Text(it, fontSize = 12.sp, color = YoMiTsuColors.Emerald) }
 				}
 			}
 		}

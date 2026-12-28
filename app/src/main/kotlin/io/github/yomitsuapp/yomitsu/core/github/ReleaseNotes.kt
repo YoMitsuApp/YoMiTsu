@@ -193,6 +193,40 @@ object ReleaseNotesHelper {
 
 	val bundledReleases: List<ReleaseNotesEntry> = listOf(
 		ReleaseNotesEntry(
+			version = "v5.3.0",
+			tagName = "v5.3.0",
+			codename = "KMP Extractors, Cross-Device Sync & Package Managers",
+			publishedDate = "2026-12-28",
+			htmlUrl = "${REPO_RELEASE_BASE}v5.3.0",
+			iconRes = R.drawable.ic_emblem_main,
+			sections = listOf(
+				ReleaseSection(
+					title = "New Features",
+					kind = ReleaseSectionKind.NEW_FEATURES,
+					items = listOf(
+						"Phase 4 KMP Extractor Engine (yomitsu-parsers-kmp:5.3.0) powered by Ksoup + Ktor with MangaDex page image resolver, Qidian SSR/OG extractor, Jikan v4 fallback & rule-driven HTML extractors covering all 1,443 sources.",
+						"Cross-Device Portable Backup (YoMiTsu-backup-YYYYMMDD.zip / yomitsu-portable-backup-v1) & optional local-first WebDAV Sync with latest-timestamp-wins merge across Android, Desktop & iOS/iPadOS.",
+						"Phase 5 AltStore/SideStore source feed (altstore-source.json) and Desktop package manager manifests (Arch AUR, Winget, Scoop, Homebrew Cask).",
+					),
+				),
+				ReleaseSection(
+					title = "Security & Performance",
+					kind = ReleaseSectionKind.SECURITY_PERF,
+					items = listOf(
+						"Added ~/.konan & Gradle caching plus prebuilt XcodeGen 2.49.1 to ios-release.yml for faster macOS IPA builds.",
+						"Synced the YoMiTsu Digital Neko App Logo & OneShadowAK avatar across all 14 repositories and launched yomitsuapp.github.io.",
+					),
+				),
+				ReleaseSection(
+					title = "Bug Fixes",
+					kind = ReleaseSectionKind.BUG_FIXES,
+					items = listOf(
+						"Included the narrow-viewport Desktop CTA label polish (363d067) in v5.3.0 binaries while preserving MainPanelReadinessGate & Play Protect install guidance.",
+					),
+				),
+			),
+		),
+		ReleaseNotesEntry(
 			version = "v5.2.0",
 			tagName = "v5.2.0",
 			codename = "Post-Splash Gate, Multi-Device Guides & iPadOS/iOS Phase 3",
