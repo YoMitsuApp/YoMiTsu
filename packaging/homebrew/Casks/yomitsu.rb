@@ -1,6 +1,6 @@
 cask "yomitsu" do
-  version "5.2.0"
-  sha256 "a8dc1b118a6baa47a601324f9962044dd47b973abff04ccb6f7acc44e434b135"
+  version "5.3.0"
+  sha256 "89c98143da686836fbbcb809e4a849b5b947f1b287719ca8bcee02656b6c1ca7"
 
   url "https://github.com/YoMitsuApp/YoMiTsu/releases/download/v#{version}/YoMiTsu-macos-arm64-v#{version}.dmg",
       verified: "github.com/YoMitsuApp/YoMiTsu/"

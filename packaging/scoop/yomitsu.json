@@ -1,12 +1,12 @@
 {
-  "version": "5.2.0",
-  "description": "YoMiTsu — Unified Reader, Viewer & Tracker for Comics, Novels, Anime, Donghua & Drama.",
+  "version": "5.3.0",
+  "description": "YoMiTsu \u2014 Unified Reader, Viewer & Tracker for Comics, Novels, Anime, Donghua & Drama.",
   "homepage": "https://yomitsuapp.github.io/",
   "license": "GPL-3.0-or-later",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/YoMitsuApp/YoMiTsu/releases/download/v5.2.0/YoMiTsu-windows-x64-v5.2.0.zip",
-      "hash": "e7ee5946d7361fcb7263270f4c0feb339aee7994d2ccc960292bb3d3b11aeb35",
+      "url": "https://github.com/YoMitsuApp/YoMiTsu/releases/download/v5.3.0/YoMiTsu-windows-x64-v5.3.0.zip",
+      "hash": "6a4fc79dc8efb13930a7e551254bc8f757feb7a03068a8d8f53d5a675e66be4e",
       "extract_dir": "YoMiTsu"
     }
   },
