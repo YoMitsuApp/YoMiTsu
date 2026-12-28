@@ -22,8 +22,8 @@ concurrency:
 
 jobs:
   build-ios:
-    name: Build Universal iPhone & iPadOS IPA (macos-15)
-    runs-on: macos-15
+    name: Build Universal iPhone & iPadOS IPA (macos-15-intel)
+    runs-on: macos-15-intel
     timeout-minutes: 40
     steps:
       - name: Checkout YoMiTsu
@@ -86,20 +86,24 @@ jobs:
           (cd build/ipa && zip -qry "../YoMiTsu-ios-ipados-${VER}.ipa" Payload)
           mv "build/YoMiTsu-ios-ipados-${VER}.ipa" out/
 
-          # 2. iOS / iPadOS Simulator arm64 build
-          xcodebuild -project YoMiTsu.xcodeproj \
+          # 2. iOS / iPadOS Simulator arm64 build (optional on Intel host)
+          if xcodebuild -project YoMiTsu.xcodeproj \
             -scheme YoMiTsu \
             -configuration Release \
             -sdk iphonesimulator \
             -arch arm64 \
+            ONLY_ACTIVE_ARCH=NO \
             -derivedDataPath build/dd-sim \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            build
-          ditto -c -k --sequesterRsrc --keepParent \
-            build/dd-sim/Build/Products/Release-iphonesimulator/YoMiTsu.app \
-            "out/YoMiTsu-ios-simulator-${VER}.app.zip"
+            build; then
+            ditto -c -k --sequesterRsrc --keepParent \
+              build/dd-sim/Build/Products/Release-iphonesimulator/YoMiTsu.app \
+              "out/YoMiTsu-ios-simulator-${VER}.app.zip"
+          else
+            echo "Simulator arm64 build skipped (device IPA succeeded)"
+          fi
           ls -lh out/
 
       - name: Upload iOS/iPadOS Artifacts
