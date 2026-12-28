@@ -135,3 +135,14 @@ jobs:
               --generate-notes \
               --latest
           fi
+
+      - name: Notify Telegram #announcements on tags
+        if: startsWith(github.ref, 'refs/tags/v')
+        working-directory: YoMiTsu
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [ -n "${TELEGRAM_BOT_TOKEN}" ] && [ -n "${TELEGRAM_CHAT_ID}" ]; then
+            python3 scripts/notify_telegram.py --tag "${GITHUB_REF_NAME}" || echo "Telegram announce skipped"
+          fi

@@ -243,7 +243,7 @@ private fun SponsorHubScreen(
 						}
 					}
 					Text(
-						text = "Unlocks Verified Sponsor Badge, priority GitHub feature/source requests, and Sponsor-Exclusive 3D Cyber-Cat splash outfits (Royal Velvet Cape & Crown, Santa Cyber-Cat Holiday Switch).",
+						text = "No token needed for public sponsors — checks YoMitsuApp/.github/sponsors.json automatically. Unlocks Verified Sponsor Badge, priority feature/source requests, and Sponsor-Exclusive 3D Cyber-Cat splash outfits.",
 						color = Color(0xFFC4B9D6),
 						fontSize = 12.sp,
 					)
@@ -278,7 +278,7 @@ private fun SponsorHubScreen(
 							modifier = Modifier.weight(1f),
 						) {
 							if (checking) CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
-							else Text("Verify Sponsor", fontWeight = FontWeight.Bold)
+							else Text("Verify by GitHub Username", fontWeight = FontWeight.Bold)
 						}
 						if (status.isVerified) {
 							OutlinedButton(onClick = onClearSponsor) {

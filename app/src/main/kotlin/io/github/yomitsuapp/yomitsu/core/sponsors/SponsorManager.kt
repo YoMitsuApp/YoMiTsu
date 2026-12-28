@@ -40,6 +40,7 @@ object SponsorManager {
 
 	const val SPONSORS_URL = "https://github.com/sponsors/OneShadowAK"
 	const val WEBSITE_SPONSOR_URL = "https://oneshadowak.github.io/#sponsor"
+	const val PUBLIC_SPONSORS_JSON_URL = "https://raw.githubusercontent.com/YoMitsuApp/.github/main/sponsors.json"
 	const val CALLBACK_URI = "yomitsu://sponsor/callback"
 
 	private const val PREFS_NAME = "yomitsu_sponsor_prefs"
@@ -90,18 +91,46 @@ object SponsorManager {
 	}
 
 	/**
-	 * Verifies `username` against `OneShadowAK`'s GitHub Sponsors listing using GraphQL when
-	 * a token is provided, or falls back honestly to `NeedsToken` if GitHub requires auth.
+	 * Verifies `username` token-free first against `YoMitsuApp/.github/sponsors.json`, and falls
+	 * back to GitHub GraphQL API when a read-only token is configured (for private sponsorships).
 	 */
 	suspend fun verifySponsor(context: Context, usernameInput: String): SponsorVerifyResult = withContext(Dispatchers.IO) {
 		val username = usernameInput.trim().removePrefix("@")
 		if (username.isBlank()) {
 			return@withContext SponsorVerifyResult.NotFound("Please enter your GitHub username.")
 		}
+
+		// 1. Token-free lookup against public sponsors.json
+		val publicMatch = runCatching {
+			val pubReq = Request.Builder()
+				.url(PUBLIC_SPONSORS_JSON_URL)
+				.header("Accept", "application/json")
+				.header("User-Agent", "YoMiTsu/${BuildConfig.VERSION_NAME}")
+				.build()
+			http.newCall(pubReq).execute().use { resp ->
+				if (!resp.isSuccessful) return@use null
+				val root = JSONObject(resp.body?.string().orEmpty())
+				val arr = root.optJSONArray("sponsors") ?: return@use null
+				for (i in 0 until arr.length()) {
+					val item = arr.optJSONObject(i) ?: continue
+					val login = item.optString("username").ifBlank { item.optString("login") }
+					if (login.equals(username, ignoreCase = true)) {
+						return@use item.optString("tier").ifBlank { "GitHub Sponsor" }
+					}
+				}
+				null
+			}
+		}.getOrNull()
+
+		if (publicMatch != null) {
+			saveVerified(context, username, publicMatch)
+			return@withContext SponsorVerifyResult.Verified(username, publicMatch)
+		}
+
 		val token = GitHubIssueReporter.getStoredToken(context)
 		if (token.isBlank()) {
-			return@withContext SponsorVerifyResult.NeedsToken(
-				"Add a read-only GitHub token (in Report Issue or below) to verify active sponsorship against github.com/sponsors/OneShadowAK.",
+			return@withContext SponsorVerifyResult.NotFound(
+				"No public sponsor entry found for @$username in sponsors.json yet. Public sponsors refresh automatically every 30 min — or add an optional read-only token in Report Issue for private sponsorships.",
 			)
 		}
 

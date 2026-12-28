@@ -193,6 +193,48 @@ object ReleaseNotesHelper {
 
 	val bundledReleases: List<ReleaseNotesEntry> = listOf(
 		ReleaseNotesEntry(
+			version = "v5.0.8",
+			tagName = "v5.0.8",
+			codename = "0ms Splash Frame Lock, Native Sponsor & Soft Flat Badges",
+			publishedDate = "2026-12-28",
+			htmlUrl = "${REPO_RELEASE_BASE}v5.0.8",
+			iconRes = R.drawable.ic_emblem_main,
+			sections = listOf(
+				ReleaseSection(
+					title = "New Features",
+					kind = ReleaseSectionKind.NEW_FEATURES,
+					items = listOf(
+						"Native GitHub Sponsor header button & right-sidebar card enabled across all YoMitsuApp & OneShadowAK repositories.",
+						"Token-free public sponsor verification via YoMitsuApp/.github/sponsors.json (with optional read-only token fallback for private sponsors).",
+						"Automated Telegram release announcements wired inside release.yml targeting #announcements (thread=9).",
+						"Soft rounded style=flat badges across all 13 public ecosystem repositories.",
+					),
+				),
+				ReleaseSection(
+					title = "Source & Parser Fixes",
+					kind = ReleaseSectionKind.SOURCE_FIXES,
+					items = listOf(
+						"Replaced inherited upstream FUNDING.yml links on yomitsu-discussion and Astra with OneShadowAK.",
+					),
+				),
+				ReleaseSection(
+					title = "Bug Fixes",
+					kind = ReleaseSectionKind.BUG_FIXES,
+					items = listOf(
+						"Fixed 1.4s cold-launch dark backdrop delay by synchronously decoding only the active splash frame and gating OS splash exit on primaryBmp != null + first draw.",
+					),
+				),
+				ReleaseSection(
+					title = "Security & Performance",
+					kind = ReleaseSectionKind.SECURITY_PERF,
+					items = listOf(
+						"Soft green live installs endpoint badge refreshed every 30 min via sync-live-stats.yml; zero secrets stored in repo.",
+						"Standardized APK naming: YoMiTsu-android-v5.0.8.apk (versionCode = 5008).",
+					),
+				),
+			),
+		),
+		ReleaseNotesEntry(
 			version = "v5.0.7",
 			tagName = "v5.0.7",
 			codename = "3D Cyber-Cat Splashes, GitHub Sponsors & Live Sync",

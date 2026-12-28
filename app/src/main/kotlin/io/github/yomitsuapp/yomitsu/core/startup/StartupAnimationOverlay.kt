@@ -121,6 +121,7 @@ fun StartupAnimationOverlay(
 
 	val primaryBmp = rememberDecodedImageBitmap(animation.drawableRes)
 	val secondaryBmp = animation.secondaryDrawableRes?.let { rememberDecodedImageBitmap(it) }
+	val hasPrimary = primaryBmp != null
 
 	LaunchedEffect(animation.id, totalMs) {
 		elapsedMs.animateTo(
@@ -154,14 +155,14 @@ fun StartupAnimationOverlay(
 			.alpha(exitAlpha.value)
 			.background(Brush.verticalGradient(listOf(bgTop, bgBottom)))
 			.onGloballyPositioned {
-				if (!firstFrameSignaled) {
+				if (hasPrimary && !firstFrameSignaled) {
 					firstFrameSignaled = true
 					onFirstFrameDrawn()
 				}
 			}
 			.drawWithContent {
 				drawContent()
-				if (!firstFrameSignaled) {
+				if (hasPrimary && !firstFrameSignaled) {
 					firstFrameSignaled = true
 					onFirstFrameDrawn()
 				}

@@ -53,22 +53,25 @@ object SplashBitmapCache {
 
 	fun get(@DrawableRes resId: Int): Bitmap? = cache[resId]?.takeIf { !it.isRecycled }
 
+	fun preloadSync(context: Context, entry: StartupAnimationEntry): Bitmap? =
+		decodeAndStore(context, entry.drawableRes)
+
 	fun preload(context: Context, entry: StartupAnimationEntry) {
 		decodeAndStore(context, entry.drawableRes)
 		entry.secondaryDrawableRes?.let { decodeAndStore(context, it) }
 	}
 
-	private fun decodeAndStore(context: Context, @DrawableRes resId: Int) {
-		if (cache[resId]?.isRecycled == false) return
-		runCatching {
+	private fun decodeAndStore(context: Context, @DrawableRes resId: Int): Bitmap? {
+		cache[resId]?.takeIf { !it.isRecycled }?.let { return it }
+		return runCatching {
 			val opts = BitmapFactory.Options().apply {
 				inPreferredConfig = Bitmap.Config.ARGB_8888
 				inScaled = false
 			}
-			BitmapFactory.decodeResource(context.resources, resId, opts)?.let { bmp ->
+			BitmapFactory.decodeResource(context.resources, resId, opts)?.also { bmp ->
 				cache[resId] = bmp
 			}
-		}
+		}.getOrNull()
 	}
 }
 

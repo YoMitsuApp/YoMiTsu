@@ -370,9 +370,16 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 			startupAnimationPrefs.resolveForLaunch(
 				isFreshCreate = true,
 				pairedIconAnimationId = appIconManager.activeIcon.value.id,
-			)
+			)?.also { active ->
+				// Decode only the active first frame synchronously so Android's system splash hands off
+				// to a painted 3D cyber-cat at 0ms with zero empty dark-backdrop gap.
+				io.github.yomitsuapp.yomitsu.core.startup.SplashBitmapCache.preloadSync(this, active)
+			}
 		} else null
 		renderMainOverlays()
+		if (pendingStartupAnim != null) {
+			window.decorView.postDelayed({ isFirstSplashFrameDrawn = true }, 1200L)
+		}
 		// Defer non-critical cold-start network work after first rendered frame via Choreographer
 		android.view.Choreographer.getInstance().postFrameCallback {
 			if (pendingStartupAnim == null) {
