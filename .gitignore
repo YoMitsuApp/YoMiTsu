@@ -35,3 +35,6 @@ key.properties
 *.jks
 *.keystore
 scripts/__pycache__/
+
+desktopApp/build/
+iosApp/build/
