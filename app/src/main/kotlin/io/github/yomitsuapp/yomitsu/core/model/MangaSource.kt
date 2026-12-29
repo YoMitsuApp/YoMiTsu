@@ -51,9 +51,17 @@ fun MangaSource(name: String?): MangaSource {
 
 fun Collection<String>.toMangaSources() = map(::MangaSource)
 
+private val adultAnimeParserNames: Set<String> by lazy {
+	io.github.yomitsuapp.parsers.sources.anime.AnimeSourceRegistry.entries
+		.asSequence()
+		.filter { it.isAdult && !it.kotlinParserName.isNullOrBlank() }
+		.map { it.kotlinParserName!!.uppercase() }
+		.toSet()
+}
+
 fun MangaSource.isNsfw(): Boolean = when (this) {
 	is MangaSourceInfo -> mangaSource.isNsfw()
-	is ParserMangaSource -> contentType == ContentType.HENTAI
+	is ParserMangaSource -> contentType == ContentType.HENTAI || name.uppercase() in adultAnimeParserNames
 	else -> false
 }
 

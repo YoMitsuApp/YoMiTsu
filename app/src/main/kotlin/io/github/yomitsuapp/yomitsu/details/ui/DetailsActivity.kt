@@ -55,6 +55,8 @@ import io.github.yomitsuapp.yomitsu.core.model.getTitle
 import io.github.yomitsuapp.yomitsu.core.model.isBookOrNovel
 import io.github.yomitsuapp.yomitsu.core.model.isSingleFileBook
 import io.github.yomitsuapp.yomitsu.core.model.isStreamingDomain
+import io.github.yomitsuapp.yomitsu.core.model.mediaDomain
+import io.github.yomitsuapp.yomitsu.core.model.relatedHeadingResId
 import io.github.yomitsuapp.yomitsu.core.model.titleResId
 import io.github.yomitsuapp.yomitsu.core.nav.ReaderIntent
 import io.github.yomitsuapp.yomitsu.core.nav.router
@@ -466,6 +468,9 @@ class DetailsActivity :
 	}
 
 	private fun onRelatedMangaChanged(related: List<MangaListModel>) {
+		viewModel.getMangaOrNull()?.let { manga ->
+			viewBinding.textViewRelatedTitle.setText(manga.mediaDomain.relatedHeadingResId())
+		}
 		if (related.isEmpty()) {
 			viewBinding.groupRelated.isVisible = false
 			return
@@ -581,6 +586,7 @@ class DetailsActivity :
 				.allowRgb565(true)
 				.enqueueWith(coil)
 		}
+		viewBinding.textViewRelatedTitle.setText(manga.mediaDomain.relatedHeadingResId())
 		title = manga.title
 		onHistoryChanged(viewModel.historyInfo.value, viewModel.isLoading.value)
 		invalidateOptionsMenu()

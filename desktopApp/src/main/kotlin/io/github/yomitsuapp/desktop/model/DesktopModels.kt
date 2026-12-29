@@ -4,7 +4,7 @@ import io.github.yomitsuapp.parsers.model.MediaDomain
 import java.io.File
 import java.util.Properties
 
-const val YOMITSU_VERSION = "5.3.0"
+const val YOMITSU_VERSION = "5.3.1"
 const val YOMITSU_TELEGRAM_URL = "https://t.me/+ZmskPRQo9RFmMTI1"
 const val YOMITSU_SPONSORS_URL = "https://github.com/sponsors/OneShadowAK"
 const val YOMITSU_WEBSITE_URL = "https://oneshadowak.github.io/"
@@ -379,8 +379,19 @@ data class DesktopPrefsState(
 	val webDavUser: String = "",
 )
 
+object DesktopPaths {
+	val dataDir: File by lazy {
+		val xdg = System.getenv("XDG_DATA_HOME")?.takeIf { it.isNotBlank() }
+		val primary = if (xdg != null) File(xdg, "yomitsu") else File(System.getProperty("user.home"), ".local/share/yomitsu")
+		val legacy = File(System.getProperty("user.home"), ".yomitsu")
+		val target = if (!primary.exists() && legacy.exists()) legacy else primary
+		runCatching { target.mkdirs() }
+		target
+	}
+}
+
 object DesktopPrefsStore {
-	private val file = File(System.getProperty("user.home"), ".yomitsu/desktop-prefs.properties")
+	private val file = File(DesktopPaths.dataDir, "desktop-prefs.properties")
 
 	fun load(): DesktopPrefsState = runCatching {
 		if (!file.exists()) return@runCatching DesktopPrefsState()
@@ -456,3 +467,60 @@ data class SavedSeriesEntry(
 	val lastChapterTitle: String? = null,
 	val timestampMs: Long = System.currentTimeMillis(),
 )
+
+object DesktopStateStore {
+	private val stateFile = File(DesktopPaths.dataDir, "desktop-state.json")
+
+	fun load(): Pair<List<SavedSeriesEntry>, List<SavedSeriesEntry>> = runCatching {
+		if (!stateFile.exists()) return@runCatching emptyList<SavedSeriesEntry>() to emptyList()
+		val root = org.json.JSONObject(stateFile.readText(Charsets.UTF_8))
+		fun parseArray(key: String): List<SavedSeriesEntry> {
+			val arr = root.optJSONArray(key) ?: return emptyList()
+			return (0 until arr.length()).mapNotNull { i ->
+				val o = arr.optJSONObject(i) ?: return@mapNotNull null
+				SavedSeriesEntry(
+					id = o.optLong("id", 0L),
+					sourceName = o.optString("sourceName"),
+					sourceTitle = o.optString("sourceTitle"),
+					worldId = o.optString("worldId", DesktopWorld.MAIN.id),
+					title = o.optString("title"),
+					url = o.optString("url"),
+					publicUrl = o.optString("publicUrl"),
+					coverUrl = o.optString("coverUrl").takeIf { it.isNotBlank() },
+					lastChapterTitle = o.optString("lastChapterTitle").takeIf { it.isNotBlank() },
+					timestampMs = o.optLong("timestampMs", 0L),
+				)
+			}
+		}
+		parseArray("library") to parseArray("history")
+	}.getOrDefault(emptyList<SavedSeriesEntry>() to emptyList())
+
+	fun save(library: List<SavedSeriesEntry>, history: List<SavedSeriesEntry>) {
+		runCatching {
+			stateFile.parentFile?.mkdirs()
+			fun encodeArray(list: List<SavedSeriesEntry>): org.json.JSONArray {
+				val arr = org.json.JSONArray()
+				for (e in list) {
+					arr.put(
+						org.json.JSONObject()
+							.put("id", e.id)
+							.put("sourceName", e.sourceName)
+							.put("sourceTitle", e.sourceTitle)
+							.put("worldId", e.worldId)
+							.put("title", e.title)
+							.put("url", e.url)
+							.put("publicUrl", e.publicUrl)
+							.put("coverUrl", e.coverUrl ?: "")
+							.put("lastChapterTitle", e.lastChapterTitle ?: "")
+							.put("timestampMs", e.timestampMs),
+					)
+				}
+				return arr
+			}
+			val root = org.json.JSONObject()
+				.put("library", encodeArray(library))
+				.put("history", encodeArray(history))
+			stateFile.writeText(root.toString(), Charsets.UTF_8)
+		}
+	}
+}

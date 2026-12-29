@@ -79,6 +79,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.yomitsuapp.desktop.model.DesktopPrefsState
 import io.github.yomitsuapp.desktop.model.DesktopPrefsStore
+import io.github.yomitsuapp.desktop.model.DesktopStateStore
 import io.github.yomitsuapp.desktop.model.DesktopSplashCatalog
 import io.github.yomitsuapp.desktop.model.DesktopTab
 import io.github.yomitsuapp.desktop.model.DesktopWorld
@@ -94,13 +95,16 @@ import io.github.yomitsuapp.desktop.sync.DesktopWebDavConfig
 import io.github.yomitsuapp.desktop.sync.PortableBackupBundle
 import io.github.yomitsuapp.desktop.model.YOMITSU_WEBSITE_URL
 import io.github.yomitsuapp.desktop.parsers.DesktopParserBridge
+import io.github.yomitsuapp.parsers.core.PanelWorld
 import io.github.yomitsuapp.parsers.model.Manga
 import io.github.yomitsuapp.parsers.model.MangaChapter
 import io.github.yomitsuapp.parsers.model.MangaPage
 import io.github.yomitsuapp.parsers.model.ParserMangaSource
 import kotlinx.coroutines.launch
+import org.jsoup.Jsoup
 import java.awt.Desktop
 import java.net.URI
+import java.util.Base64
 
 class DesktopAppState(
 	initialPrefs: DesktopPrefsState = DesktopPrefsState(),
@@ -140,6 +144,20 @@ class DesktopAppState(
 
 	val history = mutableStateListOf<SavedSeriesEntry>()
 	val library = mutableStateListOf<SavedSeriesEntry>()
+
+	init {
+		if (preloadLiveCatalog) {
+			val (savedLib, savedHist) = DesktopStateStore.load()
+			library.addAll(savedLib)
+			history.addAll(savedHist)
+		}
+	}
+
+	fun persistLibraryAndHistory() {
+		if (preloadLiveCatalog) {
+			DesktopStateStore.save(library.toList(), history.toList())
+		}
+	}
 
 	fun persistPrefs(updated: DesktopPrefsState) {
 		prefs = updated
@@ -195,6 +213,17 @@ class DesktopAppState(
 			readerPageIndex--
 		}
 	}
+}
+
+fun openWithVideoPlayer(url: String) {
+	val os = System.getProperty("os.name").lowercase()
+	if ("linux" in os) {
+		for (player in listOf("mpv", "vlc")) {
+			val started = runCatching { ProcessBuilder(player, url).start() }.isSuccess
+			if (started) return
+		}
+	}
+	openExternalUrl(url)
 }
 
 fun openExternalUrl(url: String) {
@@ -905,6 +934,9 @@ private fun ExploreSplitPanel(
 	val scope = rememberCoroutineScope()
 	val worldSources = remember(state.activeWorld) { DesktopParserBridge.sourcesForWorld(state.activeWorld) }
 	val accent = Color(state.activeWorld.accentHex)
+	val activeSourceReferer = remember(state.selectedSource?.name) {
+		state.selectedSource?.let { DesktopParserBridge.refererForSource(it) }
+	}
 
 	Row(modifier = Modifier.fillMaxSize()) {
 		Column(modifier = Modifier.weight(if (isWide && state.selectedSeries != null) 0.56f else 1f).fillMaxHeight()) {
@@ -913,7 +945,7 @@ private fun ExploreSplitPanel(
 				modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
 				horizontalArrangement = Arrangement.spacedBy(8.dp),
 			) {
-				worldSources.take(28).forEach { src ->
+				worldSources.take(60).forEach { src ->
 					val selected = state.selectedSource?.name == src.name
 					Surface(
 						shape = RoundedCornerShape(99.dp),
@@ -988,7 +1020,7 @@ private fun ExploreSplitPanel(
 					verticalArrangement = Arrangement.spacedBy(12.dp),
 					modifier = Modifier.fillMaxSize(),
 				) {
-					items(state.catalogItems, key = { it.id }) { manga ->
+					items(state.catalogItems, key = { it.id }, contentType = { "series_card" }) { manga ->
 						val isSelected = state.selectedSeries?.id == manga.id
 						Surface(
 							shape = RoundedCornerShape(14.dp),
@@ -1011,7 +1043,7 @@ private fun ExploreSplitPanel(
 								NetworkCoverImage(
 									url = manga.coverUrl,
 									title = manga.title,
-									referer = state.selectedSource?.let { runCatching { "https://${DesktopParserBridge.newParserInstance(it).domain}/" }.getOrNull() },
+									referer = activeSourceReferer,
 									modifier = Modifier.fillMaxWidth().aspectRatio(0.72f).clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)),
 								)
 								Text(
@@ -1084,6 +1116,7 @@ private fun SeriesDetailPanel(
 									SavedSeriesEntry(manga.id, source.name, source.title, state.activeWorld.id, manga.title, manga.url, manga.publicUrl, manga.coverUrl),
 								)
 							}
+							state.persistLibraryAndHistory()
 						},
 						colors = ButtonDefaults.buttonColors(containerColor = if (saved) YoMiTsuColors.CardElevated else accent, contentColor = if (saved) YoMiTsuColors.TextPrimary else YoMiTsuColors.Obsidian),
 						shape = RoundedCornerShape(10.dp),
@@ -1112,7 +1145,12 @@ private fun SeriesDetailPanel(
 			)
 		}
 		Spacer(Modifier.height(12.dp))
-		Text("Chapters / Episodes (${chapters.size})", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = YoMiTsuColors.TextPrimary)
+		val unitLabel = if (state.activeWorld.isVideoWorld) "Episodes" else "Chapters"
+		val relatedHeading = PanelWorld.relatedHeadingForDomain(source.mediaDomain.name)
+		val relatedSameSource = remember(manga.id, source.name, state.catalogItems) {
+			state.catalogItems.filter { it.source == manga.source && it.id != manga.id }.take(10)
+		}
+		Text("$unitLabel (${chapters.size})", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = YoMiTsuColors.TextPrimary)
 		Spacer(Modifier.height(6.dp))
 		if (state.isLoadingDetails && chapters.isEmpty()) {
 			Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
@@ -1120,7 +1158,7 @@ private fun SeriesDetailPanel(
 			}
 		} else {
 			LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
-				items(chapters, key = { it.id }) { ch ->
+				items(chapters, key = { it.id }, contentType = { "chapter_row" }) { ch ->
 					Surface(
 						shape = RoundedCornerShape(10.dp),
 						color = YoMiTsuColors.Card,
@@ -1131,20 +1169,17 @@ private fun SeriesDetailPanel(
 								0,
 								SavedSeriesEntry(manga.id, source.name, source.title, state.activeWorld.id, manga.title, manga.url, manga.publicUrl, manga.coverUrl, ch.title ?: "Ch. ${ch.numberString() ?: "?"}"),
 							)
-							if (state.activeWorld.isVideoWorld) {
-								openExternalUrl(manga.publicUrl)
-							} else {
-								state.activeChapter = ch
-								state.readerPages = emptyList()
-								state.readerPageIndex = 0
-								state.readerError = null
-								scope.launch {
-									state.isLoadingPages = true
-									DesktopParserBridge.loadPages(source, ch)
-										.onSuccess { state.readerPages = it }
-										.onFailure { state.readerError = it.message ?: "Failed to load pages" }
-									state.isLoadingPages = false
-								}
+							state.persistLibraryAndHistory()
+							state.activeChapter = ch
+							state.readerPages = emptyList()
+							state.readerPageIndex = 0
+							state.readerError = null
+							scope.launch {
+								state.isLoadingPages = true
+								DesktopParserBridge.loadPages(source, ch)
+									.onSuccess { state.readerPages = it }
+									.onFailure { state.readerError = it.message ?: "Failed to load content" }
+								state.isLoadingPages = false
 							}
 						},
 					) {
@@ -1158,6 +1193,43 @@ private fun SeriesDetailPanel(
 								modifier = Modifier.weight(1f),
 							)
 							Icon(if (state.activeWorld.isVideoWorld) DesktopIcons.Play else DesktopIcons.Next, "Open", tint = accent, modifier = Modifier.size(16.dp))
+						}
+					}
+				}
+				if (relatedSameSource.isNotEmpty()) {
+					item(key = "related_header", contentType = "related_header") {
+						Spacer(Modifier.height(14.dp))
+						Text(relatedHeading, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = accent)
+						Spacer(Modifier.height(6.dp))
+					}
+					item(key = "related_row", contentType = "related_row") {
+						Row(
+							modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+							horizontalArrangement = Arrangement.spacedBy(8.dp),
+						) {
+							relatedSameSource.forEach { rel ->
+								Surface(
+									shape = RoundedCornerShape(12.dp),
+									color = YoMiTsuColors.Card,
+									border = BorderStroke(1.dp, YoMiTsuColors.Border),
+									modifier = Modifier.width(104.dp).clickable {
+										state.selectedSeries = rel
+										state.selectedSeriesDetails = rel
+										scope.launch {
+											state.isLoadingDetails = true
+											DesktopParserBridge.loadDetails(source, rel).onSuccess {
+												state.selectedSeriesDetails = it
+											}
+											state.isLoadingDetails = false
+										}
+									},
+								) {
+									Column {
+										NetworkCoverImage(rel.coverUrl, rel.title, DesktopParserBridge.refererForSource(source), Modifier.fillMaxWidth().height(132.dp))
+										Text(rel.title, fontSize = 10.5.sp, color = YoMiTsuColors.TextPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(6.dp))
+									}
+								}
+							}
 						}
 					}
 				}
@@ -1175,11 +1247,34 @@ private fun DesktopReaderView(
 ) {
 	val accent = Color(state.activeWorld.accentHex)
 	val page = state.readerPages.getOrNull(state.readerPageIndex)
+	val isVideo = state.activeWorld.isVideoWorld
+	var novelFontSize by remember { mutableIntStateOf(16) }
 	val resolvedUrl by produceState<String?>(initialValue = null, page?.id) {
-		value = if (page == null) null else DesktopParserBridge.resolvePageUrl(source, page).getOrNull()
+		value = if (page == null || isVideo) null else DesktopParserBridge.resolvePageUrl(source, page).getOrNull()
+	}
+	val isNovelHtml = resolvedUrl?.startsWith("data:text/html") == true
+	val novelParagraphs = remember(resolvedUrl) {
+		if (!isNovelHtml || resolvedUrl == null) emptyList()
+		else runCatching {
+			val b64 = resolvedUrl!!.substringAfter("base64,", "")
+			val html = String(Base64.getDecoder().decode(b64), Charsets.UTF_8)
+			val doc = Jsoup.parseBodyFragment(html)
+			doc.select("p, h1, h2, h3, li").mapNotNull { it.text().trim().takeIf { t -> t.isNotEmpty() } }
+				.ifEmpty { doc.body().text().split(Regex("\\n+")).map { it.trim() }.filter { it.isNotEmpty() } }
+		}.getOrDefault(emptyList())
 	}
 
-	Column(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+	// Preload next 2 comic pages off the UI thread
+	LaunchedEffect(state.readerPageIndex, state.readerPages, isVideo, isNovelHtml) {
+		if (!isVideo && !isNovelHtml && state.readerPages.isNotEmpty()) {
+			val upcoming = state.readerPages.drop(state.readerPageIndex + 1).take(2)
+			if (upcoming.isNotEmpty()) {
+				DesktopParserBridge.prefetchPages(source, upcoming)
+			}
+		}
+	}
+
+	Column(modifier = Modifier.fillMaxSize().background(if (isNovelHtml) Color(0xFF0E0D15) else Color.Black)) {
 		if (!state.isFullscreen) {
 			Row(
 				modifier = Modifier.fillMaxWidth().background(YoMiTsuColors.Midnight.copy(alpha = 0.92f)).padding(horizontal = 12.dp, vertical = 8.dp),
@@ -1194,13 +1289,22 @@ private fun DesktopReaderView(
 					modifier = Modifier.weight(1f),
 					maxLines = 1,
 				)
-				Text(
-					if (state.readerPages.isEmpty()) "0 / 0" else "${state.readerPageIndex + 1} / ${state.readerPages.size}",
-					fontSize = 12.sp,
-					color = accent,
-					fontWeight = FontWeight.Bold,
-				)
-				Text("←/→ Space • F Fullscreen • Esc", fontSize = 11.sp, color = YoMiTsuColors.TextMuted)
+				if (isNovelHtml) {
+					OutlinedButton(onClick = { novelFontSize = (novelFontSize - 2).coerceAtLeast(12) }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
+						Text("A-", color = YoMiTsuColors.TextPrimary, fontSize = 11.sp)
+					}
+					OutlinedButton(onClick = { novelFontSize = (novelFontSize + 2).coerceAtMost(28) }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
+						Text("A+", color = YoMiTsuColors.TextPrimary, fontSize = 11.sp)
+					}
+				} else if (!isVideo) {
+					Text(
+						if (state.readerPages.isEmpty()) "0 / 0" else "${state.readerPageIndex + 1} / ${state.readerPages.size}",
+						fontSize = 12.sp,
+						color = accent,
+						fontWeight = FontWeight.Bold,
+					)
+				}
+				Text(if (isVideo) "Select Server • Esc Back" else "←/→ Space • F Fullscreen • Esc", fontSize = 11.sp, color = YoMiTsuColors.TextMuted)
 				IconButton(onClick = onToggleFullscreen) { Icon(DesktopIcons.Fullscreen, "Fullscreen", tint = YoMiTsuColors.TextPrimary) }
 			}
 		}
@@ -1209,21 +1313,95 @@ private fun DesktopReaderView(
 			when {
 				state.isLoadingPages -> CircularProgressIndicator(color = accent)
 				state.readerError != null -> Text(state.readerError!!, color = YoMiTsuColors.Sakura)
-				resolvedUrl != null -> NetworkCoverImage(resolvedUrl, "Page ${state.readerPageIndex + 1}", null, Modifier.fillMaxSize(), ContentScale.Fit)
-				else -> Text("No page image loaded. Press Esc to return.", color = YoMiTsuColors.TextSecondary)
-			}
-			Row(modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-				OutlinedButton(onClick = { state.prevReaderPage() }, enabled = state.readerPageIndex > 0) {
-					Icon(DesktopIcons.Back, "Prev", tint = Color.White, modifier = Modifier.size(16.dp))
-					Text(" Prev", color = Color.White)
+				isVideo -> {
+					val streams = state.readerPages.filterNot { it.url.startsWith("dl:") }
+					val downloads = state.readerPages.filter { it.url.startsWith("dl:") }
+					LazyColumn(
+						contentPadding = PaddingValues(20.dp),
+						verticalArrangement = Arrangement.spacedBy(10.dp),
+						modifier = Modifier.fillMaxSize().widthIn(max = 760.dp),
+					) {
+						item {
+							Text("Streaming Servers (${streams.size})", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = accent)
+						}
+						items(streams, key = { it.id }, contentType = { "stream_server" }) { srv ->
+							Surface(
+								shape = RoundedCornerShape(12.dp),
+								color = YoMiTsuColors.Card,
+								border = BorderStroke(1.dp, YoMiTsuColors.Border),
+								modifier = Modifier.fillMaxWidth().clickable { openWithVideoPlayer(srv.url) },
+							) {
+								Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+									Icon(DesktopIcons.Play, "Play", tint = accent, modifier = Modifier.size(18.dp))
+									Column(Modifier.weight(1f)) {
+										Text(srv.preview?.ifBlank { null } ?: "Stream Server", fontWeight = FontWeight.SemiBold, color = YoMiTsuColors.TextPrimary, fontSize = 13.sp)
+										Text(srv.url, fontSize = 10.5.sp, color = YoMiTsuColors.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+									}
+									Text("Watch →", color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+								}
+							}
+						}
+						if (downloads.isNotEmpty()) {
+							item {
+								Spacer(Modifier.height(10.dp))
+								Text("Downloads (${downloads.size})", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = YoMiTsuColors.Emerald)
+							}
+							items(downloads, key = { it.id }, contentType = { "download_link" }) { dl ->
+								val cleanUrl = dl.url.removePrefix("dl:")
+								Surface(
+									shape = RoundedCornerShape(12.dp),
+									color = YoMiTsuColors.Card,
+									border = BorderStroke(1.dp, YoMiTsuColors.Emerald.copy(alpha = 0.4f)),
+									modifier = Modifier.fillMaxWidth().clickable { openExternalUrl(cleanUrl) },
+								) {
+									Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+										Text(dl.preview?.ifBlank { null } ?: "Download", fontWeight = FontWeight.SemiBold, color = YoMiTsuColors.TextPrimary, fontSize = 12.5.sp, modifier = Modifier.weight(1f))
+										Text("Download →", color = YoMiTsuColors.Emerald, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+									}
+								}
+							}
+						}
+					}
 				}
-				Button(
-					onClick = { state.nextReaderPage() },
-					enabled = state.readerPageIndex < state.readerPages.lastIndex,
-					colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = YoMiTsuColors.Obsidian),
-				) {
-					Text("Next ")
-					Icon(DesktopIcons.Next, "Next", modifier = Modifier.size(16.dp))
+				isNovelHtml -> {
+					LazyColumn(
+						contentPadding = PaddingValues(horizontal = 48.dp, vertical = 28.dp),
+						verticalArrangement = Arrangement.spacedBy(14.dp),
+						modifier = Modifier.fillMaxSize().widthIn(max = 820.dp),
+					) {
+						items(novelParagraphs, contentType = { "paragraph" }) { para ->
+							Text(
+								text = para,
+								fontSize = novelFontSize.sp,
+								lineHeight = (novelFontSize * 1.65f).sp,
+								color = Color(0xFFEAE6F7),
+							)
+						}
+					}
+				}
+				resolvedUrl != null -> NetworkCoverImage(
+					resolvedUrl,
+					"Page ${state.readerPageIndex + 1}",
+					remember(source.name) { DesktopParserBridge.refererForSource(source) },
+					Modifier.fillMaxSize(),
+					ContentScale.Fit,
+				)
+				else -> Text("No content loaded. Press Esc to return.", color = YoMiTsuColors.TextSecondary)
+			}
+			if (!isVideo && !isNovelHtml) {
+				Row(modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+					OutlinedButton(onClick = { state.prevReaderPage() }, enabled = state.readerPageIndex > 0) {
+						Icon(DesktopIcons.Back, "Prev", tint = Color.White, modifier = Modifier.size(16.dp))
+						Text(" Prev", color = Color.White)
+					}
+					Button(
+						onClick = { state.nextReaderPage() },
+						enabled = state.readerPageIndex < state.readerPages.lastIndex,
+						colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = YoMiTsuColors.Obsidian),
+					) {
+						Text("Next ")
+						Icon(DesktopIcons.Next, "Next", modifier = Modifier.size(16.dp))
+					}
 				}
 			}
 		}

@@ -103,9 +103,18 @@ object DesktopParserBridge : MangaLoaderContext() {
 		.followRedirects(true)
 		.build()
 
+	private val maxCacheBytes = 48L * 1024L * 1024L
+	private var cachedBytesTotal = 0L
 	private val imageCache = object : LinkedHashMap<String, ByteArray>(48, 0.75f, true) {
-		override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ByteArray>?): Boolean = size > 48
+		override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ByteArray>?): Boolean {
+			val shouldRemove = size > 64 || cachedBytesTotal > maxCacheBytes
+			if (shouldRemove && eldest != null) {
+				cachedBytesTotal = (cachedBytesTotal - eldest.value.size).coerceAtLeast(0L)
+			}
+			return shouldRemove
+		}
 	}
+	private val refererCache = ConcurrentHashMap<String, String>()
 
 	override suspend fun evaluateJs(script: String): String? = null
 
@@ -166,6 +175,22 @@ object DesktopParserBridge : MangaLoaderContext() {
 
 	private fun parserFor(source: ParserMangaSource): MangaParser = newParserInstance(source)
 
+	fun refererForSource(source: ParserMangaSource): String? = refererCache.getOrPut(source.name) {
+		runCatching { "https://${parserFor(source).domain}/" }.getOrDefault("")
+	}.takeIf { it.isNotBlank() }
+
+	suspend fun prefetchPages(source: ParserMangaSource, pages: List<MangaPage>) = withContext(Dispatchers.IO) {
+		val ref = refererForSource(source)
+		for (p in pages) {
+			runCatching {
+				val resolved = parserFor(source).getPageUrl(p)
+				if (resolved.startsWith("http") && !resolved.contains(".m3u8") && !resolved.contains(".mp4")) {
+					fetchImageBytes(resolved, ref)
+				}
+			}
+		}
+	}
+
 	suspend fun loadCatalog(
 		source: ParserMangaSource,
 		query: String = "",
@@ -220,7 +245,11 @@ object DesktopParserBridge : MangaLoaderContext() {
 				if (!resp.isSuccessful) return@use null
 				val bytes = resp.body.bytes()
 				if (bytes.isNotEmpty() && bytes.size <= 10 * 1024 * 1024) {
-					synchronized(imageCache) { imageCache[url] = bytes }
+					synchronized(imageCache) {
+						val prev = imageCache.put(url, bytes)
+						if (prev != null) cachedBytesTotal -= prev.size
+						cachedBytesTotal += bytes.size
+					}
 				}
 				bytes.takeIf { it.isNotEmpty() }
 			}

@@ -481,6 +481,11 @@
     <string name="this_month">This month</string>
     <string name="voice_search">Voice search</string>
     <string name="related_manga">Related manga</string>
+    <string name="related_donghua">Related Donghua</string>
+    <string name="related_anime">Related Anime</string>
+    <string name="related_novel">Related Novel</string>
+    <string name="related_drama">Related Drama</string>
+    <string name="related_comic">Related Comic</string>
     <string name="color_light">Light</string>
     <string name="color_dark">Dark</string>
     <string name="color_white">White</string>

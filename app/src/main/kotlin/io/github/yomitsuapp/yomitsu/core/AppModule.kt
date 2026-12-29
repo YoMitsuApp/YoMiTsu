@@ -12,6 +12,7 @@ import androidx.work.WorkManager
 import coil3.ImageLoader
 import coil3.disk.DiskCache
 import coil3.disk.directory
+import coil3.memory.MemoryCache
 import coil3.gif.AnimatedImageDecoder
 import coil3.gif.GifDecoder
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
@@ -123,13 +124,19 @@ interface AppModule {
 				val rootDir = context.externalCacheDir ?: context.cacheDir
 				DiskCache.Builder()
 					.directory(rootDir.resolve(CacheDir.THUMBS.dir))
+					.maxSizeBytes(256L * 1024L * 1024L)
 					.build()
 			}
 			val okHttpClientLazy = lazy {
 				okHttpClientProvider.get().newBuilder().cache(null).build()
 			}
 			return ImageLoader.Builder(context)
-				.interceptorCoroutineContext(Dispatchers.Default)
+				.interceptorCoroutineContext(Dispatchers.IO)
+				.memoryCache {
+					MemoryCache.Builder()
+						.maxSizePercent(context, if (context.isLowRamDevice()) 0.15 else 0.22)
+						.build()
+				}
 				.diskCache(diskCacheFactory)
 				.logger(if (BuildConfig.DEBUG) DebugLogger() else null)
 				.allowRgb565(context.isLowRamDevice())

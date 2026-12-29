@@ -193,6 +193,45 @@ object ReleaseNotesHelper {
 
 	val bundledReleases: List<ReleaseNotesEntry> = listOf(
 		ReleaseNotesEntry(
+			version = "v5.3.1",
+			tagName = "v5.3.1",
+			codename = "Modular Per-Panel Parsers, Live Source Fixes & Desktop Parity",
+			publishedDate = "2026-12-30",
+			htmlUrl = "${REPO_RELEASE_BASE}v5.3.1",
+			iconRes = R.drawable.ic_emblem_main,
+			sections = listOf(
+				ReleaseSection(
+					title = "New Features",
+					kind = ReleaseSectionKind.NEW_FEATURES,
+					items = listOf(
+						"Modular per-panel parser architecture: yomitsu-parsers-core plus yomitsu-sources-{comic,novel,anime,donghua,drama} synced with all 5 everythingmoe.com sections (incl. 55 NSFW-gated streaming entries), legacy Flutter sources, and Manhuarm.",
+						"Expanded parser bundle to 1,496 parsers (+53 over 1,443) with 51 full end-to-end live-verified passes across Donghua (11), Anime (15), Drama (3+), Novel (16), and Comic open-issue fixes (5).",
+						"Upgraded AnimeKill (Donghua JSON API, 50 servers), NovelBuddy (api.novelbuddy.me JSON API), AniStream, Chikari Novels, KnoxT, Ranobes, GoblinShelf, WeTriedTLS, KissAsian, DramaHood, and 15+ harvested Anime streaming sources.",
+						"Linux/Desktop parity: persistent History/Library store, in-app Novel HTML text reader, Streaming server + Download Pill watch panel with mpv/vlc launch, and panel-scoped Related section.",
+					),
+				),
+				ReleaseSection(
+					title = "Source & Parser Fixes",
+					kind = ReleaseSectionKind.SOURCE_FIXES,
+					items = listOf(
+						"Rewrote Rawkuma (KP#371, rawkuma.net Nuxt SPA), migrated Komiku (KP#370, komiku.to SvelteKit), fixed Voratoon (KR#390, 14.voratoon.com + voratoon.co), updated SadScans (KP#29, /seriler), and verified MangaScantrad & Desu.Me.",
+						"Fixed DonghuaStream LiteSpeed data-src placeholders, KissAsia DooPlay/SBVP selectors, OnlyKDrama (onlykdrama.love), LibRead (/sort/most-popular), and added a-ads.com filtering to StreamExtractor.",
+						"Added NovelChapterCleaner; excluded compromised indowebnovel.id and ad-redirect stub novel-bin.com; added CF-gated MANHUARM with manual WebView verification handoff.",
+						"Completed SOURCES_V5_3_1.md exhaustive source audit with 0 [UNINSPECTED] rows.",
+					),
+				),
+				ReleaseSection(
+					title = "Bug Fixes & Performance",
+					kind = ReleaseSectionKind.BUG_FIXES,
+					items = listOf(
+						"Fixed Series Detail Related section to dynamically display Related Donghua / Anime / Novel / Drama / Comic and strictly filter to the same source and panel.",
+						"Added isAdult NSFW gating for adult anime streaming entries in MangaSource.isNsfw() without breaking parsers contract v3.",
+						"Added bounded Coil 3 MemoryCache & 256 MB DiskCache on Android, byte-bounded Desktop cover cache, cached source referer lookup, reader page preloading, and Compose contentType keys.",
+					),
+				),
+			),
+		),
+		ReleaseNotesEntry(
 			version = "v5.3.0",
 			tagName = "v5.3.0",
 			codename = "KMP Extractors, Cross-Device Sync & Package Managers",
