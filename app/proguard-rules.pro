@@ -51,3 +51,6 @@
 -keep class ai.onnxruntime.** { *; }
 -dontwarn ai.onnxruntime.**
 -dontwarn org.apache.commons.compress.**
+
+# Optional SLF4J binding probe pulled transitively by Readability4J
+-dontwarn org.slf4j.impl.**
