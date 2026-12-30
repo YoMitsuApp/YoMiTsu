@@ -26,9 +26,21 @@ class FeedMenuProvider(
 	override fun onPrepareMenu(menu: Menu) {
 		super.onPrepareMenu(menu)
 		menu.findItem(R.id.action_show_updated)?.isChecked = viewModel.isHeaderEnabled.value
+		menu.findItem(R.id.action_all_panels)?.isChecked = viewModel.showAllPanels.value
 	}
 
 	override fun onMenuItemSelected(menuItem: MenuItem): Boolean = when (menuItem.itemId) {
+		R.id.action_all_panels -> {
+			viewModel.toggleAllPanels()
+			menuItem.isChecked = viewModel.showAllPanels.value
+			true
+		}
+
+		R.id.action_mark_all_read -> {
+			viewModel.markAllAsRead()
+			true
+		}
+
 		R.id.action_update -> {
 			viewModel.update()
 			true

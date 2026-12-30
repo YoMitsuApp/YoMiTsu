@@ -65,6 +65,24 @@
 			android:title="@string/list_mode"
 			app:useSimpleSummaryProvider="true" />
 
+		<ListPreference
+			android:defaultValue="below"
+			android:entries="@array/card_title_positions"
+			android:entryValues="@array/values_card_title_positions"
+			android:icon="@drawable/ic_appearance"
+			android:key="card_title_position"
+			android:title="@string/card_title_position"
+			app:useSimpleSummaryProvider="true" />
+
+		<ListPreference
+			android:defaultValue="spaced"
+			android:entries="@array/card_grid_spacings"
+			android:entryValues="@array/values_card_grid_spacings"
+			android:icon="@drawable/ic_grid"
+			android:key="card_grid_spacing"
+			android:title="@string/card_grid_spacing"
+			app:useSimpleSummaryProvider="true" />
+
 		<io.github.yomitsuapp.yomitsu.settings.utils.SliderPreference
 			android:icon="@drawable/ic_grid"
 			android:key="grid_size"

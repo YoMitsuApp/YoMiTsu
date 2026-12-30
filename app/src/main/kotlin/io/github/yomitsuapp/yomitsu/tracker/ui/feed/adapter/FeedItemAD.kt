@@ -3,6 +3,8 @@ package io.github.yomitsuapp.yomitsu.tracker.ui.feed.adapter
 import androidx.core.content.ContextCompat
 import com.hannesdorfmann.adapterdelegates4.dsl.adapterDelegateViewBinding
 import io.github.yomitsuapp.yomitsu.R
+import io.github.yomitsuapp.yomitsu.core.model.isStreamingDomain
+import io.github.yomitsuapp.yomitsu.core.model.mediaDomain
 import io.github.yomitsuapp.yomitsu.core.ui.list.OnListItemClickListener
 import io.github.yomitsuapp.yomitsu.core.util.ext.drawableStart
 import io.github.yomitsuapp.yomitsu.core.util.ext.getQuantityStringSafe
@@ -24,8 +26,13 @@ fun feedItemAD(
 	bind {
 		binding.imageViewCover.setImageAsync(item.imageUrl, item.manga.source)
 		binding.textViewTitle.text = item.title
+		val pluralRes = if (item.manga.source.isStreamingDomain()) {
+			R.plurals.new_episodes
+		} else {
+			R.plurals.new_chapters
+		}
 		binding.textViewSummary.text = context.resources.getQuantityStringSafe(
-			R.plurals.new_chapters,
+			pluralRes,
 			item.count,
 			item.count,
 		)

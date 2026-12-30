@@ -158,6 +158,19 @@ class ExploreFragment :
 				Triple("Patreon", "https://www.patreon.com/cw/Shadow_Knight_AK", 0xFFFB923CL),
 				Triple("BuyMeACoffee", "https://buymeacoffee.com/shadow_knight_ak", 0xFFF5C542L),
 			)
+			val followedChip = com.google.android.material.chip.Chip(requireContext()).apply {
+				text = "Followed Authors"
+				setTextColor(android.graphics.Color.parseColor("#0A0A10"))
+				chipBackgroundColor = android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#F5C542"))
+				layoutParams = android.widget.LinearLayout.LayoutParams(
+					ViewGroup.LayoutParams.WRAP_CONTENT,
+					ViewGroup.LayoutParams.WRAP_CONTENT,
+				).apply { marginEnd = (8 * d).toInt() }
+				setOnClickListener {
+					startActivity(android.content.Intent(requireContext(), io.github.yomitsuapp.yomitsu.onenovel.ui.FollowedAuthorsActivity::class.java))
+				}
+			}
+			container.addView(followedChip)
 			val all = builtins + customList.map { Triple(it.first, it.second, 0xFF2CE6C8L) }
 			all.forEach { (name, url, color) ->
 				val chip = com.google.android.material.chip.Chip(requireContext()).apply {

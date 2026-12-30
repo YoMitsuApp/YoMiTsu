@@ -41,6 +41,7 @@ import io.github.yomitsuapp.yomitsu.tracker.domain.UpdatesListQuickFilter
 import io.github.yomitsuapp.yomitsu.tracker.domain.model.TrackingLogItem
 import io.github.yomitsuapp.yomitsu.tracker.ui.feed.model.FeedItem
 import io.github.yomitsuapp.yomitsu.tracker.ui.feed.model.UpdatedMangaHeader
+import io.github.yomitsuapp.yomitsu.alerts.work.ReleaseAlertWorker
 import io.github.yomitsuapp.yomitsu.tracker.work.TrackWorker
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
@@ -53,6 +54,7 @@ class FeedViewModel @Inject constructor(
 	private val mediaPanelStore: MediaPanelStore,
 	private val repository: TrackingRepository,
 	private val scheduler: TrackWorker.Scheduler,
+	private val releaseAlertScheduler: ReleaseAlertWorker.Scheduler,
 	private val mangaListMapper: MangaListMapper,
 	private val quickFilter: UpdatesListQuickFilter,
 ) : BaseViewModel(), QuickFilterListener by quickFilter {
@@ -60,7 +62,12 @@ class FeedViewModel @Inject constructor(
 	private val limit = MutableStateFlow(PAGE_SIZE)
 	private val isReady = AtomicBoolean(false)
 
-	val isRunning = scheduler.observeIsRunning()
+	val showAllPanels = MutableStateFlow(false)
+
+	val isRunning = combine(
+		scheduler.observeIsRunning(),
+		releaseAlertScheduler.observeIsRunning(),
+	) { trackRunning, alertRunning -> trackRunning || alertRunning }
 		.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Lazily, false)
 
 	val isHeaderEnabled = settings.observeAsStateFlow(
@@ -78,11 +85,12 @@ class FeedViewModel @Inject constructor(
 		combine(limit, quickFilter.appliedOptions.combineWithSettings(), ::Pair)
 			.flatMapLatest { repository.observeTrackingLog(it.first, it.second) },
 		mediaPanelStore.activeWorld,
-	) { header, filters, rawList, activeWorld ->
+		showAllPanels,
+	) { header, filters, rawList, activeWorld, allPanels ->
 		val skipNsfw = settings.isNsfwContentDisabled
 		val list = rawList.filter { item ->
 			if (skipNsfw && item.manga.isNsfw()) return@filter false
-			if (activeWorld == null) true else item.manga.mediaWorld == activeWorld
+			if (allPanels || activeWorld == null) true else item.manga.mediaWorld == activeWorld
 		}
 		val result = ArrayList<ListModel>((list.size * 1.4).toInt().coerceAtLeast(3))
 		quickFilter.filterItem(filters)?.let(result::add)
@@ -129,6 +137,18 @@ class FeedViewModel @Inject constructor(
 
 	fun update() {
 		scheduler.startNow()
+		releaseAlertScheduler.startNow()
+	}
+
+	fun toggleAllPanels() {
+		showAllPanels.value = !showAllPanels.value
+	}
+
+	fun markAllAsRead() {
+		launchJob(Dispatchers.Default) {
+			repository.markAllAsRead()
+			onActionDone.call(ReversibleAction(R.string.feed_marked_all_read, null))
+		}
 	}
 
 	fun setHeaderEnabled(value: Boolean) {
@@ -168,11 +188,22 @@ class FeedViewModel @Inject constructor(
 		}
 	}
 
-	private fun observeHeader() = isHeaderEnabled.flatMapLatest { hasHeader ->
+	private fun observeHeader() = combine(
+		isHeaderEnabled,
+		mediaPanelStore.activeWorld,
+		showAllPanels,
+	) { hasHeader, activeWorld, allPanels ->
+		Triple(hasHeader, activeWorld, allPanels)
+	}.flatMapLatest { (hasHeader, activeWorld, allPanels) ->
 		if (hasHeader) {
 			quickFilter.appliedOptions.combineWithSettings().flatMapLatest {
 				repository.observeUpdatedManga(10, it)
-			}.map { mangaList ->
+			}.map { rawMangaList ->
+				val skipNsfw = settings.isNsfwContentDisabled
+				val mangaList = rawMangaList.filter { item ->
+					if (skipNsfw && item.manga.isNsfw()) return@filter false
+					if (allPanels || activeWorld == null) true else item.manga.mediaWorld == activeWorld
+				}
 				if (mangaList.isEmpty()) {
 					null
 				} else {

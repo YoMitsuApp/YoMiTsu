@@ -50,7 +50,7 @@ class ReleaseNotesAndSplashTest {
 	}
 
 	@Test
-	fun `bundled changelog contains v5_2_0 through v5_0_3 newest first`() {
+	fun `bundled changelog contains v5_3_2 through v5_0_3 newest first`() {
 		val merged = ReleaseNotesHelper.mergeWithBundled(
 			listOf(
 				ReleaseNotesEntry(
@@ -65,6 +65,8 @@ class ReleaseNotesAndSplashTest {
 			),
 		)
 		val versions = merged.map { it.version }
+		assertTrue("v5.3.2" in versions)
+		assertTrue("v5.3.1" in versions)
 		assertTrue("v5.3.0" in versions)
 		assertTrue("v5.1.0" in versions)
 		assertTrue("v5.0.9" in versions)
@@ -74,7 +76,7 @@ class ReleaseNotesAndSplashTest {
 		assertTrue("v5.0.5" in versions)
 		assertTrue("v5.0.4" in versions)
 		assertTrue("v5.0.3" in versions)
-		assertEquals("v5.3.0", merged.first().version)
+		assertEquals("v5.3.2", merged.first().version)
 		assertTrue(merged.first().sections.sumOf { it.items.size } >= 4)
 	}
 

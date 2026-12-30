@@ -13,9 +13,11 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import java.io.ByteArrayInputStream
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -37,10 +39,13 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.TrackSelectionDialogBuilder
 import dagger.hilt.android.AndroidEntryPoint
 import io.github.yomitsuapp.parsers.model.Manga
@@ -103,6 +108,8 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 	lateinit var communitySettings: CommunitySettings
 
 	private var player: ExoPlayer? = null
+	private var trackSelector: DefaultTrackSelector? = null
+	private var selectedQualityHeight: Int = QUALITY_AUTO
 	private var progressJob: Job? = null
 	private var manga: Manga? = null
 	private var allChapters: List<MangaChapter> = emptyList()
@@ -121,8 +128,7 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 			.followRedirects(true)
 			.build()
 	}
-	private val mobileChromeUa =
-		"Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+	private val mobileChromeUa = EpisodeStreamResolver.DEFAULT_MOBILE_UA
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
@@ -138,6 +144,7 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 			isSelected = true
 		}
 		viewBinding.buttonServer.setOnClickListener(::showServerMenu)
+		viewBinding.buttonQuality.setOnClickListener { showQualityPicker() }
 		viewBinding.buttonSubtitles.setOnClickListener { showSubtitlePicker() }
 		viewBinding.buttonOpenBrowser.setOnClickListener { openCurrentInAppBrowser() }
 		viewBinding.buttonOpenBrowserTop.setOnClickListener { openCurrentInAppBrowser() }
@@ -179,12 +186,17 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 				userAgentString = mobileChromeUa
 			}
 			webViewClient = object : WebViewClient() {
+				override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+					val url = request?.url?.toString().orEmpty()
+					if (url.isNotEmpty() && EpisodeStreamResolver.isAdUrl(url)) {
+						return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+					}
+					return super.shouldInterceptRequest(view, request)
+				}
+
 				override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
 					val url = request?.url?.toString().orEmpty()
-					val lower = url.lowercase()
-					if (url.startsWith("intent:") || url.startsWith("market:") ||
-						AD_HOST_KEYWORDS.any { lower.contains(it) }
-					) {
+					if (url.startsWith("intent:") || url.startsWith("market:") || EpisodeStreamResolver.isAdUrl(url)) {
 						return true // block popups & ad redirects inside embedded player
 					}
 					return false
@@ -192,6 +204,14 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 
 				override fun onPageFinished(view: WebView?, url: String?) {
 					viewBinding.progressLoading.isVisible = false
+					// Strip leftover ad iframes / banners (e.g., a-ads, popunder overlays)
+					view?.evaluateJavascript(
+						"""(function(){
+							var sels = ['iframe[src*="a-ads"]','iframe[src*="popads"]','iframe[src*="adsterra"]','iframe[src*="exoclick"]','iframe[src*="banner"]','div[id*="ads"]','div[class*="a-ads"]'];
+							sels.forEach(function(s){document.querySelectorAll(s).forEach(function(e){e.remove();});});
+						})();""".trimIndent(),
+						null,
+					)
 				}
 			}
 			webChromeClient = object : WebChromeClient() {
@@ -220,16 +240,25 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 		return insets
 	}
 
-	private fun initPlayer(referer: String? = null) {
+	private fun initPlayer(referer: String? = null, origin: String? = null, userAgent: String = mobileChromeUa) {
 		player?.release()
 		val headers = buildMap {
 			if (!referer.isNullOrBlank()) put("Referer", referer)
+			if (!origin.isNullOrBlank()) put("Origin", origin)
 		}
 		val dataSourceFactory = DefaultHttpDataSource.Factory()
-			.setUserAgent(mobileChromeUa)
+			.setUserAgent(userAgent)
 			.setAllowCrossProtocolRedirects(true)
 			.setDefaultRequestProperties(headers)
-		val exo = ExoPlayer.Builder(this)
+		val renderersFactory = DefaultRenderersFactory(this)
+			.setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+			.setEnableDecoderFallback(true)
+		val selector = DefaultTrackSelector(this).also {
+			applyQualityConstraint(it, selectedQualityHeight)
+		}
+		trackSelector = selector
+		val exo = ExoPlayer.Builder(this, renderersFactory)
+			.setTrackSelector(selector)
 			.setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
 			.build()
 		exo.addListener(
@@ -245,9 +274,9 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 				}
 
 				override fun onPlayerError(error: PlaybackException) {
-					// Seamlessly fall back to in-player embed WebView before showing an error card
+					// Seamlessly fall back to in-player ad-blocked embed WebView before showing an error card
 					val curr = servers.getOrNull(selectedServerIndex)
-					if (curr != null && curr.url.startsWith("http")) {
+					if (curr != null && curr.url.startsWith("http") && !EpisodeStreamResolver.isDirectMediaUrl(curr.url)) {
 						loadInEmbedWebView(curr.url, referer)
 					} else {
 						viewBinding.progressLoading.isVisible = false
@@ -258,6 +287,84 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 		)
 		player = exo
 		viewBinding.playerView.player = exo
+	}
+
+	private fun applyQualityConstraint(selector: DefaultTrackSelector, targetHeight: Int) {
+		val builder = selector.buildUponParameters()
+		if (targetHeight == QUALITY_AUTO) {
+			builder.clearVideoSizeConstraints()
+				.setForceHighestSupportedBitrate(false)
+		} else {
+			val maxWidth = when (targetHeight) {
+				2160 -> 3840
+				1440 -> 2560
+				1080 -> 1920
+				720 -> 1280
+				480 -> 854
+				else -> 640
+			}
+			builder.setMinVideoSize(0, 0)
+				.setMaxVideoSize(maxWidth, targetHeight)
+				.setForceHighestSupportedBitrate(true)
+		}
+		selector.setParameters(builder)
+		viewBinding.buttonQuality.text = qualityShortLabel(targetHeight)
+	}
+
+	private fun qualityShortLabel(height: Int): String = when (height) {
+		QUALITY_AUTO -> getString(R.string.video_quality_auto)
+		2160 -> "4K"
+		1440 -> "2K"
+		else -> "${height}p"
+	}
+
+	private fun showQualityPicker() {
+		val availableHeights = buildSet {
+			val groups = player?.currentTracks?.groups.orEmpty()
+			for (group in groups) {
+				if (group.type != C.TRACK_TYPE_VIDEO) continue
+				for (i in 0 until group.length) {
+					val h = group.getTrackFormat(i).height
+					if (h > 0) add(h)
+				}
+			}
+		}
+		val options = listOf(
+			QUALITY_AUTO to getString(R.string.video_quality_auto),
+			2160 to "2160p (4K)",
+			1440 to "1440p (2K)",
+			1080 to "1080p",
+			720 to "720p",
+			480 to "480p",
+			360 to "360p",
+		)
+		val world = manga?.mediaWorld
+		GlassMenuDialog.show(
+			context = this,
+			title = getString(R.string.video_quality),
+			subtitle = if (availableHeights.isEmpty()) "Set preferred stream resolution" else "Detected heights: ${availableHeights.sortedDescending().joinToString(" / ") { "${it}p" }}",
+			illustrationRes = world?.illustrationRes ?: R.drawable.portal_donghua,
+			accentHex = world?.accentHex ?: 0xFF38BDF8L,
+			secondaryHex = world?.secondaryHex ?: 0xFFF5C542L,
+			actions = options.map { (height, label) ->
+				val sub = when {
+					height == QUALITY_AUTO -> "Adaptive bitrate"
+					height in availableHeights -> "Available in stream"
+					availableHeights.isNotEmpty() && availableHeights.any { it <= height } -> "Caps up to ${height}p"
+					availableHeights.isNotEmpty() -> "Exceeds stream max"
+					else -> "Preferred max resolution"
+				}
+				GlassMenuAction(
+					label = label,
+					subtitle = sub,
+					selected = selectedQualityHeight == height,
+					onClick = {
+						selectedQualityHeight = height
+						trackSelector?.let { applyQualityConstraint(it, height) }
+					},
+				)
+			},
+		)
 	}
 
 	private fun loadEpisode() {
@@ -349,16 +456,28 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 
 		lifecycleScope.launch {
 			val resolved = withContext(Dispatchers.IO) {
-				resolveDirectStreamUrl(page.url, referer)
+				EpisodeStreamResolver.resolve(
+					rawUrl = page.url,
+					initialReferer = referer,
+					userAgent = mobileChromeUa,
+					client = streamHttp,
+				)
 			}
 			if (isFinishing || isDestroyed || selectedServerIndex != index) return@launch
 			if (resolved != null) {
 				viewBinding.webViewEmbed.stopLoading()
 				viewBinding.webViewEmbed.isVisible = false
 				viewBinding.playerView.isVisible = true
-				initPlayer(referer = referer)
+				initPlayer(referer = resolved.referer ?: referer, origin = resolved.origin, userAgent = resolved.userAgent)
+				val mediaItemBuilder = MediaItem.Builder().setUri(resolved.url)
+				when (resolved.streamKind) {
+					StreamKind.HLS -> mediaItemBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
+					StreamKind.DASH -> mediaItemBuilder.setMimeType(MimeTypes.APPLICATION_MPD)
+					StreamKind.SMOOTH_STREAMING -> mediaItemBuilder.setMimeType(MimeTypes.APPLICATION_SS)
+					StreamKind.PROGRESSIVE -> Unit
+				}
 				player?.apply {
-					setMediaItem(MediaItem.fromUri(resolved))
+					setMediaItem(mediaItemBuilder.build())
 					prepare()
 					playWhenReady = true
 				}
@@ -377,33 +496,10 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 		viewBinding.fallbackPanel.isVisible = false
 		viewBinding.webViewEmbed.isVisible = true
 		viewBinding.progressLoading.isVisible = true
-		val headers = if (!referer.isNullOrBlank()) mapOf("Referer" to referer) else emptyMap()
-		viewBinding.webViewEmbed.loadUrl(url, headers)
-	}
-
-	private fun resolveDirectStreamUrl(rawUrl: String, referer: String?): String? {
-		val lower = rawUrl.lowercase()
-		if (lower.contains(".m3u8") || lower.contains(".mp4") || lower.contains(".mkv") || lower.contains(".webm")) {
-			return rawUrl
-		}
-		if (!rawUrl.startsWith("http")) return null
-		return runCatching {
-			val req = Request.Builder()
-				.url(rawUrl)
-				.header("User-Agent", mobileChromeUa)
-				.apply { if (!referer.isNullOrBlank()) header("Referer", referer) }
-				.build()
-			streamHttp.newCall(req).execute().use { resp ->
-				val ct = resp.header("Content-Type").orEmpty().lowercase()
-				if (ct.contains("mpegurl") || ct.contains("video/")) {
-					return@use resp.request.url.toString()
-				}
-				val body = resp.body?.string().orEmpty()
-				val m3u8 = Regex("""https?://[^"'\s<>\\]+\.(?:m3u8|mp4)(?:\?[^"'\s<>\\]*)?""", RegexOption.IGNORE_CASE)
-					.find(body)?.value
-				m3u8?.replace("\\/", "/")
-			}
-		}.getOrNull()
+		val dmId = EpisodeStreamResolver.extractDailymotionVideoId(url)
+		val targetUrl = if (dmId != null) "https://geo.dailymotion.com/player.html?video=$dmId" else url
+		val headers = EpisodeStreamResolver.embedHeadersFor(targetUrl, referer)
+		viewBinding.webViewEmbed.loadUrl(targetUrl, headers)
 	}
 
 	private fun serverDisplayName(idx: Int, page: MangaPage): String {
@@ -910,10 +1006,6 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 	}
 
 	companion object {
-		private val AD_HOST_KEYWORDS = listOf(
-			"doubleclick", "googlesyndication", "popads", "popcash", "adsterra",
-			"propellerads", "exoclick", "juicyads", "clickadu", "monetag",
-			"adservice", "trafficjunky", "hilltopads", "bet365", "1xbet",
-		)
+		private const val QUALITY_AUTO = 0
 	}
 }

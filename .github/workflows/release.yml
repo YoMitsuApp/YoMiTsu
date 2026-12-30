@@ -81,13 +81,18 @@ jobs:
       - name: Run unit tests & build Debug APK
         working-directory: YoMiTsu
         run: |
-          ./gradlew --no-daemon --no-parallel testDebugUnitTest || ./gradlew --no-daemon --no-parallel testDebugUnitTest
-          ./gradlew --no-daemon --no-parallel assembleDebug
+          ./gradlew --no-daemon --no-parallel -Dkotlin.daemon.jvm.options=-Xmx2g -Dkotlin.daemon.jvmargs=-Xmx2g :yomitsu-parsers:jar
+          ./gradlew --no-daemon --no-parallel -Dkotlin.daemon.jvm.options=-Xmx2g -Dkotlin.daemon.jvmargs=-Xmx2g :app:kspDebugKotlin
+          ./gradlew --no-daemon --no-parallel -Dkotlin.daemon.jvm.options=-Xmx2g -Dkotlin.daemon.jvmargs=-Xmx2g :app:testDebugUnitTest || ./gradlew --no-daemon --no-parallel -Dkotlin.daemon.jvm.options=-Xmx2g -Dkotlin.daemon.jvmargs=-Xmx2g :app:testDebugUnitTest
+          ./gradlew --no-daemon --no-parallel -Dkotlin.daemon.jvm.options=-Xmx2g -Dkotlin.daemon.jvmargs=-Xmx2g :app:assembleDebug
 
       - name: Build Release APK on tags
         if: startsWith(github.ref, 'refs/tags/v')
         working-directory: YoMiTsu
-        run: ./gradlew --no-daemon --no-parallel assembleRelease
+        run: |
+          ./gradlew --no-daemon --no-parallel -Dkotlin.daemon.jvm.options=-Xmx2g -Dkotlin.daemon.jvmargs=-Xmx2g :yomitsu-parsers:jar
+          ./gradlew --no-daemon --no-parallel -Dkotlin.daemon.jvm.options=-Xmx2g -Dkotlin.daemon.jvmargs=-Xmx2g :app:kspReleaseKotlin
+          ./gradlew --no-daemon --no-parallel -Dkotlin.daemon.jvm.options=-Xmx2g -Dkotlin.daemon.jvmargs=-Xmx2g :app:assembleRelease
 
       - name: Cleanup signing secrets
         if: always()

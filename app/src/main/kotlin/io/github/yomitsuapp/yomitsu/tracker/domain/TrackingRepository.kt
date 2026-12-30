@@ -218,6 +218,8 @@ class TrackingRepository @Inject constructor(
 
 	suspend fun markAsRead(trackLogId: Long) = db.getTrackLogsDao().markAsRead(trackLogId)
 
+	suspend fun markAllAsRead() = db.getTrackLogsDao().markAllAsRead()
+
 	/**
 	 * Deletes a single feed entry and returns it, so the caller can offer to put it back.
 	 * Returns null if it was already gone.

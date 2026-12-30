@@ -42,6 +42,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -215,13 +216,22 @@ class DesktopAppState(
 	}
 }
 
-fun openWithVideoPlayer(url: String) {
+fun openWithVideoPlayer(url: String, referer: String? = null) {
 	val os = System.getProperty("os.name").lowercase()
 	if ("linux" in os) {
-		for (player in listOf("mpv", "vlc")) {
-			val started = runCatching { ProcessBuilder(player, url).start() }.isSuccess
-			if (started) return
+		val mpvCmd = buildList {
+			add("mpv")
+			if (!referer.isNullOrBlank()) add("--referrer=$referer")
+			add("--ytdl-format=bestvideo[height<=?2160]+bestaudio/best")
+			add(url)
 		}
+		if (runCatching { ProcessBuilder(mpvCmd).start() }.isSuccess) return
+		val vlcCmd = buildList {
+			add("vlc")
+			if (!referer.isNullOrBlank()) add(":http-referrer=$referer")
+			add(url)
+		}
+		if (runCatching { ProcessBuilder(vlcCmd).start() }.isSuccess) return
 	}
 	openExternalUrl(url)
 }
@@ -1013,48 +1023,65 @@ private fun ExploreSplitPanel(
 						textAlign = TextAlign.Center,
 					)
 				}
-				else -> LazyVerticalGrid(
-					columns = GridCells.Adaptive(minSize = 152.dp),
-					contentPadding = PaddingValues(16.dp),
-					horizontalArrangement = Arrangement.spacedBy(12.dp),
-					verticalArrangement = Arrangement.spacedBy(12.dp),
-					modifier = Modifier.fillMaxSize(),
-				) {
-					items(state.catalogItems, key = { it.id }, contentType = { "series_card" }) { manga ->
-						val isSelected = state.selectedSeries?.id == manga.id
-						Surface(
-							shape = RoundedCornerShape(14.dp),
-							color = YoMiTsuColors.Card,
-							border = BorderStroke(if (isSelected) 2.dp else 1.dp, if (isSelected) accent else YoMiTsuColors.Border),
-							modifier = Modifier.clickable {
-								state.selectedSeries = manga
-								state.selectedSeriesDetails = manga
-								val src = state.selectedSource ?: return@clickable
-								scope.launch {
-									state.isLoadingDetails = true
-									DesktopParserBridge.loadDetails(src, manga).onSuccess {
-										state.selectedSeriesDetails = it
+				else -> {
+					val overlayTitle = state.prefs.cardTitlePosition == "overlay"
+					val gridGap = if (state.prefs.cardGridSpacing == "compact") 2.dp else 10.dp
+					LazyVerticalGrid(
+						columns = GridCells.Adaptive(minSize = 152.dp),
+						contentPadding = PaddingValues(16.dp),
+						horizontalArrangement = Arrangement.spacedBy(gridGap),
+						verticalArrangement = Arrangement.spacedBy(gridGap),
+						modifier = Modifier.fillMaxSize(),
+					) {
+						items(state.catalogItems, key = { it.id }, contentType = { "series_card" }) { manga ->
+							val isSelected = state.selectedSeries?.id == manga.id
+							Surface(
+								shape = RoundedCornerShape(12.dp),
+								color = YoMiTsuColors.Card,
+								border = BorderStroke(if (isSelected) 2.dp else 1.dp, if (isSelected) accent else YoMiTsuColors.Border),
+								modifier = Modifier.clickable {
+									state.selectedSeries = manga
+									state.selectedSeriesDetails = manga
+									val src = state.selectedSource ?: return@clickable
+									scope.launch {
+										state.isLoadingDetails = true
+										DesktopParserBridge.loadDetails(src, manga).onSuccess {
+											state.selectedSeriesDetails = it
+										}
+										state.isLoadingDetails = false
 									}
-									state.isLoadingDetails = false
+								},
+							) {
+								if (overlayTitle) {
+									Box(modifier = Modifier.fillMaxWidth().aspectRatio(0.72f)) {
+										NetworkCoverImage(manga.coverUrl, manga.title, activeSourceReferer, Modifier.fillMaxSize())
+										Box(
+											modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter)
+												.background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE60B0E17))))
+												.padding(horizontal = 8.dp, vertical = 8.dp),
+										) {
+											Text(manga.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+										}
+									}
+								} else {
+									Column {
+										NetworkCoverImage(
+											url = manga.coverUrl,
+											title = manga.title,
+											referer = activeSourceReferer,
+											modifier = Modifier.fillMaxWidth().aspectRatio(0.72f).clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)),
+										)
+										Text(
+											text = manga.title,
+											fontSize = 12.5.sp,
+											fontWeight = FontWeight.SemiBold,
+											color = YoMiTsuColors.TextPrimary,
+											maxLines = 2,
+											overflow = TextOverflow.Ellipsis,
+											modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+										)
+									}
 								}
-							},
-						) {
-							Column {
-								NetworkCoverImage(
-									url = manga.coverUrl,
-									title = manga.title,
-									referer = activeSourceReferer,
-									modifier = Modifier.fillMaxWidth().aspectRatio(0.72f).clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)),
-								)
-								Text(
-									text = manga.title,
-									fontSize = 12.5.sp,
-									fontWeight = FontWeight.SemiBold,
-									color = YoMiTsuColors.TextPrimary,
-									maxLines = 2,
-									overflow = TextOverflow.Ellipsis,
-									modifier = Modifier.padding(10.dp),
-								)
 							}
 						}
 					}
@@ -1106,6 +1133,36 @@ private fun SeriesDetailPanel(
 					Text(it.name, fontSize = 11.sp, color = YoMiTsuColors.Emerald, fontWeight = FontWeight.Bold)
 				}
 				Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+					val firstCh = chapters.firstOrNull()
+					if (firstCh != null) {
+						val primaryLabel = if (state.activeWorld.isVideoWorld) "Watch" else "Read"
+						Button(
+							onClick = {
+								state.history.removeAll { it.id == manga.id && it.sourceName == source.name }
+								state.history.add(
+									0,
+									SavedSeriesEntry(manga.id, source.name, source.title, state.activeWorld.id, manga.title, manga.url, manga.publicUrl, manga.coverUrl, firstCh.title ?: "Ch. ${firstCh.numberString() ?: "?"}"),
+								)
+								state.persistLibraryAndHistory()
+								state.activeChapter = firstCh
+								state.readerPages = emptyList()
+								state.readerPageIndex = 0
+								state.readerError = null
+								scope.launch {
+									state.isLoadingPages = true
+									DesktopParserBridge.loadPages(source, firstCh)
+										.onSuccess { state.readerPages = it }
+										.onFailure { state.readerError = it.message ?: "Failed to load content" }
+									state.isLoadingPages = false
+								}
+							},
+							colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = YoMiTsuColors.Obsidian),
+							shape = RoundedCornerShape(10.dp),
+							contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+						) {
+							Text(primaryLabel, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+						}
+					}
 					Button(
 						onClick = {
 							if (saved) {
@@ -1123,6 +1180,28 @@ private fun SeriesDetailPanel(
 						contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
 					) {
 						Text(if (saved) "In Library" else "+ Library", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+					}
+					var alertEnabled by remember(manga.id, source.name) { mutableStateOf(false) }
+					OutlinedButton(
+						onClick = {
+							alertEnabled = !alertEnabled
+							if (alertEnabled && !saved) {
+								state.library.add(
+									0,
+									SavedSeriesEntry(manga.id, source.name, source.title, state.activeWorld.id, manga.title, manga.url, manga.publicUrl, manga.coverUrl),
+								)
+								state.persistLibraryAndHistory()
+							}
+						},
+						shape = RoundedCornerShape(10.dp),
+						contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+					) {
+						Text(
+							if (alertEnabled) "Alert Release On" else "Alert Release",
+							fontSize = 12.sp,
+							color = if (alertEnabled) YoMiTsuColors.Primary else YoMiTsuColors.TextSecondary,
+							fontWeight = if (alertEnabled) FontWeight.Bold else FontWeight.Normal,
+						)
 					}
 					OutlinedButton(
 						onClick = { openExternalUrl(manga.publicUrl) },
@@ -1148,7 +1227,9 @@ private fun SeriesDetailPanel(
 		val unitLabel = if (state.activeWorld.isVideoWorld) "Episodes" else "Chapters"
 		val relatedHeading = PanelWorld.relatedHeadingForDomain(source.mediaDomain.name)
 		val relatedSameSource = remember(manga.id, source.name, state.catalogItems) {
-			state.catalogItems.filter { it.source == manga.source && it.id != manga.id }.take(10)
+			state.catalogItems.filter {
+				it.source.name.equals(manga.source.name, ignoreCase = true) && it.id != manga.id
+			}.take(10)
 		}
 		Text("$unitLabel (${chapters.size})", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = YoMiTsuColors.TextPrimary)
 		Spacer(Modifier.height(6.dp))
@@ -1192,7 +1273,7 @@ private fun SeriesDetailPanel(
 								overflow = TextOverflow.Ellipsis,
 								modifier = Modifier.weight(1f),
 							)
-							Icon(if (state.activeWorld.isVideoWorld) DesktopIcons.Play else DesktopIcons.Next, "Open", tint = accent, modifier = Modifier.size(16.dp))
+							Icon(if (state.activeWorld.isVideoWorld) DesktopIcons.Play else DesktopIcons.Next, if (state.activeWorld.isVideoWorld) "Watch" else "Read", tint = accent, modifier = Modifier.size(16.dp))
 						}
 					}
 				}
@@ -1329,7 +1410,9 @@ private fun DesktopReaderView(
 								shape = RoundedCornerShape(12.dp),
 								color = YoMiTsuColors.Card,
 								border = BorderStroke(1.dp, YoMiTsuColors.Border),
-								modifier = Modifier.fillMaxWidth().clickable { openWithVideoPlayer(srv.url) },
+								modifier = Modifier.fillMaxWidth().clickable {
+									openWithVideoPlayer(srv.url, DesktopParserBridge.refererForSource(source))
+								},
 							) {
 								Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
 									Icon(DesktopIcons.Play, "Play", tint = accent, modifier = Modifier.size(18.dp))
@@ -1422,22 +1505,37 @@ private fun LibraryPanel(state: DesktopAppState) {
 		}
 		return
 	}
+	val overlayTitle = state.prefs.cardTitlePosition == "overlay"
+	val gridGap = if (state.prefs.cardGridSpacing == "compact") 2.dp else 10.dp
 	LazyVerticalGrid(
 		columns = GridCells.Adaptive(minSize = 152.dp),
 		contentPadding = PaddingValues(16.dp),
-		horizontalArrangement = Arrangement.spacedBy(12.dp),
-		verticalArrangement = Arrangement.spacedBy(12.dp),
+		horizontalArrangement = Arrangement.spacedBy(gridGap),
+		verticalArrangement = Arrangement.spacedBy(gridGap),
 	) {
 		items(filtered, key = { "${it.sourceName}_${it.id}" }) { entry ->
 			Surface(
-				shape = RoundedCornerShape(14.dp),
+				shape = RoundedCornerShape(12.dp),
 				color = YoMiTsuColors.Card,
 				border = BorderStroke(1.dp, YoMiTsuColors.Border),
 				modifier = Modifier.clickable { openExternalUrl(entry.publicUrl) },
 			) {
-				Column {
-					NetworkCoverImage(entry.coverUrl, entry.title, null, Modifier.fillMaxWidth().aspectRatio(0.72f))
-					Text(entry.title, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = YoMiTsuColors.TextPrimary, maxLines = 2, modifier = Modifier.padding(10.dp))
+				if (overlayTitle) {
+					Box(modifier = Modifier.fillMaxWidth().aspectRatio(0.72f)) {
+						NetworkCoverImage(entry.coverUrl, entry.title, null, Modifier.fillMaxSize())
+						Box(
+							modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter)
+								.background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE60B0E17))))
+								.padding(horizontal = 8.dp, vertical = 8.dp),
+						) {
+							Text(entry.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+						}
+					}
+				} else {
+					Column {
+						NetworkCoverImage(entry.coverUrl, entry.title, null, Modifier.fillMaxWidth().aspectRatio(0.72f).clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)))
+						Text(entry.title, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = YoMiTsuColors.TextPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp))
+					}
 				}
 			}
 		}
@@ -1531,6 +1629,41 @@ private fun SettingsStudioPanel(state: DesktopAppState) {
 		verticalArrangement = Arrangement.spacedBy(16.dp),
 		modifier = Modifier.fillMaxSize(),
 	) {
+		item {
+			Surface(shape = RoundedCornerShape(18.dp), color = YoMiTsuColors.Card, border = BorderStroke(1.dp, YoMiTsuColors.Border)) {
+				Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+					Text("Card Appearance (Kotatsu Style)", fontWeight = FontWeight.Bold, color = YoMiTsuColors.TextPrimary)
+					Text("Default keeps rounded 12dp covers with titles below (max 2 lines) and spaced grid gaps.", fontSize = 12.sp, color = YoMiTsuColors.TextSecondary)
+					Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+						val belowSelected = state.prefs.cardTitlePosition != "overlay"
+						FilterChip(
+							selected = belowSelected,
+							onClick = { state.persistPrefs(state.prefs.copy(cardTitlePosition = "below")) },
+							label = { Text("Below Cover", fontSize = 12.sp) },
+						)
+						FilterChip(
+							selected = !belowSelected,
+							onClick = { state.persistPrefs(state.prefs.copy(cardTitlePosition = "overlay")) },
+							label = { Text("Overlaid on Cover", fontSize = 12.sp) },
+						)
+					}
+					Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+						val spacedSelected = state.prefs.cardGridSpacing != "compact"
+						FilterChip(
+							selected = spacedSelected,
+							onClick = { state.persistPrefs(state.prefs.copy(cardGridSpacing = "spaced")) },
+							label = { Text("Spaced (Kotatsu)", fontSize = 12.sp) },
+						)
+						FilterChip(
+							selected = !spacedSelected,
+							onClick = { state.persistPrefs(state.prefs.copy(cardGridSpacing = "compact")) },
+							label = { Text("Compact (No Gap)", fontSize = 12.sp) },
+						)
+					}
+				}
+			}
+		}
+
 		item {
 			Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
 				Column {

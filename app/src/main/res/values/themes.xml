@@ -304,18 +304,17 @@
 		<!-- Strips the extra band Google Sans's metrics add above and below every line. -->
 		<item name="android:textViewStyle">@style/Widget.YoMiTsu.TextView</item>
 
-		<!-- Manga grid titles move onto the artwork, in white with a soft drop shadow so they stay
-		     legible over a bright cover. -->
-		<item name="mangaGridTitleStyle">@style/Widget.YoMiTsu.MangaGridTitle.Hidden</item>
-		<item name="mangaCoverTitleStyle">@style/Widget.YoMiTsu.MangaCoverTitle.Visible</item>
-		<item name="gridTitleTextAppearance">@style/TextAppearance.YoMiTsu.GridTitle.OnCover</item>
-		<item name="gridTitleTextAppearanceSmall">@style/TextAppearance.YoMiTsu.GridTitle.OnCover.Small</item>
+		<!-- Default to Kotatsu-Redo card layout: rounded 12dp cover, title below cover (max 2 lines),
+		     and spaced 8dp grid gaps. Users can toggle overlay/compact in Settings -> Appearance. -->
+		<item name="mangaGridTitleStyle">@style/Widget.YoMiTsu.MangaGridTitle</item>
+		<item name="mangaCoverTitleStyle">@style/Widget.YoMiTsu.MangaCoverTitle</item>
+		<item name="gridTitleTextAppearance">@style/TextAppearance.YoMiTsu.GridTitle</item>
+		<item name="gridTitleTextAppearanceSmall">@style/TextAppearance.YoMiTsu.GridTitle.Small</item>
 
 		<!-- Card status cluster: tonal progress ring and a red new-chapter badge. -->
 		<item name="readingProgressStyle">@style/ProgressDrawable.Expressive</item>
 		<item name="badgeViewStyle">@style/Widget.YoMiTsu.BadgeView.Expressive</item>
-		<!-- Covers sit nearly edge to edge, so each card gets as much of its cell as possible. -->
-		<item name="mangaGridSpacing">@dimen/manga_grid_spacing_tight</item>
+		<item name="mangaGridSpacing">@dimen/manga_grid_spacing</item>
 
 		<!-- Motion - The spring physics behind every expressive component.
 		     Base.Theme.YoMiTsu inherits Theme.Material3.DayNight, which pins these to the Standard

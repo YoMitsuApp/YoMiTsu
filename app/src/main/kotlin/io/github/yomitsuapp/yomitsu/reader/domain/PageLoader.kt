@@ -108,6 +108,7 @@ class PageLoader @Inject constructor(
 	private val preloader: PagePreloader,
 	val animatedPages: AnimatedPages,
 	private val pdfRenderer: PdfPageRenderer,
+	private val manhuarmBubbleCompositor: ManhuarmBubbleCompositor,
 ) {
 
 	val loaderScope = lifecycle.lifecycleScope + InternalErrorHandler() + Dispatchers.Default
@@ -536,6 +537,7 @@ class PageLoader @Inject constructor(
 						cache.set(pageUrl, it.source(), it.contentType()?.toMimeType())
 					}
 				}
+				manhuarmBubbleCompositor.compositeIfNeeded(page, pageUrl, file, okHttp)
 				decodeIfAvif(file.toUri())
 			}
 		}

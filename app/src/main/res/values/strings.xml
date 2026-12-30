@@ -25,6 +25,19 @@
     <string name="nothing_found">Nothing found</string>
     <string name="history_is_empty">No history yet</string>
     <string name="read">Read</string>
+    <string name="watch">Watch</string>
+    <string name="continue_watching">Continue Watching</string>
+    <string name="watch_ep_s">Watch Ep. %s</string>
+    <string name="follow_author_notify">Follow Author • Alerts</string>
+    <string name="following_author_notify">Following Author • Alerts On</string>
+    <string name="followed_authors_title">Followed Authors &amp; Release Alerts</string>
+    <string name="translation_settings">Translation</string>
+    <string name="preferred_translation_language">Preferred translation language</string>
+    <string name="translation_wifi_only">Download translation model on Wi-Fi only</string>
+    <string name="translation_model_status">Translation model status</string>
+    <string name="translation_mode_translated">Translated</string>
+    <string name="translation_mode_original">Original Chinese</string>
+    <string name="translation_mode_bilingual">Bilingual</string>
     <string name="you_have_not_favourites_yet">No favorites yet</string>
     <string name="add_to_favourites">Favorite this</string>
     <string name="add_new_category">New category</string>
@@ -481,6 +494,7 @@
     <string name="this_month">This month</string>
     <string name="voice_search">Voice search</string>
     <string name="related_manga">Related manga</string>
+    <string name="related_titles">Related</string>
     <string name="related_donghua">Related Donghua</string>
     <string name="related_anime">Related Anime</string>
     <string name="related_novel">Related Novel</string>
@@ -510,6 +524,14 @@
     <string name="related_manga_summary">Show a list of related manga. In some cases it may be inaccurate or missing</string>
     <string name="advanced">Advanced</string>
     <string name="manga_list">Manga list</string>
+    <string name="card_title_position">Card title position</string>
+    <string name="card_title_below_cover">Below Cover (Default)</string>
+    <string name="card_title_overlaid">Overlaid on Cover</string>
+    <string name="card_grid_spacing">Card grid spacing</string>
+    <string name="card_grid_spacing_spaced">Spaced / Kotatsu Style (Default)</string>
+    <string name="card_grid_spacing_compact">Compact (No Gap)</string>
+    <string name="video_quality">Video quality</string>
+    <string name="video_quality_auto">Auto</string>
     <string name="error_corrupted_file">Invalid data is returned or file is corrupted</string>
     <string name="on_device">On device</string>
     <string name="directories">Directories</string>
@@ -1721,4 +1743,11 @@ Optional — skip it and you appear as anon.</string>
     <string name="community_empty_replies_title">No replies yet</string>
     <string name="community_empty_replies_body">When someone replies to you, you\'ll find their message here.</string>
     <string name="community_back_to_library">Back to library</string>
+    <string name="alert_release">Alert Release</string>
+    <string name="alert_release_on">Alert Release On</string>
+    <string name="alert_release_enabled_msg">Release alerts enabled — you\'ll be notified and see updates in Feed</string>
+    <string name="alert_release_disabled_msg">Release alerts turned off</string>
+    <string name="feed_all_panels">All Panels</string>
+    <string name="feed_mark_all_read">Mark all read</string>
+    <string name="feed_marked_all_read">All Feed updates marked as read</string>
 </resources>

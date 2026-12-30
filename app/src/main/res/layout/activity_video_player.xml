@@ -84,6 +84,22 @@
 					tools:text="Episode 47" />
 			</LinearLayout>
 
+			<com.google.android.material.button.MaterialButton
+				android:id="@+id/button_quality"
+				style="@style/Widget.Material3.Button.TextButton"
+				android:layout_width="wrap_content"
+				android:layout_height="34dp"
+				android:layout_marginEnd="2dp"
+				android:insetTop="0dp"
+				android:insetBottom="0dp"
+				android:minWidth="0dp"
+				android:paddingHorizontal="8dp"
+				android:text="@string/video_quality_auto"
+				android:textColor="@android:color/white"
+				android:textSize="11sp"
+				app:backgroundTint="#33FFFFFF"
+				app:cornerRadius="10dp" />
+
 			<ImageButton
 				android:id="@+id/button_subtitles"
 				android:layout_width="36dp"

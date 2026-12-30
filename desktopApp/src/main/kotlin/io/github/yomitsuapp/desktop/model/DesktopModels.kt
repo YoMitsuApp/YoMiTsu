@@ -4,7 +4,7 @@ import io.github.yomitsuapp.parsers.model.MediaDomain
 import java.io.File
 import java.util.Properties
 
-const val YOMITSU_VERSION = "5.3.1"
+const val YOMITSU_VERSION = "5.3.2"
 const val YOMITSU_TELEGRAM_URL = "https://t.me/+ZmskPRQo9RFmMTI1"
 const val YOMITSU_SPONSORS_URL = "https://github.com/sponsors/OneShadowAK"
 const val YOMITSU_WEBSITE_URL = "https://oneshadowak.github.io/"
@@ -372,6 +372,8 @@ data class DesktopSplashConfig(
 data class DesktopPrefsState(
 	val splash: DesktopSplashConfig = DesktopSplashConfig(),
 	val lastWorldId: String = DesktopWorld.MAIN.id,
+	val cardTitlePosition: String = "below",
+	val cardGridSpacing: String = "spaced",
 	val sponsorUsername: String = "",
 	val sponsorVerified: Boolean = false,
 	val sponsorTier: String = "",
@@ -407,6 +409,8 @@ object DesktopPrefsStore {
 				playOnLaunch = props.getProperty("splash.playOnLaunch", "true").toBoolean(),
 			),
 			lastWorldId = props.getProperty("world.lastId", DesktopWorld.MAIN.id),
+			cardTitlePosition = props.getProperty("appearance.cardTitlePosition", "below"),
+			cardGridSpacing = props.getProperty("appearance.cardGridSpacing", "spaced"),
 			sponsorUsername = props.getProperty("sponsor.username", ""),
 			sponsorVerified = props.getProperty("sponsor.verified", "false").toBoolean(),
 			sponsorTier = props.getProperty("sponsor.tier", ""),
@@ -427,6 +431,8 @@ object DesktopPrefsStore {
 				setProperty("splash.reduceMotion", state.splash.reduceMotion.toString())
 				setProperty("splash.playOnLaunch", state.splash.playOnLaunch.toString())
 				setProperty("world.lastId", state.lastWorldId)
+				setProperty("appearance.cardTitlePosition", state.cardTitlePosition)
+				setProperty("appearance.cardGridSpacing", state.cardGridSpacing)
 				setProperty("sponsor.username", state.sponsorUsername)
 				setProperty("sponsor.verified", state.sponsorVerified.toString())
 				setProperty("sponsor.tier", state.sponsorTier)

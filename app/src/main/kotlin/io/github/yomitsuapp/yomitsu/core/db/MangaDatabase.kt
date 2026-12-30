@@ -47,6 +47,12 @@ import io.github.yomitsuapp.yomitsu.core.db.migrations.Migration27To28
 import io.github.yomitsuapp.yomitsu.core.db.migrations.Migration28To29
 import io.github.yomitsuapp.yomitsu.core.db.migrations.Migration29To30
 import io.github.yomitsuapp.yomitsu.core.db.migrations.Migration30To31
+import io.github.yomitsuapp.yomitsu.alerts.data.ReleaseAlertEntity
+import io.github.yomitsuapp.yomitsu.alerts.data.ReleaseAlertsDao
+import io.github.yomitsuapp.yomitsu.core.db.migrations.Migration31To32
+import io.github.yomitsuapp.yomitsu.core.db.migrations.Migration32To33
+import io.github.yomitsuapp.yomitsu.onenovel.data.FollowedAuthorEntity
+import io.github.yomitsuapp.yomitsu.onenovel.data.FollowedAuthorsDao
 import io.github.yomitsuapp.yomitsu.core.db.migrations.Migration2To3
 import io.github.yomitsuapp.yomitsu.core.db.migrations.Migration3To4
 import io.github.yomitsuapp.yomitsu.core.db.migrations.Migration4To5
@@ -80,7 +86,7 @@ import io.github.yomitsuapp.yomitsu.tracker.data.TrackEntity
 import io.github.yomitsuapp.yomitsu.tracker.data.TrackLogEntity
 import io.github.yomitsuapp.yomitsu.tracker.data.TracksDao
 
-const val DATABASE_VERSION = 31
+const val DATABASE_VERSION = 33
 
 @Database(
 	entities = [
@@ -89,6 +95,7 @@ const val DATABASE_VERSION = 31
 		TrackLogEntity::class, SuggestionEntity::class, BookmarkEntity::class, ScrobblingEntity::class,
 		MangaSourceEntity::class, StatsEntity::class, LocalMangaIndexEntity::class,
 		SourcePresetEntity::class, TextHighlightEntity::class, TextBookSettingsEntity::class,
+		FollowedAuthorEntity::class, ReleaseAlertEntity::class,
 	],
 	version = DATABASE_VERSION,
 )
@@ -129,6 +136,10 @@ abstract class MangaDatabase : RoomDatabase() {
 	abstract fun getTextHighlightDao(): TextHighlightDao
 
 	abstract fun getTextBookSettingsDao(): TextBookSettingsDao
+
+	abstract fun getFollowedAuthorsDao(): FollowedAuthorsDao
+
+	abstract fun getReleaseAlertsDao(): ReleaseAlertsDao
 }
 
 fun getDatabaseMigrations(context: Context): Array<Migration> = arrayOf(
@@ -163,6 +174,8 @@ fun getDatabaseMigrations(context: Context): Array<Migration> = arrayOf(
 	Migration28To29(),
 	Migration29To30(),
 	Migration30To31(),
+	Migration31To32(),
+	Migration32To33(),
 )
 
 fun MangaDatabase(context: Context): MangaDatabase = Room

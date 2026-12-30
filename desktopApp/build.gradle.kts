@@ -8,7 +8,7 @@ plugins {
 }
 
 group = "io.github.yomitsuapp"
-version = "5.3.1"
+version = "5.3.2"
 
 java {
 	sourceCompatibility = JavaVersion.VERSION_17
@@ -64,7 +64,7 @@ compose.desktop {
 		nativeDistributions {
 			targetFormats(TargetFormat.Deb, TargetFormat.Msi, TargetFormat.Dmg)
 			packageName = "YoMiTsu"
-			packageVersion = "5.3.1"
+			packageVersion = "5.3.2"
 			description = "YoMiTsu — Unified Reader, Viewer & Tracker for Comics, Novels, Anime, Donghua & Drama"
 			copyright = "Copyright (c) 2026 YoMiTsuApp"
 			vendor = "YoMiTsuApp"

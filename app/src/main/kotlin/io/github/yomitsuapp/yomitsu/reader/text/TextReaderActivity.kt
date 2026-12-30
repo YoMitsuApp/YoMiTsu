@@ -82,6 +82,8 @@ import io.github.yomitsuapp.yomitsu.reader.text.highlight.HighlightPalette
 import io.github.yomitsuapp.yomitsu.reader.text.highlight.TextHighlight
 import io.github.yomitsuapp.yomitsu.reader.text.highlight.TextHighlightDraft
 import io.github.yomitsuapp.yomitsu.reader.ui.pager.ReaderUiState
+import io.github.yomitsuapp.yomitsu.onenovel.translation.NovelTranslationMode
+import io.github.yomitsuapp.yomitsu.onenovel.translation.NovelTranslationService
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -107,6 +109,12 @@ class TextReaderActivity : BaseFullscreenActivity<ActivityTextReaderBinding>(), 
 	@Inject
 	@BaseHttpClient
 	lateinit var httpClient: OkHttpClient
+
+	@Inject
+	lateinit var translationService: NovelTranslationService
+
+	private var translationJob: Job? = null
+	private var rawShownChapter: NativeChapter? = null
 
 	private lateinit var imageLoader: NativeImageLoader
 	private lateinit var scrollAdapter: NativeScrollAdapter
@@ -291,6 +299,14 @@ class TextReaderActivity : BaseFullscreenActivity<ActivityTextReaderBinding>(), 
 			setIcon(if (added) R.drawable.ic_bookmark_added else R.drawable.ic_bookmark)
 			setTitle(if (added) R.string.bookmark_remove else R.string.bookmark_add)
 		}
+		menu.findItem(R.id.action_translation_mode)?.apply {
+			val mode = translationService.readerMode
+			title = when (mode) {
+				NovelTranslationMode.TRANSLATED -> getString(R.string.translation_mode_translated)
+				NovelTranslationMode.ORIGINAL -> getString(R.string.translation_mode_original)
+				NovelTranslationMode.BILINGUAL -> getString(R.string.translation_mode_bilingual)
+			}
+		}
 		menu.findItem(R.id.action_autoscroll)?.apply {
 			isVisible = viewModel.textSettings.value.flow == TextFlow.SCROLL
 			isCheckable = true
@@ -349,6 +365,24 @@ class TextReaderActivity : BaseFullscreenActivity<ActivityTextReaderBinding>(), 
 
 		R.id.action_bookmark -> {
 			viewModel.toggleBookmark()
+			true
+		}
+
+		R.id.action_translation_mode -> {
+			val nextMode = translationService.readerMode.next()
+			translationService.readerMode = nextMode
+			invalidateOptionsMenu()
+			Toast.makeText(
+				this,
+				"${nextMode.label} (${translationService.preferredLanguage.displayName})",
+				Toast.LENGTH_SHORT,
+			).show()
+			val req = shown
+			val raw = rawShownChapter
+			val st = currentStyle
+			if (req != null && raw != null && st != null) {
+				bindChapterWithTranslation(req, raw, st, targetBlock = 0, targetOffset = 0, toEnd = false, mark = activeMark)
+			}
 			true
 		}
 
@@ -998,6 +1032,7 @@ class TextReaderActivity : BaseFullscreenActivity<ActivityTextReaderBinding>(), 
 			viewModel.onChapterLoaded(request, chapter.blockCount, chapter.blockLengths)
 			shownLocation = location
 			shownChapter = chapter
+			rawShownChapter = chapter
 			shown = request
 			viewBinding.progressBar.isVisible = false
 
@@ -1015,15 +1050,74 @@ class TextReaderActivity : BaseFullscreenActivity<ActivityTextReaderBinding>(), 
 			}
 			val targetOffset = if (request.anchor != null || toEnd) 0 else start.scroll.coerceAtLeast(0)
 
-			bindChapterToViews(
+			bindChapterWithTranslation(
 				request = request,
-				chapter = chapter,
+				rawChapter = chapter,
 				style = style,
 				targetBlock = targetBlock,
 				targetOffset = targetOffset,
 				toEnd = toEnd,
 				mark = mark,
 			)
+		}
+	}
+
+	private fun bindChapterWithTranslation(
+		request: ChapterRequest,
+		rawChapter: NativeChapter,
+		style: NativeRenderStyle,
+		targetBlock: Int,
+		targetOffset: Int,
+		toEnd: Boolean,
+		mark: TextMark?,
+	) {
+		translationJob?.cancel()
+		val mode = translationService.readerMode
+		val hasCjk = rawChapter.blocks.any { translationService.containsCjk(it.text) }
+		val rawSubtitle = chapterTitle(request.index, request.chapter)
+
+		// Render immediately with zero blocking delay
+		shownChapter = rawChapter
+		bindChapterToViews(request, rawChapter, style, targetBlock, targetOffset, toEnd, mark)
+
+		if (mode == NovelTranslationMode.ORIGINAL || (!hasCjk && !translationService.containsCjk(rawSubtitle))) {
+			supportActionBar?.subtitle = rawSubtitle
+			return
+		}
+
+		translationJob = lifecycleScope.launch {
+			val target = translationService.preferredLanguage
+			if (translationService.containsCjk(rawSubtitle)) {
+				val trSub = translationService.translateChinese(rawSubtitle, target)
+				if (!isFinishing && shown?.serial == request.serial && trSub != rawSubtitle) {
+					supportActionBar?.subtitle = if (mode == NovelTranslationMode.BILINGUAL) "$trSub • $rawSubtitle" else trSub
+				}
+			}
+			if (!hasCjk) return@launch
+			val translatedBlocks = rawChapter.blocks.map { block ->
+				if (!translationService.containsCjk(block.text)) {
+					block
+				} else {
+					val tr = translationService.translateChinese(block.text, target)
+					if (tr == block.text || tr.isBlank()) {
+						block
+					} else {
+						val combined = when (mode) {
+							NovelTranslationMode.BILINGUAL -> "${tr}\n${block.text}"
+							NovelTranslationMode.TRANSLATED -> tr
+							NovelTranslationMode.ORIGINAL -> block.text
+						}
+						block.copy(text = combined, spans = emptyList())
+					}
+				}
+			}
+			if (isFinishing || !hasViewBinding() || shown?.serial != request.serial) return@launch
+			val updated = rawChapter.copy(
+				blocks = translatedBlocks,
+				blockLengths = IntArray(translatedBlocks.size) { translatedBlocks[it].text.length },
+			)
+			shownChapter = updated
+			bindChapterToViews(request, updated, style, targetBlock, targetOffset, toEnd, mark)
 		}
 	}
 

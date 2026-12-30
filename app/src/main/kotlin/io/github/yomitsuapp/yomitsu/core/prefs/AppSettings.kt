@@ -76,6 +76,20 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
 		get() = prefs.getEnumValue(KEY_LIST_MODE, ListMode.GRID)
 		set(value) = prefs.edit { putEnumValue(KEY_LIST_MODE, value) }
 
+	var cardTitlePosition: String
+		get() = prefs.getString(KEY_CARD_TITLE_POSITION, CARD_TITLE_BELOW) ?: CARD_TITLE_BELOW
+		set(value) = prefs.edit { putString(KEY_CARD_TITLE_POSITION, value) }
+
+	val isCardTitleOverCover: Boolean
+		get() = cardTitlePosition == CARD_TITLE_OVERLAY
+
+	var cardGridSpacingMode: String
+		get() = prefs.getString(KEY_CARD_GRID_SPACING, CARD_GRID_SPACED) ?: CARD_GRID_SPACED
+		set(value) = prefs.edit { putString(KEY_CARD_GRID_SPACING, value) }
+
+	val isCardGridCompact: Boolean
+		get() = cardGridSpacingMode == CARD_GRID_COMPACT
+
 	val theme: Int
 		get() = prefs.getString(KEY_THEME, null)?.toIntOrNull()
 			?: AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
@@ -1011,6 +1025,12 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
 		const val TRACK_FAVOURITES = "favourites"
 
 		const val KEY_LIST_MODE = "list_mode_2"
+		const val KEY_CARD_TITLE_POSITION = "card_title_position"
+		const val KEY_CARD_GRID_SPACING = "card_grid_spacing"
+		const val CARD_TITLE_BELOW = "below"
+		const val CARD_TITLE_OVERLAY = "overlay"
+		const val CARD_GRID_SPACED = "spaced"
+		const val CARD_GRID_COMPACT = "compact"
 		const val KEY_LIST_MODE_HISTORY = "list_mode_history"
 		const val KEY_LIST_MODE_FAVORITES = "list_mode_favorites"
 		const val KEY_LIST_MODE_SUGGESTIONS = "list_mode_suggestions"

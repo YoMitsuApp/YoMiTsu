@@ -6,6 +6,7 @@ import io.github.yomitsuapp.parsers.model.Manga
 import io.github.yomitsuapp.parsers.model.MangaParserSource
 import io.github.yomitsuapp.parsers.model.MediaDomain
 import io.github.yomitsuapp.parsers.model.RATING_UNKNOWN
+import io.github.yomitsuapp.yomitsu.core.model.MangaSourceInfo
 import io.github.yomitsuapp.yomitsu.core.model.matchesRelatedSeed
 import io.github.yomitsuapp.yomitsu.core.model.relatedHeading
 import org.junit.Assert.assertEquals
@@ -39,6 +40,19 @@ class RelatedMangaFilterTest {
 		assertFalse(dummy(3L, MangaParserSource.DONGHUASTREAM).matchesRelatedSeed(seed))
 		assertFalse(dummy(4L, MangaParserSource.ANILISTANIME).matchesRelatedSeed(seed))
 		assertFalse(dummy(5L, MangaParserSource.MANGADEX).matchesRelatedSeed(seed))
+	}
+
+	@Test
+	fun matchesRelatedSeedUnwrapsMangaSourceInfoAndRejectsCrossSource() {
+		val seed = dummy(10L, MangaParserSource.ANIMEXIN)
+		val wrappedSame = dummy(11L, MangaParserSource.ANIMEXIN).copy(
+			source = MangaSourceInfo(MangaParserSource.ANIMEXIN, isEnabled = true, isPinned = false),
+		)
+		val wrappedOther = dummy(12L, MangaParserSource.DONGHUASTREAM).copy(
+			source = MangaSourceInfo(MangaParserSource.DONGHUASTREAM, isEnabled = true, isPinned = false),
+		)
+		assertTrue(wrappedSame.matchesRelatedSeed(seed))
+		assertFalse(wrappedOther.matchesRelatedSeed(seed))
 	}
 
 	@Test

@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.plus
 import io.github.yomitsuapp.yomitsu.R
+import io.github.yomitsuapp.yomitsu.core.model.matchesRelatedSeed
 import io.github.yomitsuapp.yomitsu.core.model.parcelable.ParcelableManga
 import io.github.yomitsuapp.yomitsu.core.nav.AppRouter
 import io.github.yomitsuapp.yomitsu.core.parser.MangaDataRepository
@@ -80,7 +81,9 @@ class RelatedListViewModel @Inject constructor(
 				listError.value = null
 				// Same path as the details screen's row: the server first, the source's own related
 				// list when it cannot answer.
-				mangaList.value = relatedMangaUseCase(seed).orEmpty()
+				mangaList.value = relatedMangaUseCase(seed)
+					.orEmpty()
+					.filter { it.matchesRelatedSeed(seed) }
 			} catch (e: CancellationException) {
 				throw e
 			} catch (e: Throwable) {

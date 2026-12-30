@@ -4,12 +4,17 @@ import android.content.SharedPreferences
 import android.content.pm.ActivityInfo
 import android.os.Bundle
 import android.view.View
+import androidx.lifecycle.lifecycleScope
 import androidx.preference.ListPreference
 import androidx.preference.MultiSelectListPreference
 import androidx.preference.Preference
 import dagger.hilt.android.AndroidEntryPoint
 import com.google.android.material.snackbar.Snackbar
 import io.github.yomitsuapp.yomitsu.R
+import io.github.yomitsuapp.yomitsu.onenovel.translation.NovelTranslationService
+import io.github.yomitsuapp.yomitsu.onenovel.translation.TranslationLanguage
+import kotlinx.coroutines.launch
+import javax.inject.Inject
 import io.github.yomitsuapp.yomitsu.core.model.ZoomMode
 import io.github.yomitsuapp.yomitsu.core.nav.router
 import io.github.yomitsuapp.yomitsu.core.prefs.AppSettings
@@ -29,6 +34,9 @@ import io.github.yomitsuapp.yomitsu.settings.utils.SliderPreference
 class ReaderSettingsFragment :
 	BasePreferenceFragment(R.string.reader_settings),
 	SharedPreferences.OnSharedPreferenceChangeListener {
+
+	@Inject
+	lateinit var translationService: NovelTranslationService
 
 	override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
 		addPreferencesFromResource(R.xml.pref_reader)
@@ -66,6 +74,8 @@ class ReaderSettingsFragment :
 			summaryProvider = MultiSummaryProvider(R.string.disabled)
 		}
 		findPreference<SliderPreference>(AppSettings.KEY_WEBTOON_ZOOM_OUT)?.summaryProvider = PercentSummaryProvider()
+		findPreference<ListPreference>(NovelTranslationService.KEY_TARGET_LANG)?.setDefaultValueCompat(TranslationLanguage.ENGLISH.code)
+		refreshTranslationModelStatus()
 		updateReaderModeDependency()
 	}
 
@@ -92,6 +102,11 @@ class ReaderSettingsFragment :
 				true
 			}
 
+			"translation_model_status" -> {
+				downloadTranslationModel()
+				true
+			}
+
 			else -> super.onPreferenceTreeClick(preference)
 		}
 	}
@@ -99,6 +114,44 @@ class ReaderSettingsFragment :
 	override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences?, key: String?) {
 		when (key) {
 			AppSettings.KEY_READER_MODE -> updateReaderModeDependency()
+			NovelTranslationService.KEY_TARGET_LANG -> refreshTranslationModelStatus()
+		}
+	}
+
+	private fun refreshTranslationModelStatus() {
+		val pref = findPreference<Preference>("translation_model_status") ?: return
+		val target = translationService.preferredLanguage
+		pref.summary = "Checking ${target.displayName} model..."
+		viewLifecycleOwnerLiveData.observe(this) { owner ->
+			owner?.lifecycleScope?.launch {
+				val downloaded = translationService.isModelDownloaded(target)
+				pref.summary = if (downloaded) {
+					"Chinese → ${target.displayName} model ready offline"
+				} else {
+					"Chinese → ${target.displayName} not downloaded • Tap to download"
+				}
+			}
+		}
+	}
+
+	private fun downloadTranslationModel() {
+		val pref = findPreference<Preference>("translation_model_status") ?: return
+		val target = translationService.preferredLanguage
+		pref.summary = "Downloading Chinese → ${target.displayName} model..."
+		viewLifecycleOwner.lifecycleScope.launch {
+			val res = translationService.ensureModelDownloaded(target)
+			pref.summary = if (res.isSuccess) {
+				"Chinese → ${target.displayName} model ready offline"
+			} else {
+				"Download failed: ${res.exceptionOrNull()?.localizedMessage ?: "check network"}"
+			}
+			view?.let {
+				Snackbar.make(
+					it,
+					if (res.isSuccess) "Translation model ready!" else "Could not download model",
+					Snackbar.LENGTH_SHORT,
+				).show()
+			}
 		}
 	}
 

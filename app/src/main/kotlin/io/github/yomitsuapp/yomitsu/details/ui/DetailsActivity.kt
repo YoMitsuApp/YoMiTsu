@@ -54,8 +54,19 @@ import io.github.yomitsuapp.yomitsu.core.model.getSummary
 import io.github.yomitsuapp.yomitsu.core.model.getTitle
 import io.github.yomitsuapp.yomitsu.core.model.isBookOrNovel
 import io.github.yomitsuapp.yomitsu.core.model.isSingleFileBook
+import io.github.yomitsuapp.yomitsu.core.db.MangaDatabase
 import io.github.yomitsuapp.yomitsu.core.model.isStreamingDomain
+import io.github.yomitsuapp.yomitsu.core.model.matchesRelatedSeed
 import io.github.yomitsuapp.yomitsu.core.model.mediaDomain
+import io.github.yomitsuapp.yomitsu.alerts.data.ReleaseAlertEntity
+import io.github.yomitsuapp.yomitsu.alerts.work.ReleaseAlertWorker
+import io.github.yomitsuapp.yomitsu.onenovel.data.FollowedAuthorEntity
+import io.github.yomitsuapp.yomitsu.onenovel.translation.NovelTranslationMode
+import io.github.yomitsuapp.yomitsu.onenovel.translation.NovelTranslationService
+import io.github.yomitsuapp.yomitsu.onenovel.work.AuthorReleaseCheckWorker
+import io.github.yomitsuapp.parsers.model.MediaDomain
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import io.github.yomitsuapp.yomitsu.core.model.relatedHeadingResId
 import io.github.yomitsuapp.yomitsu.core.model.titleResId
 import io.github.yomitsuapp.yomitsu.core.nav.ReaderIntent
@@ -174,6 +185,18 @@ class DetailsActivity :
 	@Inject
 	lateinit var scrobblers: Set<@JvmSuppressWildcards Scrobbler>
 
+	@Inject
+	lateinit var mangaDatabase: MangaDatabase
+
+	@Inject
+	lateinit var authorCheckScheduler: AuthorReleaseCheckWorker.Scheduler
+
+	@Inject
+	lateinit var releaseAlertScheduler: ReleaseAlertWorker.Scheduler
+
+	@Inject
+	lateinit var novelTranslationService: NovelTranslationService
+
 	private var pendingCheckedForMangaId: Long = 0L
 
 	private val viewModel: DetailsViewModel by viewModels()
@@ -213,6 +236,75 @@ class DetailsActivity :
 				Toast.LENGTH_SHORT,
 			).show()
 		}
+		viewBinding.buttonFollowAuthor?.setOnClickListener {
+			val manga = viewModel.getMangaOrNull() ?: return@setOnClickListener
+			val author = manga.authors.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() } ?: return@setOnClickListener
+			val id = FollowedAuthorEntity.buildId(manga.source.name, author)
+			lifecycleScope.launch {
+				val dao = mangaDatabase.getFollowedAuthorsDao()
+				val existing = withContext(Dispatchers.IO) { dao.findById(id) }
+				if (existing != null) {
+					withContext(Dispatchers.IO) { dao.deleteById(id) }
+					updateFollowAuthorButton(false)
+					Toast.makeText(this@DetailsActivity, "Unfollowed $author", Toast.LENGTH_SHORT).show()
+				} else {
+					val latestCh = manga.chapters?.lastOrNull()?.title.orEmpty()
+					withContext(Dispatchers.IO) {
+						dao.upsert(
+							FollowedAuthorEntity(
+								id = id,
+								sourceName = manga.source.name,
+								authorName = author,
+								authorUrl = manga.publicUrl,
+								latestBookTitle = manga.title,
+								latestChapterTitle = latestCh,
+								lastCheckedAt = System.currentTimeMillis(),
+								notificationsEnabled = true,
+								hasUnreadUpdate = false,
+							),
+						)
+					}
+					authorCheckScheduler.schedulePeriodic()
+					updateFollowAuthorButton(true)
+					Toast.makeText(this@DetailsActivity, "Following $author for new releases", Toast.LENGTH_SHORT).show()
+				}
+			}
+		}
+		viewBinding.buttonAlertRelease?.setOnClickListener {
+			val manga = viewModel.getMangaOrNull() ?: return@setOnClickListener
+			lifecycleScope.launch {
+				val dao = mangaDatabase.getReleaseAlertsDao()
+				val existing = withContext(Dispatchers.IO) { dao.findByMangaId(manga.id) }
+				if (existing != null && existing.enabled) {
+					withContext(Dispatchers.IO) { dao.deleteByMangaId(manga.id) }
+					updateAlertReleaseButton(false)
+					Snackbar.make(viewBinding.root, R.string.alert_release_disabled_msg, Snackbar.LENGTH_SHORT).show()
+				} else {
+					val latestCh = manga.chapters?.lastOrNull()
+					withContext(Dispatchers.IO) {
+						dao.upsert(
+							ReleaseAlertEntity(
+								mangaId = manga.id,
+								sourceName = manga.source.name,
+								mediaDomain = manga.mediaDomain.name,
+								title = manga.title,
+								url = manga.url,
+								publicUrl = manga.publicUrl,
+								coverUrl = manga.coverUrl,
+								lastKnownChapterId = latestCh?.id ?: 0L,
+								lastKnownChapterNumber = latestCh?.number ?: 0f,
+								lastKnownChapterTitle = latestCh?.title.orEmpty(),
+								lastCheckedAt = System.currentTimeMillis(),
+								enabled = true,
+							),
+						)
+					}
+					releaseAlertScheduler.schedulePeriodic()
+					updateAlertReleaseButton(true)
+					Snackbar.make(viewBinding.root, R.string.alert_release_enabled_msg, Snackbar.LENGTH_LONG).show()
+				}
+			}
+		}
 		infoBinding.textViewLocal.setOnClickListener(this)
 		infoBinding.textViewSource.setOnClickListener(this)
 		viewBinding.imageViewCover.setOnClickListener(this)
@@ -220,6 +312,9 @@ class DetailsActivity :
 		viewBinding.buttonDescriptionMore.setOnClickListener(this)
 		viewBinding.buttonScrobblingMore.setOnClickListener(this)
 		viewBinding.buttonRelatedMore.setOnClickListener(this)
+		viewModel.getMangaOrNull()?.let { manga ->
+			viewBinding.textViewRelatedTitle.setText(manga.mediaDomain.relatedHeadingResId())
+		}
 		viewBinding.textViewDescription.addOnLayoutChangeListener(this)
 		viewBinding.swipeRefreshLayout.setOnRefreshListener(this)
 		viewBinding.textViewDescription.viewTreeObserver.addOnDrawListener(this)
@@ -374,6 +469,92 @@ class DetailsActivity :
 		btn.backgroundTintList = android.content.res.ColorStateList.valueOf(bgColor)
 	}
 
+	private fun updateFollowAuthorButton(isFollowing: Boolean) {
+		val btn = viewBinding.buttonFollowAuthor ?: return
+		btn.text = getString(if (isFollowing) R.string.following_author_notify else R.string.follow_author_notify)
+		val bgColor = if (isFollowing) Color.parseColor("#2ECC71") else Color.parseColor("#F5C542")
+		btn.backgroundTintList = android.content.res.ColorStateList.valueOf(bgColor)
+	}
+
+	private fun refreshFollowAuthorState(manga: Manga) {
+		val btn = viewBinding.buttonFollowAuthor ?: return
+		val author = manga.authors.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+		val show = manga.mediaDomain == MediaDomain.NOVEL && author != null
+		btn.isVisible = show
+		if (!show || author == null) return
+		val id = FollowedAuthorEntity.buildId(manga.source.name, author)
+		lifecycleScope.launch {
+			val existing = withContext(Dispatchers.IO) { mangaDatabase.getFollowedAuthorsDao().findById(id) }
+			updateFollowAuthorButton(existing != null)
+		}
+	}
+
+	private fun updateAlertReleaseButton(isEnabled: Boolean) {
+		val btn = viewBinding.buttonAlertRelease ?: return
+		btn.text = getString(if (isEnabled) R.string.alert_release_on else R.string.alert_release)
+		btn.setIconResource(if (isEnabled) R.drawable.ic_bell_filled else R.drawable.ic_notification)
+		if (isEnabled) {
+			val purple = Color.parseColor("#8B5CF6")
+			btn.backgroundTintList = android.content.res.ColorStateList.valueOf(purple)
+			btn.setTextColor(Color.WHITE)
+			btn.iconTint = android.content.res.ColorStateList.valueOf(Color.WHITE)
+			btn.strokeWidth = 0
+		} else {
+			btn.backgroundTintList = android.content.res.ColorStateList.valueOf(Color.TRANSPARENT)
+			val onSurface = com.google.android.material.color.MaterialColors.getColor(
+				btn,
+				com.google.android.material.R.attr.colorOnSurface,
+				Color.WHITE,
+			)
+			btn.setTextColor(onSurface)
+			btn.iconTint = android.content.res.ColorStateList.valueOf(onSurface)
+			btn.strokeWidth = (resources.displayMetrics.density * 1f).toInt().coerceAtLeast(1)
+		}
+	}
+
+	private fun refreshAlertReleaseState(manga: Manga) {
+		val btn = viewBinding.buttonAlertRelease ?: return
+		btn.isVisible = true
+		lifecycleScope.launch {
+			val existing = withContext(Dispatchers.IO) { mangaDatabase.getReleaseAlertsDao().findByMangaId(manga.id) }
+			updateAlertReleaseButton(existing?.enabled == true)
+		}
+	}
+
+	private fun maybeTranslateNovelMetadata(manga: Manga, details: MangaDetails) {
+		if (manga.mediaDomain != MediaDomain.NOVEL) return
+		val mode = novelTranslationService.readerMode
+		if (mode == NovelTranslationMode.ORIGINAL) return
+		val rawTitle = manga.title
+		val rawDesc = details.description?.toString().orEmpty()
+		if (!novelTranslationService.containsCjk(rawTitle) && !novelTranslationService.containsCjk(rawDesc)) return
+		lifecycleScope.launch {
+			val trTitle = if (novelTranslationService.containsCjk(rawTitle)) {
+				novelTranslationService.translateChinese(rawTitle)
+			} else {
+				rawTitle
+			}
+			val trDesc = if (novelTranslationService.containsCjk(rawDesc)) {
+				novelTranslationService.translateChinese(rawDesc)
+			} else {
+				rawDesc
+			}
+			if (isFinishing || isDestroyed) return@launch
+			if (trTitle != rawTitle) {
+				viewBinding.textViewTitle.text = when (mode) {
+					NovelTranslationMode.BILINGUAL -> "$trTitle\n$rawTitle"
+					else -> trTitle
+				}
+			}
+			if (trDesc.isNotBlank() && trDesc != rawDesc) {
+				viewBinding.textViewDescription.text = when (mode) {
+					NovelTranslationMode.BILINGUAL -> "$trDesc\n\n$rawDesc"
+					else -> trDesc
+				}
+			}
+		}
+	}
+
 	override fun onAuthorClick(author: String) {
 		router.showAuthorDialog(author, viewModel.getMangaOrNull()?.source ?: return)
 	}
@@ -468,10 +649,16 @@ class DetailsActivity :
 	}
 
 	private fun onRelatedMangaChanged(related: List<MangaListModel>) {
-		viewModel.getMangaOrNull()?.let { manga ->
-			viewBinding.textViewRelatedTitle.setText(manga.mediaDomain.relatedHeadingResId())
+		val seed = viewModel.getMangaOrNull()
+		if (seed != null) {
+			viewBinding.textViewRelatedTitle.setText(seed.mediaDomain.relatedHeadingResId())
 		}
-		if (related.isEmpty()) {
+		val filtered = if (seed != null) {
+			related.filter { it.toMangaWithOverride().matchesRelatedSeed(seed) }
+		} else {
+			related
+		}
+		if (filtered.isEmpty()) {
 			viewBinding.groupRelated.isVisible = false
 			return
 		}
@@ -487,7 +674,7 @@ class DetailsActivity :
 					router.openDetails(item.toMangaWithOverride())
 				},
 			).also { rv.adapter = it }
-		adapter.items = related
+		adapter.items = filtered
 		viewBinding.groupRelated.isVisible = true
 	}
 
@@ -523,6 +710,10 @@ class DetailsActivity :
 
 	private fun onMangaUpdated(details: MangaDetails) {
 		val manga = details.toManga()
+		viewBinding.textViewRelatedTitle.setText(manga.mediaDomain.relatedHeadingResId())
+		refreshFollowAuthorState(manga)
+		refreshAlertReleaseState(manga)
+		maybeTranslateNovelMetadata(manga, details)
 		checkPendingTrackerMatch(manga.id)
 		with(viewBinding) {
 			textViewTitle.text = manga.title

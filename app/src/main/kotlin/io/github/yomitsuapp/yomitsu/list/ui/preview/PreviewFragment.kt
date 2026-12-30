@@ -13,6 +13,7 @@ import com.google.android.material.chip.Chip
 import dagger.hilt.android.AndroidEntryPoint
 import io.github.yomitsuapp.yomitsu.R
 import io.github.yomitsuapp.yomitsu.core.nav.router
+import io.github.yomitsuapp.yomitsu.core.model.isStreamingMedia
 import io.github.yomitsuapp.yomitsu.core.ui.BaseFragment
 import io.github.yomitsuapp.yomitsu.core.ui.widgets.ChipsView
 import io.github.yomitsuapp.yomitsu.core.util.ext.observe
@@ -100,13 +101,15 @@ class PreviewFragment : BaseFragment<FragmentPreviewBinding>(), View.OnClickList
 	}
 
 	private fun onFooterUpdated(footer: PreviewViewModel.FooterInfo?) {
+		val isVideo = viewModel.manga.value?.isStreamingMedia() == true
 		with(requireViewBinding()) {
 			buttonRead.isEnabled = footer != null
 			buttonRead.setText(
 				when {
 					footer == null -> R.string.loading_
 					footer.isIncognito -> R.string.incognito
-					footer.isInProgress() -> R.string._continue
+					footer.isInProgress() -> if (isVideo) R.string.continue_watching else R.string._continue
+					isVideo -> R.string.watch
 					else -> R.string.read
 				},
 			)

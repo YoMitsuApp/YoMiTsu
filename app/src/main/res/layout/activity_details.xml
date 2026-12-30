@@ -234,6 +234,52 @@
 					app:layout_constraintStart_toEndOf="@id/chip_favorite"
 					app:layout_constraintTop_toTopOf="@id/chip_favorite" />
 
+				<com.google.android.material.button.MaterialButton
+					android:id="@+id/button_follow_author"
+					style="@style/Widget.Material3.Button.TonalButton"
+					android:layout_width="wrap_content"
+					android:layout_height="34dp"
+					android:layout_marginStart="12dp"
+					android:layout_marginTop="6dp"
+					android:insetTop="0dp"
+					android:insetBottom="0dp"
+					android:minWidth="0dp"
+					android:paddingStart="12dp"
+					android:paddingEnd="12dp"
+					android:text="@string/follow_author_notify"
+					android:textColor="#0A0A10"
+					android:textSize="11.5sp"
+					android:textStyle="bold"
+					android:visibility="gone"
+					app:backgroundTint="#F5C542"
+					app:cornerRadius="17dp"
+					app:layout_constraintStart_toEndOf="@id/imageView_cover"
+					app:layout_constraintTop_toBottomOf="@id/button_community_rating"
+					tools:visibility="visible" />
+
+				<com.google.android.material.button.MaterialButton
+					android:id="@+id/button_alert_release"
+					style="@style/Widget.Material3.Button.OutlinedButton"
+					android:layout_width="wrap_content"
+					android:layout_height="34dp"
+					android:layout_marginStart="12dp"
+					android:layout_marginTop="6dp"
+					android:insetTop="0dp"
+					android:insetBottom="0dp"
+					android:minWidth="0dp"
+					android:paddingStart="12dp"
+					android:paddingEnd="12dp"
+					android:text="@string/alert_release"
+					android:textSize="11.5sp"
+					android:textStyle="bold"
+					app:cornerRadius="17dp"
+					app:icon="@drawable/ic_notification"
+					app:iconPadding="6dp"
+					app:iconSize="16dp"
+					app:layout_constraintStart_toEndOf="@id/imageView_cover"
+					app:layout_constraintTop_toBottomOf="@id/button_follow_author"
+					app:layout_goneMarginTop="6dp" />
+
 				<!-- Hidden until a rating is being loaded: with the community features off, none ever is. -->
 				<com.google.android.material.loadingindicator.LoadingIndicator
 					android:id="@+id/loadingIndicator_community"
@@ -368,7 +414,7 @@
 					app:barrierDirection="bottom"
 					app:barrierMargin="@dimen/margin_normal"
 					app:barrierAllowsGoneWidgets="false"
-					app:constraint_referenced_ids="imageView_cover,chip_favorite,button_global_track,button_community_rating,group_community_stars,button_community_comments" />
+					app:constraint_referenced_ids="imageView_cover,chip_favorite,button_global_track,button_follow_author,button_alert_release,button_community_rating,group_community_stars,button_community_comments" />
 
 				<include layout="@layout/layout_details_table" />
 
@@ -493,7 +539,7 @@
 					android:gravity="center_vertical|start"
 					android:padding="@dimen/grid_spacing"
 					android:singleLine="true"
-					android:text="@string/related_manga"
+					android:text="@string/related_titles"
 					android:textAppearance="?textAppearanceTitleSmall"
 					app:layout_constraintEnd_toStartOf="@id/button_related_more"
 					app:layout_constraintStart_toStartOf="parent"

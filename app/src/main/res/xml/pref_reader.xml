@@ -248,4 +248,31 @@
 
 	</PreferenceCategory>
 
+	<PreferenceCategory android:title="@string/translation_settings">
+
+		<ListPreference
+			android:defaultValue="en"
+			android:entries="@array/translation_languages"
+			android:entryValues="@array/values_translation_languages"
+			android:icon="@drawable/ic_language"
+			android:key="preferred_translation_lang"
+			android:title="@string/preferred_translation_language"
+			app:useSimpleSummaryProvider="true" />
+
+		<SwitchPreferenceCompat
+			android:defaultValue="false"
+			android:icon="@drawable/ic_wifi"
+			android:key="translation_wifi_only"
+			android:summary="Restrict ML Kit Chinese translation model downloads to Wi-Fi"
+			android:title="@string/translation_wifi_only" />
+
+		<Preference
+			android:icon="@drawable/ic_download"
+			android:key="translation_model_status"
+			android:persistent="false"
+			android:summary="Tap to check or download on-device ML Kit model"
+			android:title="@string/translation_model_status" />
+
+	</PreferenceCategory>
+
 </PreferenceScreen>

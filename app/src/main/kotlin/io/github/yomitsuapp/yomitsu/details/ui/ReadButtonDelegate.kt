@@ -23,6 +23,7 @@ import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.flow.combine
 import io.github.yomitsuapp.yomitsu.R
 import io.github.yomitsuapp.yomitsu.core.model.isLocal
+import io.github.yomitsuapp.yomitsu.core.model.isStreamingMedia
 import io.github.yomitsuapp.yomitsu.core.nav.AppRouter
 import io.github.yomitsuapp.yomitsu.core.nav.ReaderIntent
 import io.github.yomitsuapp.yomitsu.core.util.ext.getThemeColor
@@ -131,10 +132,12 @@ class ReadButtonDelegate(
 
 	private fun onHistoryChanged(isLoading: Boolean, info: HistoryInfo) {
 		val isChaptersLoading = isLoading && (info.totalChapters <= 0 || info.isChapterMissing)
+		val isVideo = viewModel.getMangaOrNull()?.isStreamingMedia() == true
 		buttonRead.text = when {
 			isChaptersLoading -> context.getString(R.string.loading_)
 			info.isIncognitoMode -> context.getString(R.string.incognito)
-			info.canContinue -> getContinueLabel(info)
+			info.canContinue -> getContinueLabel(info, isVideo)
+			isVideo -> context.getString(R.string.watch)
 			else -> context.getString(R.string.read)
 		}
 		if (isExpressive) {
@@ -148,13 +151,20 @@ class ReadButtonDelegate(
 		splitButton.isEnabled = !isChaptersLoading && info.isValid
 	}
 
-	private fun getContinueLabel(info: HistoryInfo): CharSequence {
-		val base = context.getString(R.string._continue)
+	private fun getContinueLabel(info: HistoryInfo, isVideo: Boolean): CharSequence {
 		val chapterNumber = viewModel.getMangaOrNull()
 			?.chapters
 			?.filter { it.branch == viewModel.selectedBranchValue }
 			?.getOrNull(info.currentChapter)
 			?.numberString()
+		if (isVideo) {
+			return if (chapterNumber.isNullOrEmpty()) {
+				context.getString(R.string.continue_watching)
+			} else {
+				context.getString(R.string.watch_ep_s, chapterNumber)
+			}
+		}
+		val base = context.getString(R.string._continue)
 		return if (chapterNumber.isNullOrEmpty()) base else "$base · $chapterNumber"
 	}
 

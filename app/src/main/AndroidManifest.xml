@@ -741,6 +741,10 @@
 			android:exported="false"
 			android:label="Panel Settings" />
 		<activity
+			android:name="io.github.yomitsuapp.yomitsu.onenovel.ui.FollowedAuthorsActivity"
+			android:exported="false"
+			android:label="Followed Authors &amp; Alerts" />
+		<activity
 			android:name="io.github.yomitsuapp.yomitsu.discussion.ui.GlobalDiscussionActivity"
 			android:exported="false"
 			android:label="Global Discussion"

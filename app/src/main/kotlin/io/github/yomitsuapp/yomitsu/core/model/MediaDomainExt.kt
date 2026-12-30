@@ -73,5 +73,10 @@ fun MediaDomain.relatedHeadingResId(): Int = when (this) {
 	MediaDomain.COMIC -> R.string.related_comic
 }
 
-fun Manga.matchesRelatedSeed(seed: Manga): Boolean =
-	this.source == seed.source && this.id != seed.id && this.mediaDomain == seed.mediaDomain
+fun Manga.matchesRelatedSeed(seed: Manga): Boolean {
+	val mySource = this.source.unwrap()
+	val seedSource = seed.source.unwrap()
+	return mySource.name.equals(seedSource.name, ignoreCase = true) &&
+		this.id != seed.id &&
+		this.mediaDomain == seed.mediaDomain
+}

@@ -76,6 +76,12 @@ class AppearanceSettingsFragment :
             entryValues = ListMode.entries.names()
             setDefaultValueCompat(ListMode.GRID.name)
         }
+        findPreference<ListPreference>(AppSettings.KEY_CARD_TITLE_POSITION)?.run {
+            setDefaultValueCompat(AppSettings.CARD_TITLE_BELOW)
+        }
+        findPreference<ListPreference>(AppSettings.KEY_CARD_GRID_SPACING)?.run {
+            setDefaultValueCompat(AppSettings.CARD_GRID_SPACED)
+        }
         findPreference<ListPreference>(AppSettings.KEY_PROGRESS_INDICATORS)?.run {
             entryValues = ProgressIndicatorMode.entries.names()
             setDefaultValueCompat(ProgressIndicatorMode.PERCENT_READ.name)
@@ -146,6 +152,8 @@ class AppearanceSettingsFragment :
 
             AppSettings.KEY_COLOR_THEME,
             AppSettings.KEY_THEME_AMOLED,
+            AppSettings.KEY_CARD_TITLE_POSITION,
+            AppSettings.KEY_CARD_GRID_SPACING,
                 -> {
                 postRestart()
             }

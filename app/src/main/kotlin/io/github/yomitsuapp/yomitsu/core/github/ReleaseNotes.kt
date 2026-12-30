@@ -193,6 +193,48 @@ object ReleaseNotesHelper {
 
 	val bundledReleases: List<ReleaseNotesEntry> = listOf(
 		ReleaseNotesEntry(
+			version = "v5.3.2",
+			tagName = "v5.3.2",
+			codename = "Kotatsu Cards, 4K Ad-Free Streaming, Scoped Episodes & CI Fixes",
+			publishedDate = "2026-12-30",
+			htmlUrl = "${REPO_RELEASE_BASE}v5.3.2",
+			iconRes = R.drawable.ic_emblem_main,
+			sections = listOf(
+				ReleaseSection(
+					title = "New Features",
+					kind = ReleaseSectionKind.NEW_FEATURES,
+					items = listOf(
+						"Kotatsu-Redo card layout is now the default across Android & Desktop: rounded 12dp covers, title below cover (max 2 lines), and spaced 8dp–10dp grid gaps.",
+						"Added Appearance settings toggles for Card Title Position (Below Cover / Overlaid on Cover) and Card Grid Spacing (Spaced / Compact) on both Android and Desktop.",
+						"Added in-player 4K Video Quality Selector (Auto, 2160p 4K, 1440p 2K, 1080p, 720p, 480p, 360p) backed by Media3 DefaultTrackSelector with live track height detection.",
+						"Added Media3 DASH & SmoothStreaming support alongside HLS plus DefaultRenderersFactory decoder fallback and mpv/VLC referrer + 4K quality flags on Desktop.",
+						"Upgraded YoMiTsu One Novel with live Qidian (multi-volume catalog, search & SSR reader), Follow Author alerts (Room v32 + 6h worker + management screen), and on-device Google ML Kit Translation (zh to 10 languages with Translated/Original/Bilingual toggle).",
+						"Added universal Alert Release toggle on series detail pages across all 6 panels (Room v33 + ReleaseAlertWorker) and cross-panel Kotatsu-Redo date-grouped Feed with All Panels toggle, Mark All Read, episode/chapter plurals, and live unread tab badges.",
+					),
+				),
+				ReleaseSection(
+					title = "Source & Parser Fixes",
+					kind = ReleaseSectionKind.SOURCE_FIXES,
+					items = listOf(
+						"Real server names in StreamExtractor, direct Dailymotion HLS .m3u8 resolution (fixing geo.dailymotion.com 403 Forbidden with proper Referer headers), and expanded ad/popunder filtering.",
+						"Manhuarm speech-bubble compositing: live-verified Manhuarm.kt selectors + ManhuarmBubbleCompositor in PageLoader to draw readable dialogue onto blank OCR-cleaned CDN bubbles.",
+						"Upgraded QidianParser, DonghuaWorldParser, DonghuaNationParser, WowTopixParser, AnimeCubeParser, SonicMtlParser, KissBaeParser, KShow123Parser, and ZokajParser; verified 14/14 Donghua sources pass end-to-end.",
+						"Fixed cross-series episode leakage across streaming parsers by stripping sidebar/widget/related containers and resolving series-scoped episode containers sequentially.",
+					),
+				),
+				ReleaseSection(
+					title = "Bug Fixes & CI",
+					kind = ReleaseSectionKind.BUG_FIXES,
+					items = listOf(
+						"Changed Read to Watch / Continue Watching / Watch Ep. X on Anime, Donghua, and Drama detail sheets, previews, and Desktop.",
+						"Hardened Series Detail Related section with unwrapped MangaSourceInfo comparison, defensive filtering in DetailsActivity and RelatedListViewModel, and dynamic panel-specific header from initial bind.",
+						"Fixed ReleaseNotesAndSplashTest version assertion for YoMiTsu v5.3.2 (resolving Android CI failure).",
+						"Fixed yomitsu-parsers GitHub Actions workflows to scope --tests to the root :test task so :yomitsu-parsers-core:test no longer fails.",
+					),
+				),
+			),
+		),
+		ReleaseNotesEntry(
 			version = "v5.3.1",
 			tagName = "v5.3.1",
 			codename = "Modular Per-Panel Parsers, Live Source Fixes & Desktop Parity",

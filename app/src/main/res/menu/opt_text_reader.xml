@@ -21,6 +21,12 @@
 		android:title="@string/bookmark_add"
 		app:showAsAction="ifRoom" />
 
+	<item
+		android:id="@+id/action_translation_mode"
+		android:icon="@drawable/ic_language"
+		android:title="@string/translation_mode_translated"
+		app:showAsAction="ifRoom" />
+
 	<!-- In the overflow: the format button of the bottom bar opens the same sheet -->
 	<item
 		android:id="@+id/action_text_settings"

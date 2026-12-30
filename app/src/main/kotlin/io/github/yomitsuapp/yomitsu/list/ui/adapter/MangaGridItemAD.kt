@@ -8,9 +8,10 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
+import androidx.preference.PreferenceManager
 import com.hannesdorfmann.adapterdelegates4.dsl.adapterDelegateViewBinding
+import io.github.yomitsuapp.yomitsu.core.prefs.AppSettings
 import io.github.yomitsuapp.yomitsu.core.util.ext.getThemeColor
-import io.github.yomitsuapp.yomitsu.core.util.ext.getThemeDimensionPixelOffset
 import io.github.yomitsuapp.yomitsu.R
 import io.github.yomitsuapp.yomitsu.core.ui.list.AdapterDelegateClickListenerAdapter
 import io.github.yomitsuapp.yomitsu.core.ui.list.OnListItemClickListener
@@ -38,10 +39,23 @@ fun mangaGridItemAD(
 ) {
 
 	AdapterDelegateClickListenerAdapter(this, clickListener).attach(itemView)
-	// The theme decides which of the two title views is visible: under the cover by default, over the
-	// artwork on Expressive. Size the one actually being drawn.
-	val titleView = if (binding.textViewTitleOverlay.isVisible) {
-		binding.textViewTitleOverlay
+	val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+	val isTitleOverCover = prefs.getString(AppSettings.KEY_CARD_TITLE_POSITION, AppSettings.CARD_TITLE_BELOW) ==
+		AppSettings.CARD_TITLE_OVERLAY
+	val isCompactSpacing = prefs.getString(AppSettings.KEY_CARD_GRID_SPACING, AppSettings.CARD_GRID_SPACED) ==
+		AppSettings.CARD_GRID_COMPACT
+
+	// Kotatsu-Redo default: title below the rounded 12dp cover (max 2 lines) with spaced 8dp gaps.
+	// Appearance settings can switch to Overlaid on Cover and/or Compact (no gap).
+	binding.textViewTitleOverlay.isVisible = isTitleOverCover
+	binding.textViewTitle.isVisible = !isTitleOverCover
+	binding.textViewTitle.maxLines = 2
+	binding.textViewTitleOverlay.maxLines = 2
+	val titleView = if (isTitleOverCover) {
+		binding.textViewTitleOverlay.apply {
+			setTextColor(Color.WHITE)
+			setShadowLayer(3f, 0f, 1f, 0xB3000000.toInt())
+		}
 	} else {
 		binding.textViewTitle
 	}
@@ -54,19 +68,14 @@ fun mangaGridItemAD(
 		binding.buttonDismiss.setOnClickListener { onDismissClick(item, it) }
 	}
 
-	// Backdrop for the overlaid title: a short fade of a heavily darkened theme accent, tall enough
-	// for two lines, with its bottom corners following the cover's own rounding. Only the theme that
-	// draws titles over the artwork shows it, which is the same condition that reveals that title.
-	val isTitleOverCover = binding.textViewTitleOverlay.isVisible
 	binding.viewScrim.isVisible = isTitleOverCover
-	// Spacing between cards, per theme. The layout's own margin and padding are both replaced here so
-	// there is a single source for the inset rather than two that have to agree.
-	val gridSpacing = context.getThemeDimensionPixelOffset(R.attr.mangaGridSpacing)
+	val gridSpacing = context.resources.getDimensionPixelOffset(
+		if (isCompactSpacing) R.dimen.manga_grid_spacing_tight else R.dimen.manga_grid_spacing,
+	)
 	itemView.updateLayoutParams<ViewGroup.MarginLayoutParams> {
 		setMargins(0, 0, 0, 0)
 	}
-	// Nothing sits below the cover once the title is on the artwork, so that edge needs no inset.
-	itemView.setPadding(gridSpacing, gridSpacing, gridSpacing, if (isTitleOverCover) 0 else gridSpacing)
+	itemView.setPadding(gridSpacing, gridSpacing, gridSpacing, if (isTitleOverCover && isCompactSpacing) 0 else gridSpacing)
 	if (isTitleOverCover) {
 		val darkAccent = ColorUtils.blendARGB(
 			context.getThemeColor(appcompatR.attr.colorPrimary),
