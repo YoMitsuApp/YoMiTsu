@@ -31,7 +31,10 @@ fun chapterListItemAD(
 	val descriptionTypeface = binding.textViewDescription.typeface
 
 	bind {
-		binding.textViewTitle.text = item.getTitle(context.resources)
+		binding.textViewTitle.text = io.github.yomitsuapp.yomitsu.onenovel.translation.TranslatedTextOverlay.resolve(
+			item.getTitle(context.resources),
+			item.chapter.source.name,
+		)
 		binding.textViewDescription.textAndVisible = item.description
 		if (isExpressive) {
 			val containerAttr: Int

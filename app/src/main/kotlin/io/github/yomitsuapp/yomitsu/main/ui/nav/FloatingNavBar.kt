@@ -120,6 +120,8 @@ fun FloatingNavBar(
 	portalEmblemRes: Int = R.drawable.ic_emblem_main,
 	onPortalSwitcherClick: (() -> Unit)? = null,
 	onDiscussionClick: (() -> Unit)? = null,
+	onAiClick: (() -> Unit)? = null,
+	showAiButton: Boolean = true,
 	onAnchorBoundsChanged: ((pill: RectF, circle: RectF, portalX: Float) -> Unit)? = null,
 ) {
 	if (items.isEmpty()) return
@@ -160,7 +162,7 @@ fun FloatingNavBar(
 		Row(
 			modifier = Modifier.wrapContentWidth(),
 			horizontalArrangement = Arrangement.spacedBy(8.dp),
-			verticalAlignment = Alignment.CenterVertically,
+			verticalAlignment = Alignment.Bottom,
 		) {
 			FloatingNavItemsSurface(
 				items = items,
@@ -189,19 +191,31 @@ fun FloatingNavBar(
 				},
 			)
 			if (onDiscussionClick != null) {
-				DetachedDiscussionButton(
-					accent = Color(accentColorHex),
-					secondary = Color(secondaryColorHex),
-					onClick = onDiscussionClick,
-					modifier = Modifier.onGloballyPositioned { coords ->
-						val b = coords.boundsInWindow()
-						val rect = RectF(b.left, b.top, b.right, b.bottom)
-						if (circleRectState.value != rect) {
-							circleRectState.value = rect
-							emitBounds()
-						}
-					},
-				)
+				Column(
+					horizontalAlignment = Alignment.CenterHorizontally,
+					verticalArrangement = Arrangement.spacedBy(8.dp),
+				) {
+					if (showAiButton && onAiClick != null) {
+						io.github.yomitsuapp.yomitsu.ai.YoMiTsuAiSquareButton(
+							onClick = onAiClick,
+							accentColor = Color(accentColorHex),
+							secondaryColor = Color(secondaryColorHex),
+						)
+					}
+					DetachedDiscussionButton(
+						accent = Color(accentColorHex),
+						secondary = Color(secondaryColorHex),
+						onClick = onDiscussionClick,
+						modifier = Modifier.onGloballyPositioned { coords ->
+							val b = coords.boundsInWindow()
+							val rect = RectF(b.left, b.top, b.right, b.bottom)
+							if (circleRectState.value != rect) {
+								circleRectState.value = rect
+								emitBounds()
+							}
+						},
+					)
+				}
 			} else {
 				FloatingContinueVisibility(
 					visible = showContinue,

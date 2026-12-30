@@ -96,6 +96,11 @@ import io.github.yomitsuapp.desktop.sync.DesktopWebDavConfig
 import io.github.yomitsuapp.desktop.sync.PortableBackupBundle
 import io.github.yomitsuapp.desktop.model.YOMITSU_WEBSITE_URL
 import io.github.yomitsuapp.desktop.parsers.DesktopParserBridge
+import io.github.yomitsuapp.desktop.translation.DesktopTranslationRegistry
+import io.github.yomitsuapp.ai.AiChatMessage
+import io.github.yomitsuapp.ai.AiScreenContext
+import io.github.yomitsuapp.ai.YoMiTsuAiAssistant
+import io.github.yomitsuapp.translate.TranslateLanguageOption
 import io.github.yomitsuapp.parsers.core.PanelWorld
 import io.github.yomitsuapp.parsers.model.Manga
 import io.github.yomitsuapp.parsers.model.MangaChapter
@@ -120,6 +125,9 @@ class DesktopAppState(
 	var activeTab by mutableStateOf(initialTab)
 	var showSplash by mutableStateOf(initialShowSplash)
 	var showPortal by mutableStateOf(initialShowPortal)
+	var showAiSheet by mutableStateOf(false)
+	var translatedTitles by mutableStateOf<Map<String, String>>(emptyMap())
+	var bannerTranslated by mutableStateOf(false)
 	var isFullscreen by mutableStateOf(false)
 
 	var selectedSource by mutableStateOf<ParserMangaSource?>(null)
@@ -346,7 +354,11 @@ fun YoMiTsuDesktopRoot(
 							)
 
 							Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-								AnimatedContent(
+								if (state.selectedSource != null) {
+								DesktopTranslationBanner(state = state)
+							}
+
+							AnimatedContent(
 									targetState = Triple(state.activeWorld, state.activeTab, state.selectedSeries?.id),
 									transitionSpec = {
 										(fadeIn(tween(220)) + slideInHorizontally(tween(220)) { it / 20 }) togetherWith
@@ -398,6 +410,35 @@ fun YoMiTsuDesktopRoot(
 					state = state,
 					worldCounts = worldCounts,
 					onDismiss = { state.showPortal = false },
+				)
+			}
+
+			if (!state.showSplash && state.prefs.enableAiAssistant && !state.showPortal) {
+				Surface(
+					onClick = { state.showAiSheet = true },
+					shape = RoundedCornerShape(14.dp),
+					color = Color(0xFF141122).copy(alpha = 0.94f),
+					shadowElevation = 10.dp,
+					border = BorderStroke(1.4.dp, Color(state.activeWorld.accentHex)),
+					modifier = Modifier
+						.align(Alignment.BottomEnd)
+						.padding(end = 18.dp, bottom = 78.dp)
+						.size(width = 62.dp, height = 46.dp),
+				) {
+					Column(
+						horizontalAlignment = Alignment.CenterHorizontally,
+						verticalArrangement = Arrangement.Center,
+					) {
+						Text("✦", color = Color(state.activeWorld.secondaryHex), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+						Text("YoMiTsu", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+					}
+				}
+			}
+
+			if (state.showAiSheet) {
+				DesktopAiChatOverlay(
+					state = state,
+					onDismiss = { state.showAiSheet = false },
 				)
 			}
 
@@ -1660,6 +1701,9 @@ private fun SettingsStudioPanel(state: DesktopAppState) {
 							label = { Text("Compact (No Gap)", fontSize = 12.sp) },
 						)
 					}
+					SettingSwitchRow("Enable YoMiTsu AI Assistant", state.prefs.enableAiAssistant, accent) {
+						state.persistPrefs(state.prefs.copy(enableAiAssistant = it))
+					}
 				}
 			}
 		}
@@ -2037,4 +2081,212 @@ private fun tabIcon(tab: DesktopTab): ImageVector = when (tab) {
 	DesktopTab.LIBRARY -> DesktopIcons.Library
 	DesktopTab.SOURCES -> DesktopIcons.Sources
 	DesktopTab.SETTINGS -> DesktopIcons.Settings
+}
+
+@Composable
+private fun DesktopTranslationBanner(state: DesktopAppState) {
+	val source = state.selectedSource ?: return
+	val sample = state.selectedSeries?.title ?: state.catalogItems.firstOrNull()?.title
+	val detected = DesktopTranslationRegistry.detectLanguage(
+		sourceLocale = source.locale,
+		targetLang = state.prefs.preferredTranslateLang,
+		sampleText = sample,
+	) ?: return
+	val scope = rememberCoroutineScope()
+	var busy by remember { mutableStateOf(false) }
+	var dismissed by remember(source.name) { mutableStateOf(false) }
+	if (dismissed) return
+	val srcName = TranslateLanguageOption.displayNameFor(detected)
+	val tgtOpt = TranslateLanguageOption.fromCode(state.prefs.preferredTranslateLang)
+
+	Surface(
+		shape = RoundedCornerShape(12.dp),
+		color = Color(0xF0161324),
+		border = BorderStroke(1.dp, Color(0x668B5CF6)),
+		modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+	) {
+		Row(
+			modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+			verticalAlignment = Alignment.CenterVertically,
+			horizontalArrangement = Arrangement.spacedBy(8.dp),
+		) {
+			Text(
+				text = when {
+					busy -> "Translating $srcName → ${tgtOpt.displayName}..."
+					state.bannerTranslated -> "Translated $srcName → ${tgtOpt.displayName}"
+					else -> "Translate $srcName to ${tgtOpt.displayName}?"
+				},
+				color = YoMiTsuColors.TextPrimary,
+				fontSize = 12.sp,
+				fontWeight = FontWeight.SemiBold,
+				modifier = Modifier.weight(1f),
+			)
+			Button(
+				enabled = !busy,
+				onClick = {
+					if (state.bannerTranslated) {
+						state.bannerTranslated = false
+						state.translatedTitles = emptyMap()
+					} else {
+						val inputs = buildList {
+							state.selectedSeries?.title?.let(::add)
+							state.selectedSeriesDetails?.description?.toString()?.let(::add)
+							state.catalogItems.take(40).forEach { add(it.title) }
+						}.distinct()
+						if (inputs.isNotEmpty()) {
+							busy = true
+							scope.launch {
+								val map = DesktopTranslationRegistry.activeProvider.translateBatch(inputs, detected, tgtOpt.code)
+								state.translatedTitles = state.translatedTitles + map
+								state.bannerTranslated = true
+								busy = false
+							}
+						}
+					}
+				},
+				colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B5CF6), contentColor = Color.White),
+				contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+				modifier = Modifier.height(30.dp),
+			) { Text(if (state.bannerTranslated) "Original" else "Translate", fontSize = 11.sp) }
+			OutlinedButton(
+				onClick = { dismissed = true },
+				contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+				modifier = Modifier.height(30.dp),
+			) { Text("✕", fontSize = 11.sp, color = YoMiTsuColors.TextSecondary) }
+		}
+	}
+}
+
+@Composable
+private fun DesktopAiChatOverlay(
+	state: DesktopAppState,
+	onDismiss: () -> Unit,
+) {
+	val assistant = remember { YoMiTsuAiAssistant() }
+	val scope = rememberCoroutineScope()
+	val history = remember { mutableStateListOf<AiChatMessage>() }
+	val display = remember {
+		mutableStateListOf(
+			Pair(false, "Hi! I'm YoMiTsu AI (zero API keys needed). Tap \"Summarize this page\" or ask anything about what you're viewing."),
+		)
+	}
+	var input by remember { mutableStateOf("") }
+	var loading by remember { mutableStateOf(false) }
+
+	val ctx = AiScreenContext(
+		panelName = state.activeWorld.title,
+		screenName = state.activeTab.name,
+		seriesTitle = state.selectedSeries?.title,
+		altTitle = state.selectedSeries?.altTitles?.firstOrNull(),
+		sourceName = state.selectedSource?.title,
+		pageUrl = state.selectedSeries?.publicUrl,
+		synopsis = state.selectedSeriesDetails?.description?.toString(),
+		chapterOrEpisodeTitle = state.activeChapter?.title,
+	)
+
+	Box(
+		modifier = Modifier
+			.fillMaxSize()
+			.background(Color.Black.copy(alpha = 0.55f))
+			.clickable(onClick = onDismiss),
+		contentAlignment = Alignment.BottomEnd,
+	) {
+		Surface(
+			shape = RoundedCornerShape(18.dp),
+			color = Color(0xFF12101E),
+			border = BorderStroke(1.dp, Color(state.activeWorld.accentHex).copy(alpha = 0.7f)),
+			shadowElevation = 18.dp,
+			modifier = Modifier
+				.padding(20.dp)
+				.width(420.dp)
+				.height(500.dp)
+				.clickable(enabled = false) {},
+		) {
+			Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+				Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+					Column {
+						Text("YoMiTsu AI", fontWeight = FontWeight.Black, fontSize = 16.sp, color = Color.White)
+						Text("${ctx.panelName} • ${ctx.seriesTitle ?: ctx.screenName}", fontSize = 11.sp, color = Color(0xFFC4A7E7), maxLines = 1, overflow = TextOverflow.Ellipsis)
+					}
+					OutlinedButton(onClick = onDismiss, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)) {
+						Text("Close", fontSize = 11.sp, color = Color(0xFFC4A7E7))
+					}
+				}
+				Button(
+					enabled = !loading,
+					onClick = {
+						display += true to "Summarize this page"
+						loading = true
+						scope.launch {
+							val res = assistant.summarizePage(ctx)
+							loading = false
+							res.onSuccess {
+								display += false to it.text
+								history += AiChatMessage("user", "Summarize this page")
+								history += AiChatMessage("assistant", it.text)
+							}.onFailure {
+								display += false to (it.message ?: "Unable to reach YoMiTsu AI right now.")
+							}
+						}
+					},
+					colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B5CF6).copy(alpha = 0.25f), contentColor = Color(0xFFEDE9FE)),
+					contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+				) { Text("✦ Summarize this page", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+
+				LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+					items(display) { (isUser, text) ->
+						Row(Modifier.fillMaxWidth(), horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start) {
+							Surface(
+								shape = RoundedCornerShape(12.dp),
+								color = if (isUser) Color(0xFF8B5CF6) else Color(0xFF1F1A33),
+								modifier = Modifier.widthIn(max = 310.dp),
+							) {
+								Text(text, color = Color.White, fontSize = 12.5.sp, modifier = Modifier.padding(10.dp))
+							}
+						}
+					}
+					if (loading) {
+						item {
+							Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+								CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Color(0xFFC4A7E7))
+								Text("Thinking...", color = Color(0xFFC4A7E7), fontSize = 11.5.sp)
+							}
+						}
+					}
+				}
+
+				Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+					OutlinedTextField(
+						value = input,
+						onValueChange = { input = it },
+						placeholder = { Text("Ask anything...", fontSize = 12.sp) },
+						singleLine = true,
+						modifier = Modifier.weight(1f),
+						colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White),
+					)
+					Button(
+						enabled = !loading && input.isNotBlank(),
+						onClick = {
+							val q = input.trim()
+							input = ""
+							display += true to q
+							loading = true
+							scope.launch {
+								val res = assistant.chat(ctx, history.toList(), q)
+								loading = false
+								res.onSuccess {
+									display += false to it.text
+									history += AiChatMessage("user", q)
+									history += AiChatMessage("assistant", it.text)
+								}.onFailure {
+									display += false to (it.message ?: "Unable to reach YoMiTsu AI right now.")
+								}
+							}
+						},
+						colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B5CF6), contentColor = Color.White),
+					) { Text("Send", fontWeight = FontWeight.Bold) }
+				}
+			}
+		}
+	}
 }

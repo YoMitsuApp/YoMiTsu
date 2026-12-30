@@ -73,6 +73,12 @@
 			app:popupTheme="@style/ThemeOverlay.YoMiTsu"
 			tools:menu="@menu/opt_reader" />
 
+		<include
+			android:id="@+id/translation_banner"
+			layout="@layout/view_translation_banner"
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content" />
+
 	</com.google.android.material.appbar.AppBarLayout>
 
 	<com.google.android.material.dockedtoolbar.DockedToolbarLayout

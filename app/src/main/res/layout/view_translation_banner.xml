@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.google.android.material.card.MaterialCardView
+	xmlns:android="http://schemas.android.com/apk/res/android"
+	xmlns:app="http://schemas.android.com/apk/res-auto"
+	xmlns:tools="http://schemas.android.com/tools"
+	android:id="@+id/card_translate_banner"
+	android:layout_width="match_parent"
+	android:layout_height="wrap_content"
+	android:layout_marginHorizontal="10dp"
+	android:layout_marginTop="6dp"
+	android:layout_marginBottom="4dp"
+	android:visibility="gone"
+	app:cardBackgroundColor="#F0161324"
+	app:cardCornerRadius="14dp"
+	app:cardElevation="6dp"
+	app:strokeColor="#668B5CF6"
+	app:strokeWidth="1dp"
+	tools:visibility="visible">
+
+	<LinearLayout
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:orientation="vertical"
+		android:paddingHorizontal="12dp"
+		android:paddingVertical="8dp">
+
+		<LinearLayout
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:gravity="center_vertical"
+			android:orientation="horizontal">
+
+			<ImageView
+				android:layout_width="18dp"
+				android:layout_height="18dp"
+				android:contentDescription="@null"
+				android:src="@drawable/ic_language"
+				app:tint="#C4A7E7" />
+
+			<TextView
+				android:id="@+id/text_translate_prompt"
+				android:layout_width="0dp"
+				android:layout_height="wrap_content"
+				android:layout_marginStart="8dp"
+				android:layout_weight="1"
+				android:ellipsize="end"
+				android:maxLines="2"
+				android:textColor="#F3EFFA"
+				android:textSize="12.5sp"
+				android:textStyle="bold"
+				tools:text="Translate Chinese to English?" />
+
+			<ImageButton
+				android:id="@+id/button_translate_dismiss"
+				android:layout_width="28dp"
+				android:layout_height="28dp"
+				android:background="?attr/selectableItemBackgroundBorderless"
+				android:contentDescription="Dismiss"
+				android:padding="4dp"
+				android:src="@drawable/ic_cross"
+				app:tint="#B8B0C8" />
+
+		</LinearLayout>
+
+		<LinearLayout
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:layout_marginTop="6dp"
+			android:gravity="center_vertical"
+			android:orientation="horizontal">
+
+			<com.google.android.material.button.MaterialButton
+				android:id="@+id/button_translate_action"
+				style="@style/Widget.Material3.Button"
+				android:layout_width="wrap_content"
+				android:layout_height="32dp"
+				android:insetTop="0dp"
+				android:insetBottom="0dp"
+				android:minWidth="0dp"
+				android:paddingHorizontal="12dp"
+				android:text="Translate"
+				android:textAllCaps="false"
+				android:textSize="11.5sp"
+				app:backgroundTint="#8B5CF6"
+				app:cornerRadius="8dp" />
+
+			<com.google.android.material.button.MaterialButton
+				android:id="@+id/button_translate_lang"
+				style="@style/Widget.Material3.Button.OutlinedButton"
+				android:layout_width="wrap_content"
+				android:layout_height="32dp"
+				android:layout_marginStart="6dp"
+				android:insetTop="0dp"
+				android:insetBottom="0dp"
+				android:minWidth="0dp"
+				android:paddingHorizontal="10dp"
+				android:text="English ▾"
+				android:textAllCaps="false"
+				android:textColor="#E2D9F3"
+				android:textSize="11sp"
+				app:cornerRadius="8dp"
+				app:strokeColor="#66C4A7E7" />
+
+			<com.google.android.material.button.MaterialButton
+				android:id="@+id/button_translate_always"
+				style="@style/Widget.Material3.Button.TextButton"
+				android:layout_width="0dp"
+				android:layout_height="32dp"
+				android:layout_marginStart="4dp"
+				android:layout_weight="1"
+				android:ellipsize="end"
+				android:insetTop="0dp"
+				android:insetBottom="0dp"
+				android:maxLines="1"
+				android:minWidth="0dp"
+				android:paddingHorizontal="6dp"
+				android:text="Always translate"
+				android:textAllCaps="false"
+				android:textColor="#C4A7E7"
+				android:textSize="10.5sp" />
+
+		</LinearLayout>
+
+	</LinearLayout>
+
+</com.google.android.material.card.MaterialCardView>

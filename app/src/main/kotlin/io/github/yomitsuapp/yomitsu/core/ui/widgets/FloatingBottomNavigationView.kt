@@ -64,6 +64,8 @@ class FloatingBottomNavigationView @JvmOverloads constructor(
 	private var continueClickListener: (() -> Unit)? = null
 	private var portalSwitcherClickListener: (() -> Unit)? = null
 	private var discussionClickListener: (() -> Unit)? = null
+	private var aiClickListener: (() -> Unit)? = null
+	private val aiButtonVisibleState = MutableStateFlow(true)
 	private var anchorBoundsListener: ((pill: RectF, circle: RectF, portalX: Float) -> Unit)? = null
 	private val sourceItems = mutableListOf<NavItem>()
 	private val hiddenIds = mutableSetOf<Int>()
@@ -87,6 +89,7 @@ class FloatingBottomNavigationView @JvmOverloads constructor(
 				val secondaryHex by secondaryColorState.collectAsState()
 				val portalShape by portalShapeState.collectAsState()
 				val portalEmblem by portalEmblemState.collectAsState()
+				val showAiButton by aiButtonVisibleState.collectAsState()
 				Box(
 					modifier = Modifier
 						.fillMaxWidth()
@@ -113,6 +116,8 @@ class FloatingBottomNavigationView @JvmOverloads constructor(
 						portalEmblemRes = portalEmblem,
 						onPortalSwitcherClick = portalSwitcherClickListener,
 						onDiscussionClick = discussionClickListener,
+						onAiClick = aiClickListener,
+						showAiButton = showAiButton,
 						onAnchorBoundsChanged = { pill, circle, portalX ->
 							anchorBoundsListener?.invoke(pill, circle, portalX)
 						},
@@ -184,6 +189,14 @@ class FloatingBottomNavigationView @JvmOverloads constructor(
 
 	fun setOnDiscussionClickListener(listener: (() -> Unit)?) {
 		discussionClickListener = listener
+	}
+
+	fun setOnAiClickListener(listener: (() -> Unit)?) {
+		aiClickListener = listener
+	}
+
+	fun setAiButtonVisible(visible: Boolean) {
+		aiButtonVisibleState.value = visible
 	}
 
 	fun setOnAnchorBoundsChangedListener(listener: ((pill: RectF, circle: RectF, portalX: Float) -> Unit)?) {

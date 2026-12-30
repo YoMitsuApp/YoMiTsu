@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import io.github.yomitsuapp.yomitsu.R
+import io.github.yomitsuapp.yomitsu.core.model.getLocale
 import io.github.yomitsuapp.yomitsu.core.model.getTitle
 import io.github.yomitsuapp.yomitsu.core.nav.router
 import io.github.yomitsuapp.yomitsu.core.ui.list.ListSelectionController
@@ -29,6 +30,12 @@ import io.github.yomitsuapp.yomitsu.filter.ui.FilterCoordinator
 import io.github.yomitsuapp.yomitsu.list.ui.MangaListFragment
 import io.github.yomitsuapp.parsers.model.MangaSource
 import io.github.yomitsuapp.yomitsu.search.domain.SearchKind
+import io.github.yomitsuapp.yomitsu.onenovel.translation.AutoTranslateBannerController
+import io.github.yomitsuapp.yomitsu.onenovel.translation.NovelTranslationService
+import io.github.yomitsuapp.yomitsu.onenovel.translation.TranslatedTextOverlay
+import io.github.yomitsuapp.yomitsu.onenovel.translation.TranslationLanguage
+import io.github.yomitsuapp.parsers.model.ParserMangaSource
+import javax.inject.Inject
 import io.github.yomitsuapp.yomitsu.search.ui.MangaListActivity
 
 @AndroidEntryPoint
@@ -36,12 +43,49 @@ class RemoteListFragment : MangaListFragment(), FilterCoordinator.Owner, View.On
 
     override val viewModel by viewModels<RemoteListViewModel>()
 
+    @Inject
+    lateinit var novelTranslationService: NovelTranslationService
+
+    private var translateBannerController: AutoTranslateBannerController? = null
+
     override val filterCoordinator: FilterCoordinator
         get() = viewModel.filterCoordinator
 
     override fun onViewBindingCreated(binding: FragmentListBinding, savedInstanceState: Bundle?) {
         super.onViewBindingCreated(binding, savedInstanceState)
         addMenuProvider(RemoteListMenuProvider())
+        translateBannerController = AutoTranslateBannerController(
+            root = binding.translationBanner.root,
+            translationService = novelTranslationService,
+            onTranslateRequested = { sourceKey, detectedLang, targetCode ->
+                val titles = (viewModel.content.value as? List<*>)
+                    ?.mapNotNull { (it as? io.github.yomitsuapp.yomitsu.list.ui.model.MangaListModel)?.title }
+                    ?.distinct()
+                    .orEmpty()
+                if (titles.isEmpty()) return@AutoTranslateBannerController
+                translateBannerController?.setTranslating(true)
+                viewLifecycleScope.launch {
+                    val map = novelTranslationService.translateBatch(titles, detectedLang, TranslationLanguage.fromCode(targetCode))
+                    TranslatedTextOverlay.putAll(map)
+                    TranslatedTextOverlay.setSourceEnabled(sourceKey, true)
+                    translateBannerController?.setTranslating(false)
+                    binding.recyclerView.adapter?.notifyDataSetChanged()
+                }
+            },
+            onShowOriginalRequested = {
+                TranslatedTextOverlay.setSourceEnabled(viewModel.source.name, false)
+                binding.recyclerView.adapter?.notifyDataSetChanged()
+            },
+        )
+        viewModel.content.observe(viewLifecycleOwner) { items ->
+            val srcLocale = viewModel.source.getLocale()?.language?.takeUnless { it == "und" }
+            val sampleTitle = items.firstNotNullOfOrNull { (it as? io.github.yomitsuapp.yomitsu.list.ui.model.MangaListModel)?.title }
+            translateBannerController?.bind(
+                sourceKey = viewModel.source.name,
+                sourceLocale = srcLocale,
+                sampleText = sampleTitle,
+            )
+        }
         addMenuProvider(
             MangaSearchMenuProvider(filterCoordinator, viewModel) { isSearchMode ->
                 (activity as? MangaListActivity)?.setFilterHeaderVisible(!isSearchMode)

@@ -97,7 +97,10 @@ fun mangaGridItemAD(
 
 	bind { payloads ->
 		itemView.setTooltipCompat(item.getSummary(context))
-		titleView.text = item.title
+		titleView.text = io.github.yomitsuapp.yomitsu.onenovel.translation.TranslatedTextOverlay.resolve(
+			item.title,
+			item.manga.source.name,
+		)
 		binding.progressView.setProgress(item.progress, PAYLOAD_PROGRESS_CHANGED in payloads)
 		// The dismiss button takes the corner the progress ring would use
 		if (onDismissClick != null) binding.progressView.isVisible = false

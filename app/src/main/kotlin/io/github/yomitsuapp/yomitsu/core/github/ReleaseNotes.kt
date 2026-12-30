@@ -193,6 +193,35 @@ object ReleaseNotesHelper {
 
 	val bundledReleases: List<ReleaseNotesEntry> = listOf(
 		ReleaseNotesEntry(
+			version = "v5.3.3",
+			tagName = "v5.3.3",
+			codename = "Zero-Config Translation Banner, YoMiTsu AI & Dual Qidian/Manhuarm Engine",
+			publishedDate = "2026-12-30",
+			htmlUrl = "${REPO_RELEASE_BASE}v5.3.3",
+			iconRes = R.drawable.ic_emblem_main,
+			sections = listOf(
+				ReleaseSection(
+					title = "New Features",
+					kind = ReleaseSectionKind.NEW_FEATURES,
+					items = listOf(
+						"Upgraded YoMitsuApp/YoMiTsu-NovelTranslator with a zero-config pure-Kotlin translation SDK (Google gtx, Google clients5, MyMemory, optional Lingva/SimplyTranslate, plus offline ML Kit fallback).",
+						"Added a Chrome-style top auto-translation banner across Catalog grids, Series Details (title, synopsis & chapter/episode list), Novel Reader (batch chapter body + Original toggle), and Comic Reader.",
+						"Created YoMitsuApp/yomitsu-ai (keyless Pollinations AI + DuckDuckGo Lite web grounding) with a compact rounded-square YoMiTsu button placed directly above the Discussion button across all panels, details, readers, players, and Desktop.",
+						"Added Enable YoMiTsu AI Assistant toggle in Settings -> Appearance to show or hide the floating AI button everywhere immediately.",
+					),
+				),
+				ReleaseSection(
+					title = "Source & Parser Fixes",
+					kind = ReleaseSectionKind.SOURCE_FIXES,
+					items = listOf(
+						"Added ManhuarmWebViewOcrFetcher offscreen WebView step-scroll lazy-hydration fallback + CookieManager cookie forwarding to ManhuarmBubbleCompositor.",
+						"Upgraded QidianParser with mobile SSR rankings & 12 category filter chips (/category/catid{N}/) plus desktop www.qidian.com fallbacks (clean span.content-text chapter extraction).",
+						"Audited 15 requested adult Anime domains in SOURCES_V5_3_3.md with non-explicit HTTP 200 status and framework fingerprints only (deferred, zero fabricated selectors).",
+					),
+				),
+			),
+		),
+		ReleaseNotesEntry(
 			version = "v5.3.2",
 			tagName = "v5.3.2",
 			codename = "Kotatsu Cards, 4K Ad-Free Streaming, Scoped Episodes & CI Fixes",

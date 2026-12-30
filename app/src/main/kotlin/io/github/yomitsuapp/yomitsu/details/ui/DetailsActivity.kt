@@ -61,8 +61,13 @@ import io.github.yomitsuapp.yomitsu.core.model.mediaDomain
 import io.github.yomitsuapp.yomitsu.alerts.data.ReleaseAlertEntity
 import io.github.yomitsuapp.yomitsu.alerts.work.ReleaseAlertWorker
 import io.github.yomitsuapp.yomitsu.onenovel.data.FollowedAuthorEntity
+import io.github.yomitsuapp.yomitsu.onenovel.translation.AutoTranslateBannerController
 import io.github.yomitsuapp.yomitsu.onenovel.translation.NovelTranslationMode
 import io.github.yomitsuapp.yomitsu.onenovel.translation.NovelTranslationService
+import io.github.yomitsuapp.yomitsu.onenovel.translation.TranslatedTextOverlay
+import io.github.yomitsuapp.yomitsu.onenovel.translation.TranslationLanguage
+import io.github.yomitsuapp.yomitsu.ai.YoMiTsuAiSheetHost
+import io.github.yomitsuapp.ai.AiScreenContext
 import io.github.yomitsuapp.yomitsu.onenovel.work.AuthorReleaseCheckWorker
 import io.github.yomitsuapp.parsers.model.MediaDomain
 import kotlinx.coroutines.Dispatchers
@@ -198,6 +203,9 @@ class DetailsActivity :
 	lateinit var novelTranslationService: NovelTranslationService
 
 	private var pendingCheckedForMangaId: Long = 0L
+	private var aiFloatingButton: View? = null
+	private var translateBannerController: AutoTranslateBannerController? = null
+	private var lastDetailsRaw: MangaDetails? = null
 
 	private val viewModel: DetailsViewModel by viewModels()
 	private lateinit var menuProvider: DetailsMenuProvider
@@ -222,6 +230,40 @@ class DetailsActivity :
 			coil = coil,
 			settings = settings,
 		).also { it.attach() }
+		translateBannerController = viewBinding.translationBanner?.root?.let { bannerRoot ->
+			AutoTranslateBannerController(
+				root = bannerRoot,
+				translationService = novelTranslationService,
+				onTranslateRequested = { sourceKey, detectedLang, targetCode ->
+					val d = lastDetailsRaw ?: return@AutoTranslateBannerController
+					translateDetailsWithBanner(d, sourceKey, detectedLang, targetCode)
+				},
+				onShowOriginalRequested = {
+					val d = lastDetailsRaw ?: return@AutoTranslateBannerController
+					TranslatedTextOverlay.setSourceEnabled(d.toManga().source.name, false)
+					viewBinding.textViewTitle.text = d.toManga().title
+					viewBinding.textViewDescription.text = d.description.ifNullOrEmpty { getString(R.string.no_description) }
+				},
+			)
+		}
+		aiFloatingButton = YoMiTsuAiSheetHost.attachFloatingButton(
+			activity = this,
+			settings = settings,
+			bottomMarginDp = 96,
+			endMarginDp = 14,
+		) {
+			val d = lastDetailsRaw
+			val m = d?.toManga() ?: viewModel.getMangaOrNull()
+			AiScreenContext(
+				panelName = m?.mediaDomain?.name ?: "Main",
+				screenName = "Series Details",
+				seriesTitle = m?.title,
+				altTitle = m?.altTitles?.firstOrNull(),
+				sourceName = m?.source?.getTitle(this),
+				pageUrl = m?.publicUrl,
+				synopsis = d?.description?.toString(),
+			)
+		}
 		configureTransparentAppBar()
 		setDisplayHomeAsUp(isEnabled = true, showUpAsClose = false)
 		supportActionBar?.setDisplayShowTitleEnabled(false)
@@ -521,6 +563,40 @@ class DetailsActivity :
 		}
 	}
 
+	private fun translateDetailsWithBanner(
+		details: MangaDetails,
+		sourceKey: String,
+		detectedLang: String,
+		targetCode: String,
+	) {
+		val manga = details.toManga()
+		val target = TranslationLanguage.fromCode(targetCode)
+		val rawTitle = manga.title
+		val rawDesc = details.description?.toString().orEmpty()
+		val chapterTitles = details.chapters.values.flatten().take(120).mapNotNull { it.title?.takeIf { t -> t.isNotBlank() } }
+		translateBannerController?.setTranslating(true)
+		lifecycleScope.launch {
+			val inputs = buildList {
+				if (rawTitle.isNotBlank()) add(rawTitle)
+				if (rawDesc.isNotBlank()) add(rawDesc)
+				addAll(chapterTitles)
+			}
+			val translated = novelTranslationService.translateBatch(inputs, detectedLang, target)
+			if (isFinishing || isDestroyed) return@launch
+			TranslatedTextOverlay.putAll(translated)
+			TranslatedTextOverlay.setSourceEnabled(sourceKey, true)
+			translateBannerController?.setTranslating(false)
+			val trTitle = translated[rawTitle]
+			if (!trTitle.isNullOrBlank() && trTitle != rawTitle) {
+				viewBinding.textViewTitle.text = trTitle
+			}
+			val trDesc = translated[rawDesc]
+			if (!trDesc.isNullOrBlank() && trDesc != rawDesc) {
+				viewBinding.textViewDescription.text = trDesc
+			}
+		}
+	}
+
 	private fun maybeTranslateNovelMetadata(manga: Manga, details: MangaDetails) {
 		if (manga.mediaDomain != MediaDomain.NOVEL) return
 		val mode = novelTranslationService.readerMode
@@ -697,6 +773,7 @@ class DetailsActivity :
 
 	override fun onResume() {
 		super.onResume()
+		aiFloatingButton?.isVisible = settings.isAiAssistantEnabled
 		viewModel.getMangaOrNull()?.let { checkPendingTrackerMatch(it.id) }
 	}
 
@@ -709,10 +786,16 @@ class DetailsActivity :
 	}
 
 	private fun onMangaUpdated(details: MangaDetails) {
+		lastDetailsRaw = details
 		val manga = details.toManga()
 		viewBinding.textViewRelatedTitle.setText(manga.mediaDomain.relatedHeadingResId())
 		refreshFollowAuthorState(manga)
 		refreshAlertReleaseState(manga)
+		translateBannerController?.bind(
+			sourceKey = manga.source.name,
+			sourceLocale = details.getLocale()?.language,
+			sampleText = listOfNotNull(manga.title, details.description?.toString()).joinToString(" "),
+		)
 		maybeTranslateNovelMetadata(manga, details)
 		checkPendingTrackerMatch(manga.id)
 		with(viewBinding) {

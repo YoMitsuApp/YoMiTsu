@@ -73,6 +73,12 @@
 		android:paddingBottom="2dp"
 		android:visibility="gone" />
 
+	<include
+		android:id="@+id/translation_banner"
+		layout="@layout/view_translation_banner"
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content" />
+
 	<FrameLayout
 		android:id="@+id/container_list"
 		android:layout_width="match_parent"

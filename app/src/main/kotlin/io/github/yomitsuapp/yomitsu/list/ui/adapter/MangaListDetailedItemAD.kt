@@ -20,7 +20,10 @@ fun mangaListDetailedItemAD(
 		.attach(itemView)
 
 	bind { payloads ->
-		binding.textViewTitle.text = item.title
+		binding.textViewTitle.text = io.github.yomitsuapp.yomitsu.onenovel.translation.TranslatedTextOverlay.resolve(
+			item.title,
+			item.manga.source.name,
+		)
 		binding.textViewAuthor.textAndVisible = item.manga.authors.joinToString(", ")
 		binding.progressView.setProgress(
 			value = item.progress,

@@ -517,6 +517,12 @@
 			tools:text="12 min left in chapter · 3 h 40 min in book"
 			tools:visibility="visible" />
 
+		<include
+			android:id="@+id/translation_banner"
+			layout="@layout/view_translation_banner"
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content" />
+
 	</com.google.android.material.appbar.AppBarLayout>
 
 </FrameLayout>

@@ -113,8 +113,15 @@ class TextReaderActivity : BaseFullscreenActivity<ActivityTextReaderBinding>(), 
 	@Inject
 	lateinit var translationService: NovelTranslationService
 
+	@Inject
+	lateinit var appSettings: io.github.yomitsuapp.yomitsu.core.prefs.AppSettings
+
 	private var translationJob: Job? = null
 	private var rawShownChapter: NativeChapter? = null
+	private var lastChapterRequest: ChapterRequest? = null
+	private var lastChapterStyle: NativeRenderStyle? = null
+	private var translateBannerController: io.github.yomitsuapp.yomitsu.onenovel.translation.AutoTranslateBannerController? = null
+	private var aiFloatingButton: View? = null
 
 	private lateinit var imageLoader: NativeImageLoader
 	private lateinit var scrollAdapter: NativeScrollAdapter
@@ -261,6 +268,46 @@ class TextReaderActivity : BaseFullscreenActivity<ActivityTextReaderBinding>(), 
 		setUpTtsButton()
 		setUpInlineSearch()
 		setUpScrubber()
+		translateBannerController = io.github.yomitsuapp.yomitsu.onenovel.translation.AutoTranslateBannerController(
+			root = viewBinding.translationBanner.root,
+			translationService = translationService,
+			onTranslateRequested = { _, detectedLang, targetCode ->
+				val req = lastChapterRequest ?: return@AutoTranslateBannerController
+				val raw = rawShownChapter ?: return@AutoTranslateBannerController
+				val st = lastChapterStyle ?: return@AutoTranslateBannerController
+				translationService.readerMode = NovelTranslationMode.TRANSLATED
+				translationService.preferredLanguage = io.github.yomitsuapp.yomitsu.onenovel.translation.TranslationLanguage.fromCode(targetCode)
+				runChapterTranslation(req, raw, st, detectedLang)
+			},
+			onShowOriginalRequested = {
+				val req = lastChapterRequest ?: return@AutoTranslateBannerController
+				val raw = rawShownChapter ?: return@AutoTranslateBannerController
+				val st = lastChapterStyle ?: return@AutoTranslateBannerController
+				translationService.readerMode = NovelTranslationMode.ORIGINAL
+				supportActionBar?.subtitle = chapterTitle(req.index, req.chapter)
+				shownChapter = raw
+				bindChapterToViews(req, raw, st, 0, 0, false, activeMark)
+			},
+		)
+		aiFloatingButton = io.github.yomitsuapp.yomitsu.ai.YoMiTsuAiSheetHost.attachFloatingButton(
+			activity = this,
+			settings = appSettings,
+			bottomMarginDp = 96,
+			endMarginDp = 14,
+		) {
+			val m = viewModel.manga.value
+			val excerpt = shownChapter?.blocks?.take(18)?.joinToString("\n") { it.text }.orEmpty().take(2000)
+			io.github.yomitsuapp.ai.AiScreenContext(
+				panelName = "Novel",
+				screenName = "Novel Reader",
+				seriesTitle = m?.title,
+				altTitle = m?.altTitles?.firstOrNull(),
+				sourceName = m?.source?.name,
+				pageUrl = m?.publicUrl,
+				chapterOrEpisodeTitle = supportActionBar?.subtitle?.toString(),
+				pageTextExcerpt = excerpt.ifBlank { null },
+			)
+		}
 		onBackPressedDispatcher.addCallback(this, searchBackCallback)
 
 		TextSpeechService.callback = speechCallback
@@ -409,6 +456,7 @@ class TextReaderActivity : BaseFullscreenActivity<ActivityTextReaderBinding>(), 
 
 	override fun onResume() {
 		super.onResume()
+		aiFloatingButton?.isVisible = appSettings.isAiAssistantEnabled
 		syncBookPaceClock()
 	}
 
@@ -1072,52 +1120,83 @@ class TextReaderActivity : BaseFullscreenActivity<ActivityTextReaderBinding>(), 
 		mark: TextMark?,
 	) {
 		translationJob?.cancel()
-		val mode = translationService.readerMode
-		val hasCjk = rawChapter.blocks.any { translationService.containsCjk(it.text) }
+		lastChapterRequest = request
+		lastChapterStyle = style
 		val rawSubtitle = chapterTitle(request.index, request.chapter)
 
 		// Render immediately with zero blocking delay
 		shownChapter = rawChapter
 		bindChapterToViews(request, rawChapter, style, targetBlock, targetOffset, toEnd, mark)
 
+		val sampleText = buildString {
+			append(rawSubtitle).append(' ')
+			rawChapter.blocks.take(5).forEach { append(it.text.take(120)).append(' ') }
+		}
+		val srcLocale = viewModel.manga.value?.source?.getLocale()?.language?.takeUnless { it == "und" }
+		val sourceKey = viewModel.manga.value?.source?.name.orEmpty()
+		translateBannerController?.bind(
+			sourceKey = sourceKey,
+			sourceLocale = srcLocale,
+			sampleText = sampleText,
+		)
+
+		val mode = translationService.readerMode
+		val hasCjk = rawChapter.blocks.any { translationService.containsCjk(it.text) }
+		val autoOn = sourceKey.isNotEmpty() && translationService.isAlwaysTranslateSource(sourceKey)
+		if (autoOn && mode != NovelTranslationMode.ORIGINAL) {
+			runChapterTranslation(request, rawChapter, style, srcLocale ?: "auto")
+			return
+		}
 		if (mode == NovelTranslationMode.ORIGINAL || (!hasCjk && !translationService.containsCjk(rawSubtitle))) {
 			supportActionBar?.subtitle = rawSubtitle
 			return
 		}
+		runChapterTranslation(request, rawChapter, style, "zh-CN")
+	}
 
+	private fun runChapterTranslation(
+		request: ChapterRequest,
+		rawChapter: NativeChapter,
+		style: NativeRenderStyle,
+		detectedLang: String,
+	) {
+		translationJob?.cancel()
+		val mode = translationService.readerMode
+		val rawSubtitle = chapterTitle(request.index, request.chapter)
+		val target = translationService.preferredLanguage
+		translateBannerController?.setTranslating(true)
 		translationJob = lifecycleScope.launch {
-			val target = translationService.preferredLanguage
-			if (translationService.containsCjk(rawSubtitle)) {
-				val trSub = translationService.translateChinese(rawSubtitle, target)
-				if (!isFinishing && shown?.serial == request.serial && trSub != rawSubtitle) {
-					supportActionBar?.subtitle = if (mode == NovelTranslationMode.BILINGUAL) "$trSub • $rawSubtitle" else trSub
-				}
+			val blockTexts = rawChapter.blocks.map { it.text }.filter { it.isNotBlank() }
+			val allInputs = buildList {
+				if (rawSubtitle.isNotBlank()) add(rawSubtitle)
+				addAll(blockTexts)
 			}
-			if (!hasCjk) return@launch
+			val batchMap = translationService.translateBatch(allInputs, detectedLang, target)
+			if (isFinishing || !hasViewBinding() || shown?.serial != request.serial) return@launch
+			translateBannerController?.setTranslating(false)
+			val trSub = batchMap[rawSubtitle]
+			if (!trSub.isNullOrBlank() && trSub != rawSubtitle) {
+				supportActionBar?.subtitle = if (mode == NovelTranslationMode.BILINGUAL) "$trSub • $rawSubtitle" else trSub
+			}
 			val translatedBlocks = rawChapter.blocks.map { block ->
-				if (!translationService.containsCjk(block.text)) {
+				val tr = batchMap[block.text.trim()]
+				if (tr.isNullOrBlank() || tr == block.text.trim()) {
 					block
 				} else {
-					val tr = translationService.translateChinese(block.text, target)
-					if (tr == block.text || tr.isBlank()) {
-						block
-					} else {
-						val combined = when (mode) {
-							NovelTranslationMode.BILINGUAL -> "${tr}\n${block.text}"
-							NovelTranslationMode.TRANSLATED -> tr
-							NovelTranslationMode.ORIGINAL -> block.text
-						}
-						block.copy(text = combined, spans = emptyList())
+					val combined = when (mode) {
+						NovelTranslationMode.BILINGUAL -> "$tr\n${block.text}"
+						NovelTranslationMode.TRANSLATED -> tr
+						NovelTranslationMode.ORIGINAL -> block.text
 					}
+					block.copy(text = combined, spans = emptyList())
 				}
 			}
-			if (isFinishing || !hasViewBinding() || shown?.serial != request.serial) return@launch
 			val updated = rawChapter.copy(
 				blocks = translatedBlocks,
 				blockLengths = IntArray(translatedBlocks.size) { translatedBlocks[it].text.length },
 			)
 			shownChapter = updated
-			bindChapterToViews(request, updated, style, targetBlock, targetOffset, toEnd, mark)
+			bindChapterToViews(request, updated, style, 0, 0, false, activeMark)
 		}
 	}
 

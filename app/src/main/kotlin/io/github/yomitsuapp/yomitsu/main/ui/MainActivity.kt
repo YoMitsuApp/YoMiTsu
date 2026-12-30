@@ -283,6 +283,16 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 				val panelId = mediaPanelStore.activeWorld.value?.id ?: BrandThemeManager.PANEL_MAIN
 				startActivity(GlobalDiscussionActivity.newIntent(this@MainActivity, panelId))
 			}
+			setOnAiClickListener {
+				val activeWorld = mediaPanelStore.activeWorld.value
+				io.github.yomitsuapp.yomitsu.ai.YoMiTsuAiSheetHost.show(this@MainActivity) {
+					io.github.yomitsuapp.ai.AiScreenContext(
+						panelName = activeWorld?.title ?: "Main",
+						screenName = viewBinding.textViewTitle?.text?.toString() ?: "Library",
+					)
+				}
+			}
+			setAiButtonVisible(settings.isAiAssistantEnabled)
 			setOnAnchorBoundsChangedListener { pill, circle, portalX ->
 				viewBinding.navAmbientOverlay?.updateAnchorWindowBounds(pill, circle, portalX)
 			}
@@ -784,6 +794,7 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 	override fun onResume() {
 		super.onResume()
 		viewBinding.navAmbientOverlay?.resume()
+		(viewBinding.bottomNav as? FloatingBottomNavigationView)?.setAiButtonVisible(settings.isAiAssistantEnabled)
 		mainPanelReadinessGate.onMainPanelResumed()
 		scheduleNotificationPromptIfReady()
 		val enabled = communitySettings.isEnabled

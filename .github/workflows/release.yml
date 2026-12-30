@@ -31,6 +31,18 @@ jobs:
           repository: YoMitsuApp/yomitsu-parsers
           path: yomitsu-parsers
 
+      - name: Checkout YoMiTsu-NovelTranslator
+        uses: actions/checkout@v4
+        with:
+          repository: YoMitsuApp/YoMiTsu-NovelTranslator
+          path: YoMiTsu-NovelTranslator
+
+      - name: Checkout yomitsu-ai
+        uses: actions/checkout@v4
+        with:
+          repository: YoMitsuApp/yomitsu-ai
+          path: yomitsu-ai
+
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
@@ -56,6 +68,14 @@ jobs:
 
       - name: Publish yomitsu-parsers to mavenLocal
         working-directory: yomitsu-parsers
+        run: ./gradlew --no-daemon publishToMavenLocal
+
+      - name: Publish yomitsu-translate to mavenLocal
+        working-directory: YoMiTsu-NovelTranslator/kotlin
+        run: ./gradlew --no-daemon publishToMavenLocal
+
+      - name: Publish yomitsu-ai to mavenLocal
+        working-directory: yomitsu-ai
         run: ./gradlew --no-daemon publishToMavenLocal
 
       - name: Decode Android signing keystore (if configured)

@@ -10,11 +10,14 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.util.LruCache
+import android.webkit.CookieManager
 import androidx.core.net.toUri
 import io.github.yomitsuapp.parsers.model.MangaPage
 import io.github.yomitsuapp.parsers.util.await
 import io.github.yomitsuapp.yomitsu.core.network.CommonHeaders
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -39,9 +42,13 @@ import kotlin.math.roundToInt
  * Fragments are stripped automatically on the wire by OkHttp per RFC 3986.
  */
 @Singleton
-class ManhuarmBubbleCompositor @Inject constructor() {
+class ManhuarmBubbleCompositor @Inject constructor(
+	private val webViewOcrFetcher: ManhuarmWebViewOcrFetcher,
+) {
 
 	private val chapterCache = LruCache<String, Map<String, List<BubbleBox>>>(8)
+	private val fetchMutex = Mutex()
+	private val emptyChaptersAttempted = LruCache<String, Boolean>(12)
 
 	data class BubbleBox(
 		val left: Float,
@@ -105,11 +112,23 @@ class ManhuarmBubbleCompositor @Inject constructor() {
 		fileName: String,
 		okHttp: OkHttpClient,
 	): List<BubbleBox> {
-		val cached = synchronized(chapterCache) { chapterCache.get(chapterUrl) }
-		val map = cached ?: fetchChapterOcrMap(chapterUrl, okHttp).also { fetched ->
-			if (fetched.isNotEmpty()) {
-				synchronized(chapterCache) { chapterCache.put(chapterUrl, fetched) }
-			}
+		val map = fetchMutex.withLock {
+			synchronized(chapterCache) { chapterCache.get(chapterUrl) }
+				?: run {
+					if (synchronized(emptyChaptersAttempted) { emptyChaptersAttempted.get(chapterUrl) == true }) {
+						return@run emptyMap()
+					}
+					val httpMap = fetchChapterOcrMap(chapterUrl, okHttp)
+					val resolved = httpMap.ifEmpty {
+						webViewOcrFetcher.fetchRenderedOcrMap(chapterUrl)
+					}
+					if (resolved.isNotEmpty()) {
+						synchronized(chapterCache) { chapterCache.put(chapterUrl, resolved) }
+					} else {
+						synchronized(emptyChaptersAttempted) { emptyChaptersAttempted.put(chapterUrl, true) }
+					}
+					resolved
+				}
 		}
 		val normalizedKey = fileName.lowercase()
 		val underscoreKey = normalizedKey.replace('.', '_')
@@ -128,13 +147,16 @@ class ManhuarmBubbleCompositor @Inject constructor() {
 		chapterUrl: String,
 		okHttp: OkHttpClient,
 	): Map<String, List<BubbleBox>> = runCatching {
-		val req = Request.Builder()
+		val webViewCookie = runCatching { CookieManager.getInstance().getCookie(chapterUrl) }.getOrNull()
+		val reqBuilder = Request.Builder()
 			.url(chapterUrl)
 			.get()
 			.header(CommonHeaders.ACCEPT, "text/html,application/xhtml+xml")
 			.header("Referer", "https://manhuarm.com/")
-			.build()
-		val html = okHttp.newCall(req).await().use { resp ->
+		if (!webViewCookie.isNullOrBlank()) {
+			reqBuilder.header("Cookie", webViewCookie)
+		}
+		val html = okHttp.newCall(reqBuilder.build()).await().use { resp ->
 			if (!resp.isSuccessful) return@runCatching emptyMap()
 			resp.body.string()
 		}

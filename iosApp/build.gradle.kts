@@ -5,7 +5,7 @@ plugins {
 }
 
 group = "io.github.yomitsuapp"
-version = "5.3.2"
+version = "5.3.3"
 
 kotlin {
 	listOf(

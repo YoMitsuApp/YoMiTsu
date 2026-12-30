@@ -107,6 +107,11 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 	@Inject
 	lateinit var communitySettings: CommunitySettings
 
+	@Inject
+	lateinit var appSettings: io.github.yomitsuapp.yomitsu.core.prefs.AppSettings
+
+	private var aiFloatingButton: View? = null
+
 	private var player: ExoPlayer? = null
 	private var trackSelector: DefaultTrackSelector? = null
 	private var selectedQualityHeight: Int = QUALITY_AUTO
@@ -165,11 +170,33 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 			)
 		}
 		renderEpisodeViewModePills()
+		aiFloatingButton = io.github.yomitsuapp.yomitsu.ai.YoMiTsuAiSheetHost.attachFloatingButton(
+			activity = this,
+			settings = appSettings,
+			bottomMarginDp = 76,
+			endMarginDp = 12,
+		) {
+			val m = manga
+			io.github.yomitsuapp.ai.AiScreenContext(
+				panelName = m?.source?.name ?: "Watch",
+				screenName = "Video Player",
+				seriesTitle = m?.title,
+				altTitle = m?.altTitles?.firstOrNull(),
+				sourceName = m?.source?.name,
+				pageUrl = m?.publicUrl,
+				chapterOrEpisodeTitle = currentChapter?.title,
+			)
+		}
 
 		systemUiController.setSystemUiVisible(true)
 		initPlayer()
 		initEmbedWebView()
 		loadEpisode()
+	}
+
+	override fun onResume() {
+		super.onResume()
+		aiFloatingButton?.isVisible = appSettings.isAiAssistantEnabled
 	}
 
 	@SuppressLint("SetJavaScriptEnabled")

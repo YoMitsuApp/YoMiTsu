@@ -274,6 +274,13 @@
 			android:summary="White rabbit hopping along the bottom nav bar &amp; Discussion button"
 			android:title="Hopping Jade Rabbit" />
 
+		<SwitchPreferenceCompat
+			android:defaultValue="true"
+			android:icon="@drawable/ic_appearance"
+			android:key="enable_ai_assistant"
+			android:summary="Show the floating square YoMiTsu AI button for page summaries &amp; chat (zero API keys)"
+			android:title="Enable YoMiTsu AI Assistant" />
+
 	</PreferenceCategory>
 
 </PreferenceScreen>

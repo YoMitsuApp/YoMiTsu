@@ -8,7 +8,7 @@ plugins {
 }
 
 group = "io.github.yomitsuapp"
-version = "5.3.2"
+version = "5.3.3"
 
 java {
 	sourceCompatibility = JavaVersion.VERSION_17
@@ -34,6 +34,8 @@ dependencies {
 	implementation(compose.ui)
 
 	implementation("io.github.yomitsuapp:yomitsu-parsers:1.0")
+	implementation("io.github.yomitsuapp:yomitsu-translate:1.0.0")
+	implementation("io.github.yomitsuapp:yomitsu-ai:1.0.0")
 	implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
 	implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.10.2")
 	implementation("com.squareup.okhttp3:okhttp:5.1.0")
@@ -64,7 +66,7 @@ compose.desktop {
 		nativeDistributions {
 			targetFormats(TargetFormat.Deb, TargetFormat.Msi, TargetFormat.Dmg)
 			packageName = "YoMiTsu"
-			packageVersion = "5.3.2"
+			packageVersion = "5.3.3"
 			description = "YoMiTsu — Unified Reader, Viewer & Tracker for Comics, Novels, Anime, Donghua & Drama"
 			copyright = "Copyright (c) 2026 YoMiTsuApp"
 			vendor = "YoMiTsuApp"

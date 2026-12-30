@@ -126,6 +126,12 @@ class ReaderActivity :
     @Inject
     lateinit var screenOrientationHelper: ScreenOrientationHelper
 
+    @Inject
+    lateinit var novelTranslationService: io.github.yomitsuapp.yomitsu.onenovel.translation.NovelTranslationService
+
+    private var translateBannerController: io.github.yomitsuapp.yomitsu.onenovel.translation.AutoTranslateBannerController? = null
+    private var aiFloatingButton: View? = null
+
     private val idlingDetector = IdlingDetector(TimeUnit.SECONDS.toMillis(10), this)
 
     private val viewModel: ReaderViewModel by viewModels()
@@ -185,6 +191,51 @@ class ReaderActivity :
         viewBinding.zoomControl.listener = this
         viewBinding.actionsView.listener = this
         viewBinding.buttonTimer?.setOnClickListener(this)
+        translateBannerController = viewBinding.translationBanner?.root?.let { bannerRoot ->
+            io.github.yomitsuapp.yomitsu.onenovel.translation.AutoTranslateBannerController(
+                root = bannerRoot,
+                translationService = novelTranslationService,
+                onTranslateRequested = { sourceKey, detectedLang, targetCode ->
+                    val rawTitle = supportActionBar?.subtitle?.toString().orEmpty()
+                    val mangaTitle = viewModel.getMangaOrNull()?.title.orEmpty()
+                    translateBannerController?.setTranslating(true)
+                    lifecycleScope.launch {
+                        val map = novelTranslationService.translateBatch(
+                            listOfNotNull(mangaTitle.ifBlank { null }, rawTitle.ifBlank { null }),
+                            detectedLang,
+                            io.github.yomitsuapp.yomitsu.onenovel.translation.TranslationLanguage.fromCode(targetCode),
+                        )
+                        io.github.yomitsuapp.yomitsu.onenovel.translation.TranslatedTextOverlay.putAll(map)
+                        io.github.yomitsuapp.yomitsu.onenovel.translation.TranslatedTextOverlay.setSourceEnabled(sourceKey, true)
+                        translateBannerController?.setTranslating(false)
+                        map[mangaTitle]?.let { supportActionBar?.title = it }
+                        map[rawTitle]?.let { supportActionBar?.subtitle = it }
+                    }
+                },
+                onShowOriginalRequested = {
+                    val m = viewModel.getMangaOrNull() ?: return@AutoTranslateBannerController
+                    io.github.yomitsuapp.yomitsu.onenovel.translation.TranslatedTextOverlay.setSourceEnabled(m.source.name, false)
+                    supportActionBar?.title = m.title
+                },
+            )
+        }
+        aiFloatingButton = io.github.yomitsuapp.yomitsu.ai.YoMiTsuAiSheetHost.attachFloatingButton(
+            activity = this,
+            settings = settings,
+            bottomMarginDp = 96,
+            endMarginDp = 14,
+        ) {
+            val m = viewModel.getMangaOrNull()
+            io.github.yomitsuapp.ai.AiScreenContext(
+                panelName = "Comic",
+                screenName = "Comic Reader",
+                seriesTitle = m?.title,
+                altTitle = m?.altTitles?.firstOrNull(),
+                sourceName = m?.source?.name,
+                pageUrl = m?.publicUrl,
+                chapterOrEpisodeTitle = supportActionBar?.subtitle?.toString(),
+            )
+        }
         idlingDetector.bindToLifecycle(this)
         screenOrientationHelper.applySettings()
         viewModel.isBookmarkAdded.observe(this) { viewBinding.actionsView.isBookmarkAdded = it }
@@ -243,6 +294,15 @@ class ReaderActivity :
         // Intents that carry only an id are found out to be books once the manga is loaded
         viewModel.onOpenTextReader.observeEvent(this) { openTextReader() }
         viewModel.mangaDetails.observe(this) { details ->
+            val m = details?.toManga()
+            if (m != null) {
+                val srcLocale = details.getLocale()?.language?.takeUnless { it == "und" }
+                translateBannerController?.bind(
+                    sourceKey = m.source.name,
+                    sourceLocale = srcLocale,
+                    sampleText = m.title,
+                )
+            }
             if (details != null && details.toManga().source.isStreamingDomain()) {
                 openVideoPlayer()
             }
@@ -284,6 +344,7 @@ class ReaderActivity :
 
     override fun onResume() {
         super.onResume()
+        aiFloatingButton?.isVisible = settings.isAiAssistantEnabled
         if (isHandedOver) {
             return
         }

@@ -32,7 +32,12 @@ fun chapterGridItemAD(
 	bind { payloads ->
 		if (payloads.isEmpty()) {
 			binding.textViewTitle.text = item.chapter.numberString() ?: "?"
-			itemView.setTooltipCompat(item.chapter.title)
+			itemView.setTooltipCompat(
+				io.github.yomitsuapp.yomitsu.onenovel.translation.TranslatedTextOverlay.resolve(
+					item.chapter.title,
+					item.chapter.source.name,
+				),
+			)
 		}
 		binding.imageViewNew.isVisible = item.isNew
 		binding.imageViewCurrent.isVisible = item.isCurrent

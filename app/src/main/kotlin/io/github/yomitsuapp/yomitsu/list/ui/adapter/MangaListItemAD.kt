@@ -21,7 +21,10 @@ fun mangaListItemAD(
 
 	bind {
 		itemView.setTooltipCompat(item.getSummary(context))
-		binding.textViewTitle.text = item.title
+		binding.textViewTitle.text = io.github.yomitsuapp.yomitsu.onenovel.translation.TranslatedTextOverlay.resolve(
+			item.title,
+			item.manga.source.name,
+		)
 		binding.textViewSubtitle.textAndVisible = item.subtitle
 		binding.imageViewCover.setImageAsync(item.coverUrl, item.manga)
 		binding.badge.number = item.counter
