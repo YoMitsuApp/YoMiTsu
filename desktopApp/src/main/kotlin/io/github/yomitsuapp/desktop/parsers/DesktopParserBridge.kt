@@ -12,6 +12,9 @@ import io.github.yomitsuapp.parsers.bitmap.Rect
 import io.github.yomitsuapp.parsers.config.ConfigKey
 import io.github.yomitsuapp.parsers.config.MangaSourceConfig
 import io.github.yomitsuapp.parsers.core.ParsersBundleImpl
+import io.github.yomitsuapp.parsers.registry.ConfigurableParserMangaSource
+import io.github.yomitsuapp.parsers.registry.ConfigurableSourceRegistryLoader
+import io.github.yomitsuapp.parsers.model.ContentType
 import io.github.yomitsuapp.parsers.model.Manga
 import io.github.yomitsuapp.parsers.model.MangaChapter
 import io.github.yomitsuapp.parsers.model.MangaListFilter
@@ -92,8 +95,28 @@ object DesktopParserBridge : MangaLoaderContext() {
 
 	override val cookieJar: CookieJar = InMemoryDesktopCookieJar()
 
+	@Volatile
+	private var cachedRegistryVersion: Long = -1L
+
+	@Volatile
+	private var cachedCompositeBundle: ParsersBundle = ParsersBundleImpl
+
 	override val parsers: ParsersBundle
-		get() = ParsersBundleImpl
+		get() {
+			val ver = runCatching { ConfigurableSourceRegistryLoader.version }.getOrDefault(-1L)
+			if (ver < 0L) return ParsersBundleImpl
+			if (ver != cachedRegistryVersion) {
+				synchronized(this) {
+					if (ver != cachedRegistryVersion) {
+						cachedCompositeBundle = runCatching {
+							ConfigurableSourceRegistryLoader.createCompositeBundle(ParsersBundleImpl)
+						}.getOrDefault(ParsersBundleImpl)
+						cachedRegistryVersion = ver
+					}
+				}
+			}
+			return cachedCompositeBundle
+		}
 
 	override val httpClient: OkHttpClient = OkHttpClient.Builder()
 		.cookieJar(cookieJar)
@@ -140,19 +163,52 @@ object DesktopParserBridge : MangaLoaderContext() {
 	override fun createBitmap(width: Int, height: Int): Bitmap =
 		DesktopBitmap(BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB))
 
-	val allSources: List<ParserMangaSource> by lazy {
-		parsers.sources.sortedWith(compareBy<ParserMangaSource> { it.isBroken }.thenBy { it.title.lowercase() })
-	}
+	@Volatile
+	private var cachedRevision: String? = null
 
-	fun sourcesForWorld(world: DesktopWorld): List<ParserMangaSource> = when (world) {
-		DesktopWorld.MAIN, DesktopWorld.TRACKER -> allSources
-		DesktopWorld.ONE_NOVEL -> allSources.filter { src ->
-			val upper = src.name.uppercase()
-			upper.contains("ONENOVEL") || upper.contains("MTLWORLD") || upper.contains("SHADOWKNIGHT") || upper == "QIDIAN"
-		}.ifEmpty { allSources.filter { it.mediaDomain == MediaDomain.NOVEL } }
-		else -> {
-			val domain = world.mediaDomain ?: return allSources
-			allSources.filter { it.mediaDomain == domain }
+	@Volatile
+	private var cachedSortedSources: List<ParserMangaSource> = emptyList()
+
+	val allSources: List<ParserMangaSource>
+		get() {
+			val bundle = parsers
+			val rev = runCatching { bundle.revision }.getOrDefault(ParsersBundleImpl.revision)
+			if (rev != cachedRevision) {
+				synchronized(this) {
+					if (rev != cachedRevision) {
+						cachedSortedSources = runCatching {
+							bundle.sources.sortedWith(
+								compareBy<ParserMangaSource> { it.isBroken }.thenBy { it.title.lowercase() },
+							)
+						}.getOrElse {
+							ParsersBundleImpl.sources.sortedWith(
+								compareBy<ParserMangaSource> { it.isBroken }.thenBy { it.title.lowercase() },
+							)
+						}
+						cachedRevision = rev
+					}
+				}
+			}
+			return cachedSortedSources
+		}
+
+	fun isNsfw(source: ParserMangaSource): Boolean =
+		source.contentType == ContentType.HENTAI ||
+			(source as? ConfigurableParserMangaSource)?.isNsfw == true ||
+			runCatching { ConfigurableSourceRegistryLoader.isNsfw(source.name) }.getOrDefault(false)
+
+	fun sourcesForWorld(world: DesktopWorld, includeNsfw: Boolean = true): List<ParserMangaSource> {
+		val pool = if (includeNsfw) allSources else allSources.filterNot(::isNsfw)
+		return when (world) {
+			DesktopWorld.MAIN, DesktopWorld.TRACKER -> pool
+			DesktopWorld.ONE_NOVEL -> pool.filter { src ->
+				val upper = src.name.uppercase()
+				upper.contains("ONENOVEL") || upper.contains("MTLWORLD") || upper.contains("SHADOWKNIGHT") || upper == "QIDIAN"
+			}.ifEmpty { pool.filter { it.mediaDomain == MediaDomain.NOVEL } }
+			else -> {
+				val domain = world.mediaDomain ?: return pool
+				pool.filter { it.mediaDomain == domain }
+			}
 		}
 	}
 
@@ -170,8 +226,8 @@ object DesktopParserBridge : MangaLoaderContext() {
 		}
 	}
 
-	fun countSourcesByWorld(): Map<DesktopWorld, Int> =
-		DesktopWorld.entries.associateWith { sourcesForWorld(it).size }
+	fun countSourcesByWorld(includeNsfw: Boolean = true): Map<DesktopWorld, Int> =
+		DesktopWorld.entries.associateWith { sourcesForWorld(it, includeNsfw = includeNsfw).size }
 
 	private fun parserFor(source: ParserMangaSource): MangaParser = newParserInstance(source)
 
@@ -243,7 +299,12 @@ object DesktopParserBridge : MangaLoaderContext() {
 				.build()
 			httpClient.newCall(req).execute().use { resp ->
 				if (!resp.isSuccessful) return@use null
-				val bytes = resp.body.bytes()
+				val rawBytes = resp.body.bytes()
+				val bytes = if (url.contains("ym_ocr_ch=")) {
+					DesktopManhuarmCompositor.compositeForPageUrl(url, rawBytes, httpClient)
+				} else {
+					rawBytes
+				}
 				if (bytes.isNotEmpty() && bytes.size <= 10 * 1024 * 1024) {
 					synchronized(imageCache) {
 						val prev = imageCache.put(url, bytes)

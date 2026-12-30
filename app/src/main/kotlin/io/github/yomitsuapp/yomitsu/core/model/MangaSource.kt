@@ -61,7 +61,10 @@ private val adultAnimeParserNames: Set<String> by lazy {
 
 fun MangaSource.isNsfw(): Boolean = when (this) {
 	is MangaSourceInfo -> mangaSource.isNsfw()
-	is ParserMangaSource -> contentType == ContentType.HENTAI || name.uppercase() in adultAnimeParserNames
+	is io.github.yomitsuapp.parsers.registry.ConfigurableParserMangaSource -> isNsfw
+	is ParserMangaSource -> contentType == ContentType.HENTAI ||
+		runCatching { name.uppercase() in adultAnimeParserNames }.getOrDefault(false) ||
+		runCatching { io.github.yomitsuapp.parsers.registry.ConfigurableSourceRegistryLoader.isNsfw(name) }.getOrDefault(false)
 	else -> false
 }
 

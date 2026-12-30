@@ -40,7 +40,7 @@ class RelatedMangaUseCase @Inject constructor(
 
 		val picked = LinkedHashMap<Long, Manga>()
 		fun add(list: List<Manga>) = list.forEach {
-			if (it.matchesRelatedSeed(seed) && !(excludeNsfw && it.isNsfw()) && !dismissed.matches(it)) {
+			if (it.matchesRelatedSeed(seed) && !(excludeNsfw && (it.isNsfw() || it.source.isNsfw())) && !dismissed.matches(it)) {
 				picked.putIfAbsent(it.id, it)
 			}
 		}

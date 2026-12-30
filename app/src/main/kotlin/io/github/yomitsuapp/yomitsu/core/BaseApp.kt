@@ -26,6 +26,7 @@ import io.github.yomitsuapp.yomitsu.core.db.MangaDatabase
 import io.github.yomitsuapp.yomitsu.core.os.AppValidator
 import io.github.yomitsuapp.yomitsu.core.os.RomCompat
 import io.github.yomitsuapp.yomitsu.core.parser.bundle.ParsersUpdater
+import io.github.yomitsuapp.yomitsu.core.parser.registry.RemoteRegistrySyncManager
 import io.github.yomitsuapp.yomitsu.core.prefs.AppSettings
 import io.github.yomitsuapp.yomitsu.core.ui.CrashReportActivity
 import io.github.yomitsuapp.yomitsu.core.startup.SplashBitmapCache
@@ -73,6 +74,12 @@ open class BaseApp : Application(), Configuration.Provider {
 	lateinit var parsersUpdater: ParsersUpdater
 
 	@Inject
+	lateinit var remoteRegistrySyncManagerProvider: Provider<RemoteRegistrySyncManager>
+
+	@Inject
+	lateinit var customWebsiteManagerProvider: Provider<io.github.yomitsuapp.yomitsu.customsource.CustomWebsiteManager>
+
+	@Inject
 	lateinit var startupAnimationPrefs: StartupAnimationPrefs
 
 	@Inject
@@ -118,6 +125,17 @@ open class BaseApp : Application(), Configuration.Provider {
 			}
 			setupDatabaseObservers()
 			localStorageChanges.collect(localMangaIndexProvider.get())
+		}
+		processLifecycleScope.launch(Dispatchers.IO) {
+			runCatching {
+				customWebsiteManagerProvider.get().ensureLoaded()
+			}
+			runCatching {
+				val manager = remoteRegistrySyncManagerProvider.get()
+				manager.loadCachedOnStartup()
+				kotlinx.coroutines.delay(1_500L)
+				manager.syncAllNow()
+			}
 		}
 		workScheduleManager.init()
 		dismissalConsent.start()

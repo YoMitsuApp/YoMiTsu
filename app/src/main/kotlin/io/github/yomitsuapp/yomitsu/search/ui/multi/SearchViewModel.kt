@@ -263,11 +263,16 @@ class SearchViewModel @Inject constructor(
 		searchHelper(query, kind)
 	}.fold(
 		onSuccess = { result ->
-			if (result == null || result.manga.isEmpty()) {
+			val filteredManga = if (settings.isNsfwContentDisabled) {
+				result?.manga?.filterNot { it.isNsfw() || it.source.isNsfw() }.orEmpty()
+			} else {
+				result?.manga.orEmpty()
+			}
+			if (result == null || filteredManga.isEmpty()) {
 				null
 			} else {
 				val list = mangaListMapper.toListModelList(
-					manga = result.manga,
+					manga = filteredManga,
 					mode = ListMode.GRID,
 				)
 				SearchResultsListModel(
@@ -303,7 +308,7 @@ class SearchViewModel @Inject constructor(
 		historyRepository.search(query, kind, Int.MAX_VALUE).filter {
 			val activeWorld = mediaPanelStore.activeWorld.value
 			filter.matchesManga(it) &&
-				(!settings.isNsfwContentDisabled || !it.isNsfw()) &&
+				(!settings.isNsfwContentDisabled || (!it.isNsfw() && !it.source.isNsfw())) &&
 				(activeWorld == null || it.mediaWorld == activeWorld)
 		}
 	}.fold(
@@ -337,7 +342,7 @@ class SearchViewModel @Inject constructor(
 		favouritesRepository.search(query, kind, Int.MAX_VALUE).filter {
 			val activeWorld = mediaPanelStore.activeWorld.value
 			filter.matchesManga(it) &&
-				(!settings.isNsfwContentDisabled || !it.isNsfw()) &&
+				(!settings.isNsfwContentDisabled || (!it.isNsfw() && !it.source.isNsfw())) &&
 				(activeWorld == null || it.mediaWorld == activeWorld)
 		}
 	}.fold(
@@ -375,7 +380,9 @@ class SearchViewModel @Inject constructor(
 		searchHelperFactory.create(LocalMangaSource).invoke(query, kind)
 	}.fold(
 		onSuccess = { result ->
-			val filtered = result?.manga?.filter { filter.matchesManga(it) }.orEmpty()
+			val filtered = result?.manga?.filter {
+				filter.matchesManga(it) && (!settings.isNsfwContentDisabled || (!it.isNsfw() && !it.source.isNsfw()))
+			}.orEmpty()
 			if (filtered.isNotEmpty()) {
 				SearchResultsListModel(
 					titleResId = 0,

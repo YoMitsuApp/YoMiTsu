@@ -12,6 +12,7 @@ data class ResolvedStream(
 	val origin: String?,
 	val userAgent: String,
 	val streamKind: StreamKind,
+	val label: String? = null,
 )
 
 enum class StreamKind {
@@ -126,15 +127,66 @@ object EpisodeStreamResolver {
 			path.contains(".ism/manifest")
 	}
 
+	private val PLACEHOLDER_LABELS = setOf(
+		"select video server", "select server", "choose server", "choose video server",
+		"select player", "choose player", "select mirror", "pick server", "-- select --",
+	)
+
+	/**
+	 * Preserves the exact trimmed website server label whenever provided. Falls back to host-based
+	 * naming ONLY when the source page itself provided no usable label or a dropdown placeholder.
+	 */
+	fun resolveDisplayLabel(siteLabel: String?, url: String, index: Int = 0, qualityTag: String? = null): String {
+		val cleaned = siteLabel?.replace(Regex("\\s+"), " ")?.trim()
+		val hasRealLabel = !cleaned.isNullOrEmpty() &&
+			!cleaned.startsWith("http", ignoreCase = true) &&
+			cleaned.lowercase() !in PLACEHOLDER_LABELS
+		val base = if (hasRealLabel) {
+			cleaned!!
+		} else {
+			fallbackHostLabel(url, index)
+		}
+		val qual = qualityTag?.trim()?.takeIf { it.isNotEmpty() }
+		return if (qual != null && !base.contains(qual, ignoreCase = true)) {
+			"$base • $qual"
+		} else {
+			base
+		}
+	}
+
+	private fun fallbackHostLabel(url: String, index: Int): String {
+		val u = url.lowercase()
+		val host = when {
+			u.contains("dailymotion") -> "Dailymotion"
+			u.contains("ok.ru") || u.contains("odnoklassniki") -> "Ok.ru"
+			u.contains("odysee") -> "Odysee"
+			u.contains("dtube") -> "Dtube"
+			u.contains("rumble") -> "Rumble"
+			u.contains("dood") -> "DoodStream"
+			u.contains("streamtape") -> "StreamTape"
+			u.contains("vidhide") -> "VidHide"
+			u.contains("mixdrop") -> "MixDrop"
+			u.contains("mp4upload") -> "MP4Upload"
+			u.contains("streamwish") -> "StreamWish"
+			u.contains("voe.") -> "VOE"
+			else -> url.removePrefix("https://").removePrefix("http://").substringBefore("/").removePrefix("www.")
+				.substringBefore('.').replaceFirstChar { it.uppercase() }.ifBlank { "Server ${index + 1}" }
+		}
+		return host
+	}
+
 	fun resolve(
 		rawUrl: String,
 		initialReferer: String? = null,
 		userAgent: String = DEFAULT_MOBILE_UA,
 		client: OkHttpClient = defaultClient,
 		maxHops: Int = 3,
+		serverLabel: String? = null,
 	): ResolvedStream? {
 		if (!rawUrl.startsWith("http") || isAdUrl(rawUrl)) return null
-		resolveDailymotionStream(rawUrl, userAgent, client)?.let { return it }
+		val effectiveLabel = serverLabel?.replace(Regex("\\s+"), " ")?.trim()
+			?.takeIf { it.isNotEmpty() && it.lowercase() !in PLACEHOLDER_LABELS }
+		resolveDailymotionStream(rawUrl, userAgent, client, effectiveLabel)?.let { return it }
 		if (isDirectMediaUrl(rawUrl)) {
 			return ResolvedStream(
 				url = rawUrl,
@@ -142,6 +194,7 @@ object EpisodeStreamResolver {
 				origin = extractOrigin(initialReferer ?: rawUrl),
 				userAgent = userAgent,
 				streamKind = detectStreamKind(rawUrl),
+				label = effectiveLabel,
 			)
 		}
 
@@ -177,6 +230,7 @@ object EpisodeStreamResolver {
 								origin = extractOrigin(referer ?: url),
 								userAgent = userAgent,
 								streamKind = detectStreamKind(finalUrl, ct),
+								label = effectiveLabel,
 							),
 						)
 					}
@@ -192,6 +246,7 @@ object EpisodeStreamResolver {
 								origin = extractOrigin(finalUrl),
 								userAgent = userAgent,
 								streamKind = detectStreamKind(directCandidate),
+								label = effectiveLabel,
 							),
 						)
 					}
@@ -300,6 +355,7 @@ object EpisodeStreamResolver {
 		rawUrl: String,
 		userAgent: String,
 		client: OkHttpClient,
+		serverLabel: String? = null,
 	): ResolvedStream? {
 		val videoId = extractDailymotionVideoId(rawUrl) ?: return null
 		val metaUrl = "https://www.dailymotion.com/player/metadata/video/$videoId"
@@ -322,6 +378,7 @@ object EpisodeStreamResolver {
 					origin = "https://www.dailymotion.com",
 					userAgent = userAgent,
 					streamKind = StreamKind.HLS,
+					label = serverLabel,
 				)
 			}
 		}.getOrNull()

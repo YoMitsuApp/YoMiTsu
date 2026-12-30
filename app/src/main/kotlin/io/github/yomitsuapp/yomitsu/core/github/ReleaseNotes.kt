@@ -193,6 +193,42 @@ object ReleaseNotesHelper {
 
 	val bundledReleases: List<ReleaseNotesEntry> = listOf(
 		ReleaseNotesEntry(
+			version = "v5.3.4",
+			tagName = "v5.3.4",
+			codename = "Exact Server Labels, Post-Captcha Extractors & Universal Custom Websites",
+			publishedDate = "2026-12-30",
+			htmlUrl = "${REPO_RELEASE_BASE}v5.3.4",
+			iconRes = R.drawable.ic_emblem_main,
+			sections = listOf(
+				ReleaseSection(
+					title = "New Features",
+					kind = ReleaseSectionKind.NEW_FEATURES,
+					items = listOf(
+						"Added universal \"Add Custom Website\" background bot engine across Android and Linux Desktop (`+ Add` button directly above YoMiTsu AI on every panel's Sources screen, auto-bound to active MediaDomain).",
+						"Implemented 3-stage Legado-inspired profiling (`UniversalSiteProfiler` with Semaphore(2), <= 4 KB DOM skeleton & optional AI refinement), `UniversalMediaParser`, and Readability4J novel extraction + high-res comic image filtering.",
+						"Added Desktop Video Server DropdownMenu selector mirroring the exact website server list alongside direct playback buttons and `Sources` custom website management overlay.",
+					),
+				),
+				ReleaseSection(
+					title = "Source & Parser Fixes",
+					kind = ReleaseSectionKind.SOURCE_FIXES,
+					items = listOf(
+						"Preserved exact website video server labels verbatim across `StreamExtractor`, `ConfigurableStreamingParsers`, `EpisodeStreamResolver`, `VideoPlayerActivity`, and Desktop `DesktopReaderView` (never overwriting labels like \"Hardsub English Dailymotion AX\" with generic host names).",
+						"Upgraded Manhuarm (`manhuarm.com` / `manhuarmmtl.com`) post-captcha speech-bubble overlay compositing on both Android and Desktop (`DesktopManhuarmCompositor`) with shared `px` and `%` overlay parsing and `.ocr_done` cache verification.",
+						"Upgraded Qidian (`qidian.com` / `m.qidian.com`) with `CookieSyncHelper` cookie flushing and `QidianChapterExtractor` supporting `vite-plugin-ssr_pageContext`, `g_data`, `__INITIAL_STATE__`, `#j_chapterBox`, and passive WebView hydration while respecting VIP paywalls.",
+					),
+				),
+				ReleaseSection(
+					title = "Bug Fixes & Alignment",
+					kind = ReleaseSectionKind.BUG_FIXES,
+					items = listOf(
+						"Restored and hardened Desktop remote registry startup sync and non-cancelling catalog loading using `catalogRequestId` guards.",
+						"Aligned `registry/sources.json` cleanly with the safe built-in `bundled_anime_registry.json` entries and added `Hide 18+ / NSFW Sources` + `Source Repositories (JSON API)` settings on Desktop.",
+					),
+				),
+			),
+		),
+		ReleaseNotesEntry(
 			version = "v5.3.3",
 			tagName = "v5.3.3",
 			codename = "Zero-Config Translation Banner, YoMiTsu AI & Dual Qidian/Manhuarm Engine",

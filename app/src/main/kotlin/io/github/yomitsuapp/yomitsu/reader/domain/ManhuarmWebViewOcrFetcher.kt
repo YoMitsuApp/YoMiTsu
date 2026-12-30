@@ -44,6 +44,7 @@ class ManhuarmWebViewOcrFetcher @Inject constructor(
 		var webView: WebView? = null
 		try {
 			CookieManager.getInstance().setAcceptCookie(true)
+			CookieManager.getInstance().flush()
 			val wv = WebView(context).apply {
 				setBackgroundColor(Color.TRANSPARENT)
 				settings.apply {
@@ -197,24 +198,30 @@ class ManhuarmWebViewOcrFetcher @Inject constructor(
 		private val EXTRACT_OCR_JS = """
 			(function() {
 				var out = [];
-				var nodes = document.querySelectorAll('.manga-ocr-button-overlay, #ocr-global-overlay-container [data-text]');
+				var nodes = document.querySelectorAll('.manga-ocr-button-overlay, #ocr-global-overlay-container [data-text], #ocr-global-overlay-container div[style*="top"], #ocr-global-overlay-container span[style*="top"], .ocr-overlay [style*="top"], .bubble-overlay [style*="top"], [data-ocr-text], [data-bubble-text]');
 				for (var i = 0; i < nodes.length; i++) {
 					var el = nodes[i];
-					var id = (el.id || '') + ' ' + (el.getAttribute('data-page') || '') + ' ' + (el.getAttribute('data-image') || '');
+					var parentImg = el.parentElement ? el.parentElement.querySelector('img') : null;
+					var id = (el.id || '') + ' ' + (el.getAttribute('data-page') || '') + ' ' + (el.getAttribute('data-image') || '') + ' ' + (parentImg ? (parentImg.src || '') : '');
 					var m = id.match(/(\d{1,5}[._](?:webp|png|jpe?g|avif))/i);
 					if (!m) continue;
 					var key = m[1].toLowerCase();
 					var span = el.querySelector('span');
-					var txt = (el.getAttribute('data-text') || (span ? span.innerText : '') || el.innerText || el.textContent || '').trim();
+					var txt = (el.getAttribute('data-text') || el.getAttribute('data-ocr-text') || el.getAttribute('data-bubble-text') || (span ? span.innerText : '') || el.innerText || el.textContent || '').trim();
 					if (!txt) continue;
 					var st = el.style || {};
-					var left = parseFloat(st.left) || 0;
-					var top = parseFloat(st.top) || 0;
-					var w = parseFloat(el.getAttribute('data-box-width')) || parseFloat(st.width) || 0;
-					var h = parseFloat(el.getAttribute('data-box-height')) || parseFloat(st.height) || 0;
+					var rawLeft = String(st.left || '');
+					var rawTop = String(st.top || '');
+					var rawW = String(st.width || '');
+					var rawH = String(st.height || '');
+					var isPct = rawLeft.indexOf('%') !== -1 && rawTop.indexOf('%') !== -1;
+					var left = isPct ? (parseFloat(rawLeft) / 100.0) : (parseFloat(rawLeft) || 0);
+					var top = isPct ? (parseFloat(rawTop) / 100.0) : (parseFloat(rawTop) || 0);
+					var w = isPct ? ((rawW.indexOf('%') !== -1 ? parseFloat(rawW) : 22) / 100.0) : (parseFloat(el.getAttribute('data-box-width')) || parseFloat(rawW) || 0);
+					var h = isPct ? ((rawH.indexOf('%') !== -1 ? parseFloat(rawH) : 10) / 100.0) : (parseFloat(el.getAttribute('data-box-height')) || parseFloat(rawH) || 0);
 					var pw = parseFloat(el.getAttribute('data-page-width')) || 940;
 					var ph = parseFloat(el.getAttribute('data-page-height')) || 0;
-					if (w <= 0 || h <= 0) {
+					if (!isPct && (w <= 0 || h <= 0)) {
 						var r = el.getBoundingClientRect();
 						if (r && r.width > 0 && r.height > 0) {
 							w = r.width;
@@ -234,8 +241,8 @@ class ManhuarmWebViewOcrFetcher @Inject constructor(
 						height: h,
 						pageWidth: pw,
 						pageHeight: ph,
-						normalized: false,
-						centerAligned: true,
+						normalized: isPct,
+						centerAligned: el.classList.contains('manga-ocr-button-overlay'),
 						fill: el.getAttribute('data-fill') || '',
 						outline: el.getAttribute('data-outline') || '',
 						fontSize: fs > 0 ? fs : null,

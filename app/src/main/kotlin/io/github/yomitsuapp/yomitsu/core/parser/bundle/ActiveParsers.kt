@@ -9,6 +9,7 @@ import io.github.yomitsuapp.parsers.DirectParsersAccess
 import io.github.yomitsuapp.parsers.ParsersBundle
 import io.github.yomitsuapp.parsers.core.ParsersBundleImpl
 import io.github.yomitsuapp.parsers.model.ParserMangaSource
+import io.github.yomitsuapp.parsers.registry.ConfigurableSourceRegistryLoader
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -32,7 +33,14 @@ object ActiveParsers {
 	@OptIn(DirectParsersAccess::class)
 	val builtIn: ParsersBundle = ParsersBundleImpl
 
-	private val generations = MutableStateFlow(Generation(builtIn, number = 0))
+	private val initialBundle: ParsersBundle by lazy(LazyThreadSafetyMode.PUBLICATION) {
+		runCatching { ConfigurableSourceRegistryLoader.createCompositeBundle(builtIn) }.getOrDefault(builtIn)
+	}
+
+	private val generations = MutableStateFlow(Generation(initialBundle, number = 0))
+
+	@Volatile
+	private var baseBundle: ParsersBundle = builtIn
 
 	@Volatile
 	private var startup: Startup? = null
@@ -73,15 +81,29 @@ object ActiveParsers {
 	}
 
 	internal fun activate(bundle: ParsersBundle) {
+		baseBundle = bundle
+		val wrapped = runCatching { ConfigurableSourceRegistryLoader.createCompositeBundle(bundle) }.getOrDefault(bundle)
 		generations.update { previous ->
-			if (previous.bundle === bundle) previous else Generation(bundle, previous.number + 1)
+			Generation(wrapped, previous.number + 1)
 		}
 	}
 
 	/** Puts the parsers the app was built with back in use, if [bundle] is what is in use. */
 	internal fun deactivate(bundle: ParsersBundle) {
+		if (baseBundle === bundle && bundle !== builtIn) {
+			baseBundle = builtIn
+		}
+		val wrapped = runCatching { ConfigurableSourceRegistryLoader.createCompositeBundle(baseBundle) }.getOrDefault(baseBundle)
 		generations.update { previous ->
-			if (previous.bundle === bundle && bundle !== builtIn) Generation(builtIn, previous.number + 1) else previous
+			Generation(wrapped, previous.number + 1)
+		}
+	}
+
+	/** Bumps [generation] after [ConfigurableSourceRegistryLoader] updates its remote JSON overlay. */
+	fun notifyDynamicRegistryChanged() {
+		val wrapped = runCatching { ConfigurableSourceRegistryLoader.createCompositeBundle(baseBundle) }.getOrDefault(baseBundle)
+		generations.update { previous ->
+			Generation(wrapped, previous.number + 1)
 		}
 	}
 

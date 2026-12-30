@@ -32,6 +32,7 @@ import io.github.yomitsuapp.yomitsu.core.exceptions.resolve.CaptchaAutoResolveCo
 import io.github.yomitsuapp.yomitsu.core.exceptions.resolve.CaptchaHandler
 import io.github.yomitsuapp.yomitsu.core.model.MangaSource
 import io.github.yomitsuapp.yomitsu.core.nav.AppRouter
+import io.github.yomitsuapp.yomitsu.core.network.cookies.CookieSyncHelper
 import io.github.yomitsuapp.yomitsu.core.network.cookies.MutableCookieJar
 import io.github.yomitsuapp.yomitsu.core.network.webview.CF_STATE_JS
 import io.github.yomitsuapp.yomitsu.core.parser.ParserMangaRepository
@@ -361,8 +362,8 @@ open class CloudFlareActivity : BaseBrowserActivity(), CloudFlareCallback {
 		resolveJob?.cancel()
 		lifecycleScope.launch {
 			// Persist the final cookie state before the Activity destroys the WebView and before the
-			// parser retries its OkHttp request.
-			CookieManager.getInstance().flush()
+			// parser retries its OkHttp request (also mirroring sibling domains like qidian.com / manhuarm.com).
+			CookieSyncHelper.flushForUrl(viewBinding.webView.url ?: intent?.dataString, cookieJar)
 			val source = intent?.getStringExtra(AppRouter.KEY_SOURCE)
 			if (source != null) {
 				runCatchingCancellable {

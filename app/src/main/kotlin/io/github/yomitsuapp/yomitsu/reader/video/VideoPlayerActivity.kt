@@ -488,10 +488,13 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 					initialReferer = referer,
 					userAgent = mobileChromeUa,
 					client = streamHttp,
+					serverLabel = serverLabel,
 				)
 			}
 			if (isFinishing || isDestroyed || selectedServerIndex != index) return@launch
 			if (resolved != null) {
+				val finalLabel = EpisodeStreamResolver.resolveDisplayLabel(resolved.label ?: page.preview, resolved.url, index)
+				viewBinding.buttonServer.text = "$finalLabel ▾"
 				viewBinding.webViewEmbed.stopLoading()
 				viewBinding.webViewEmbed.isVisible = false
 				viewBinding.playerView.isVisible = true
@@ -529,36 +532,12 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 		viewBinding.webViewEmbed.loadUrl(targetUrl, headers)
 	}
 
-	private fun serverDisplayName(idx: Int, page: MangaPage): String {
-		// Always prefer the real website <option> / server name extracted by yomitsu-parsers
-		val realLabel = page.preview?.replace(Regex("\\s+"), " ")?.trim()
-		if (!realLabel.isNullOrEmpty() && !realLabel.startsWith("http", ignoreCase = true)) {
-			return realLabel
-		}
-		val u = page.url.lowercase()
-		val host = when {
-			u.contains("dailymotion") -> "Dailymotion"
-			u.contains("ok.ru") || u.contains("odnoklassniki") -> "Ok.ru"
-			u.contains("odysee") -> "Odysee"
-			u.contains("dtube") -> "Dtube"
-			u.contains("dood") -> "All Sub Player Dood"
-			u.contains("streamtape") -> "StreamTape HD"
-			u.contains("vidhide") -> "VidHide Fast"
-			u.contains("mixdrop") -> "MixDrop"
-			u.contains("mp4upload") -> "MP4Upload"
-			u.contains("streamwish") -> "StreamWish"
-			u.contains("voe.") -> "VOE"
-			else -> page.url.removePrefix("https://").removePrefix("http://").substringBefore("/").removePrefix("www.")
-				.substringBefore('.').replaceFirstChar { it.uppercase() }.ifBlank { "Server ${idx + 1}" }
-		}
-		val lang = when {
-			u.contains("eng") -> "English"
-			u.contains("indo") -> "Indonesia"
-			u.contains("sub") -> "Sub"
-			else -> null
-		}
-		return if (lang != null) "$host • $lang" else host
-	}
+	private fun serverDisplayName(idx: Int, page: MangaPage): String =
+		EpisodeStreamResolver.resolveDisplayLabel(
+			siteLabel = page.preview,
+			url = page.url,
+			index = idx,
+		)
 
 	private fun showServerMenu(anchor: View) {
 		val world = manga?.mediaWorld

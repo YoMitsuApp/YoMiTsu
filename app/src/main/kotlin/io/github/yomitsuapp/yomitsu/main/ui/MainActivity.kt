@@ -205,6 +205,9 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 	@Inject
 	lateinit var matrixClient: MatrixClient
 
+	@Inject
+	lateinit var customWebsiteManager: io.github.yomitsuapp.yomitsu.customsource.CustomWebsiteManager
+
 	private var pendingStartupAnim: StartupAnimationEntry? = null
 	private var pendingUpdateModal: AppVersion? = null
 	private val mainPanelReadinessGate = MainPanelReadinessGate()
@@ -293,6 +296,16 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 				}
 			}
 			setAiButtonVisible(settings.isAiAssistantEnabled)
+			setOnAddSourceClickListener {
+				val activeWorld = mediaPanelStore.activeWorld.value ?: io.github.yomitsuapp.yomitsu.core.model.MediaWorld.fromDomain(mediaPanelStore.activeDomain.value)
+				io.github.yomitsuapp.yomitsu.customsource.CustomWebsiteSheetHost.show(
+					activity = this@MainActivity,
+					manager = customWebsiteManager,
+					activeDomain = activeWorld.mediaDomain,
+					activePanelId = activeWorld.id,
+					activePanelLabel = activeWorld.shortLabel,
+				)
+			}
 			setOnAnchorBoundsChangedListener { pill, circle, portalX ->
 				viewBinding.navAmbientOverlay?.updateAnchorWindowBounds(pill, circle, portalX)
 			}
@@ -885,6 +898,9 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 	override fun onFragmentChanged(fragment: Fragment, fromUser: Boolean) {
 		adjustFabVisibility(topFragment = fragment)
 		adjustAppbar(topFragment = fragment)
+		(viewBinding.bottomNav as? FloatingBottomNavigationView)?.setAddSourceButtonVisible(
+			fragment is io.github.yomitsuapp.yomitsu.explore.ui.ExploreFragment,
+		)
 		// The search bar is shared by every section, so tell it which one it now belongs to: on History
 		// and Favourites it narrows to that screen instead of suggesting across the whole library.
 		searchSuggestionViewModel.setScope(

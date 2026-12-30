@@ -9,6 +9,8 @@ import io.github.yomitsuapp.yomitsu.core.exceptions.resolve.CaptchaAutoResolveCo
 import io.github.yomitsuapp.yomitsu.core.parser.MangaRepository
 import io.github.yomitsuapp.parsers.model.Manga
 import io.github.yomitsuapp.parsers.model.MangaChapter
+import io.github.yomitsuapp.parsers.site.yomitsu.QidianChapterExtractor
+import io.github.yomitsuapp.parsers.util.toAbsoluteUrl
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -22,6 +24,7 @@ class RemoteChapterLoader @Inject constructor(
 	private val cache: RemoteChapterCache,
 	private val repositoryFactory: MangaRepository.Factory,
 	private val captchaCoordinator: CaptchaAutoResolveCoordinator,
+	private val qidianWebViewChapterFetcher: QidianWebViewChapterFetcher,
 ) {
 
 	// One fetch at a time: a prefetch of the next chapter and its being opened must not both go to the site
@@ -133,9 +136,22 @@ class RemoteChapterLoader @Inject constructor(
 		val page = repository.getPages(chapter).firstOrNull()
 			?: throw NotTextChapterException("Chapter ${chapter.url} has no pages")
 		val address = repository.getPageUrl(page)
-		val html = RemoteText.decodeDataUrl(address)
+		var html = RemoteText.decodeDataUrl(address)
 			?: throw NotTextChapterException("Chapter ${chapter.url} is not text: ${address.take(80)}")
-		return RemoteChapterText(html = html, publicUrl = ChapterAddress.publicUrl(manga, repository, page, chapter))
+		val publicUrl = ChapterAddress.publicUrl(manga, repository, page, chapter)
+		// Post-captcha hydrated WebView fallback ONLY for non-VIP truncated Qidian SSR snippets
+		if (manga.source.name.equals("QIDIAN", ignoreCase = true) && !html.contains(QidianChapterExtractor.VIP_NOTICE_MARKER)) {
+			val textLen = org.jsoup.Jsoup.parseBodyFragment(html).text().trim().length
+			val pCount = org.jsoup.Jsoup.parseBodyFragment(html).select("p").size
+			if (pCount < 2 && textLen < 120) {
+				val chapterUrl = if (publicUrl.startsWith("http")) publicUrl else chapter.url.toAbsoluteUrl("m.qidian.com")
+				val hydrated = qidianWebViewChapterFetcher.fetchHydratedChapterHtml(chapterUrl)
+				if (!hydrated.isNullOrBlank() && hydrated.length > html.length) {
+					html = hydrated
+				}
+			}
+		}
+		return RemoteChapterText(html = html, publicUrl = publicUrl)
 	}
 
 	private companion object {

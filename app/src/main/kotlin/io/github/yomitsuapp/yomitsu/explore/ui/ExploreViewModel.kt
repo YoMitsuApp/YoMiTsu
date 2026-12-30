@@ -209,16 +209,26 @@ class ExploreViewModel @Inject constructor(
 		}
 	}
 
+	private val isNsfwDisabledFlow = settings.observeAsFlow(
+		key = AppSettings.KEY_DISABLE_NSFW,
+		valueProducer = { isNsfwContentDisabled },
+	)
+
 	private fun observeSourcesForDisplay(): Flow<List<MangaSourceInfo>> =
 		combine(
-			activePresetFlow,
-			mediaPanelStore.activeWorld,
-			mediaPanelStore.activeDomain,
-			mediaPanelStore.comicShow18Plus,
-			mediaPanelStore.animeShow18Plus,
-		) { preset: SourcePreset?, world: MediaWorld?, domain: MediaDomain, comic18: Boolean, anime18: Boolean ->
-			listOf(preset, world ?: MediaWorld.fromDomain(domain), comic18, anime18)
-		}.flatMapLatest { args ->
+			combine(
+				activePresetFlow,
+				mediaPanelStore.activeWorld,
+				mediaPanelStore.activeDomain,
+				mediaPanelStore.comicShow18Plus,
+				mediaPanelStore.animeShow18Plus,
+			) { preset: SourcePreset?, world: MediaWorld?, domain: MediaDomain, comic18: Boolean, anime18: Boolean ->
+				listOf(preset, world ?: MediaWorld.fromDomain(domain), comic18, anime18)
+			},
+			isNsfwDisabledFlow,
+		) { args, skipNsfw ->
+			args to skipNsfw
+		}.flatMapLatest { (args, skipNsfw) ->
 			val preset = args[0] as SourcePreset?
 			val effectiveWorld = args[1] as MediaWorld
 			val showComic18 = args[2] as Boolean
@@ -228,13 +238,12 @@ class ExploreViewModel @Inject constructor(
 					sourcesRepository.observeSourcesSortOrder(),
 					sourcesRepository.observeScoreUpdates(),
 				) { order, _ ->
-					sourcesRepository.sortForDisplay(getPresetSources(preset), order)
+					sourcesRepository.sortForDisplay(getPresetSources(preset, skipNsfw), order)
 				}
 			} else {
 				sourcesRepository.observeEnabledSources()
 			}
 			baseFlow.mapLatest { list ->
-				val skipNsfw = settings.isNsfwContentDisabled
 				val matchesWorldAndNsfw: (MangaSourceInfo) -> Boolean = { info ->
 					val src = info.mangaSource
 					val worldMatch = src.mediaWorld == effectiveWorld ||
@@ -261,9 +270,8 @@ class ExploreViewModel @Inject constructor(
 			}
 		}
 
-	private fun getPresetSources(preset: SourcePreset): List<MangaSourceInfo> {
+	private fun getPresetSources(preset: SourcePreset, skipNsfw: Boolean = settings.isNsfwContentDisabled): List<MangaSourceInfo> {
 		if (preset.sources.isEmpty()) return emptyList()
-		val skipNsfw = settings.isNsfwContentDisabled
 		return sourcesRepository.allMangaSources
 			.filter { it.name in preset.sources && (!skipNsfw || !it.isNsfw()) }
 			.map { MangaSourceInfo(it, isEnabled = true, isPinned = false) }

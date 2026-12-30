@@ -1,0 +1,169 @@
+package io.github.yomitsuapp.desktop.parsers
+
+import io.github.yomitsuapp.parsers.site.madara.en.BubbleOverlayBox
+import io.github.yomitsuapp.parsers.site.madara.en.ManhuarmOverlayParser
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import java.awt.BasicStroke
+import java.awt.Color
+import java.awt.Font
+import java.awt.RenderingHints
+import java.awt.image.BufferedImage
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.ConcurrentHashMap
+import javax.imageio.ImageIO
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/**
+ * Pure-JVM speech-bubble text compositor for `Manhuarm` (`manhuarm.com` / `manhuarmmtl.com`) pages
+ * on Linux/Windows/macOS Desktop. Mirrors Android's `ManhuarmBubbleCompositor` using `Graphics2D`
+ * and shares overlay parsing via [ManhuarmOverlayParser].
+ */
+object DesktopManhuarmCompositor {
+
+	private val chapterCache = ConcurrentHashMap<String, Map<String, List<BubbleOverlayBox>>>()
+
+	/**
+	 * Composites wrapped speech-bubble dialogue directly onto raw image bytes when [boxes] is non-empty.
+	 * Returns PNG bytes; safe to call headlessly (`java.awt.headless=true`).
+	 */
+	fun compositeBytes(rawImageBytes: ByteArray, boxes: List<BubbleOverlayBox>): ByteArray {
+		if (rawImageBytes.isEmpty() || boxes.isEmpty()) return rawImageBytes
+		val src = runCatching { ImageIO.read(ByteArrayInputStream(rawImageBytes)) }.getOrNull() ?: return rawImageBytes
+		val canvasImg = BufferedImage(src.width, src.height, BufferedImage.TYPE_INT_ARGB)
+		val g = canvasImg.createGraphics()
+		try {
+			g.drawImage(src, 0, 0, null)
+			g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+			g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
+			val bw = canvasImg.width.toFloat()
+			val bh = canvasImg.height.toFloat()
+			for (box in boxes) {
+				val text = box.text.trim()
+				if (text.isEmpty()) continue
+				val scaleX = if (box.normalized) bw else if (box.pageWidth > 0f) bw / box.pageWidth else 1f
+				val scaleY = if (box.normalized) bh else if (box.pageHeight > 0f) bh / box.pageHeight else scaleX
+				val rectW = (box.width * scaleX * 0.94f).coerceIn(28f, bw * 0.92f)
+				val rectH = (box.height * scaleY).coerceIn(20f, bh * 0.85f)
+				val centerX = if (box.centerAligned) box.left * scaleX else (box.left + box.width * 0.5f) * scaleX
+				val drawLeft = (centerX - rectW * 0.5f).coerceIn(4f, max(4f, bw - rectW - 4f))
+				val drawTop = (box.top * scaleY).coerceIn(4f, max(4f, bh - rectH - 4f))
+
+				var fontSize = ((box.fontSize ?: (rectH * 0.28f)) * scaleX)
+					.coerceIn(11f, max(16f, min(bw * 0.06f, 52f)))
+				var lines: List<String> = emptyList()
+				var lineHeight = fontSize * 1.18f
+				var chosenFont = Font("SansSerif", Font.BOLD, fontSize.roundToInt())
+				while (fontSize >= 10f) {
+					chosenFont = Font("SansSerif", Font.BOLD, fontSize.roundToInt())
+					g.font = chosenFont
+					val fm = g.fontMetrics
+					lineHeight = fm.height.toFloat()
+					lines = wrapLines(text, rectW.toInt()) { s -> fm.stringWidth(s) }
+					if (lines.size * lineHeight <= rectH * 1.1f || fontSize <= 10.5f) break
+					fontSize = max(10f, fontSize * 0.88f)
+				}
+				val fill = parseColor(box.fillColor, Color(14, 14, 14))
+				val outline = parseColor(box.outlineColor, Color.WHITE)
+				g.font = chosenFont
+				val fm = g.fontMetrics
+				val totalH = lines.size * lineHeight
+				var y = drawTop + ((rectH - totalH) * 0.5f).coerceAtLeast(0f) + fm.ascent
+				val strokeW = max(2f, fontSize * if (box.isSign) 0.16f else 0.12f)
+				for (line in lines) {
+					val x = drawLeft + (rectW - fm.stringWidth(line)) * 0.5f
+					val glyphVec = chosenFont.createGlyphVector(g.fontRenderContext, line)
+					val outlineShape = glyphVec.getOutline(x, y)
+					g.color = outline
+					g.stroke = BasicStroke(strokeW, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
+					g.draw(outlineShape)
+					g.color = fill
+					g.fill(outlineShape)
+					y += lineHeight
+				}
+			}
+		} finally {
+			g.dispose()
+		}
+		val baos = ByteArrayOutputStream()
+		ImageIO.write(canvasImg, "png", baos)
+		return baos.toByteArray()
+	}
+
+	fun compositeForPageUrl(
+		pageUrl: String,
+		rawImageBytes: ByteArray,
+		client: OkHttpClient,
+	): ByteArray {
+		if (!pageUrl.contains("ym_ocr_ch=")) return rawImageBytes
+		val fragment = pageUrl.substringAfter('#', "")
+		val params = ManhuarmOverlayParser.parseFragmentParams(fragment)
+		val chapterUrl = params["ym_ocr_ch"]?.takeIf { it.startsWith("http") } ?: return rawImageBytes
+		val fileName = params["ym_ocr_p"]?.takeIf { it.isNotBlank() }
+			?: pageUrl.substringBefore('#').substringBefore('?').substringAfterLast('/')
+		val overlayMap = chapterCache.getOrPut(chapterUrl) {
+			runCatching {
+				val req = Request.Builder()
+					.url(chapterUrl)
+					.header("Referer", "https://manhuarm.com/")
+					.header("Accept", "text/html,application/xhtml+xml")
+					.build()
+				client.newCall(req).execute().use { resp ->
+					if (!resp.isSuccessful) emptyMap()
+					else ManhuarmOverlayParser.parseChapterOcrMap(resp.body.string())
+				}
+			}.getOrDefault(emptyMap())
+		}
+		val boxes = ManhuarmOverlayParser.resolveBoxesForPage(overlayMap, fileName)
+		if (boxes.isEmpty()) return rawImageBytes
+		return compositeBytes(rawImageBytes, boxes)
+	}
+
+	/** Optional OkHttp [Interceptor] that transparently composites Manhuarm overlays. */
+	fun okHttpInterceptor(fetchClient: OkHttpClient): Interceptor = Interceptor { chain ->
+		val req = chain.request()
+		val urlStr = req.url.toString()
+		val resp = chain.proceed(req)
+		if (!resp.isSuccessful || !ManhuarmOverlayParser.isManhuarmUrlOrSource(null, urlStr)) {
+			return@Interceptor resp
+		}
+		val ct = resp.header("Content-Type").orEmpty()
+		if (!ct.startsWith("image/")) return@Interceptor resp
+		val raw = resp.body.bytes()
+		val composited = compositeForPageUrl(urlStr, raw, fetchClient)
+		resp.newBuilder()
+			.body(composited.toResponseBody("image/png".toMediaTypeOrNull()))
+			.build()
+	}
+
+	internal fun wrapLines(text: String, maxWidthPx: Int, measure: (String) -> Int): List<String> {
+		val words = text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+		if (words.isEmpty()) return emptyList()
+		val lines = mutableListOf<String>()
+		var current = StringBuilder()
+		for (word in words) {
+			val candidate = if (current.isEmpty()) word else "$current $word"
+			if (current.isEmpty() || measure(candidate) <= maxWidthPx) {
+				if (current.isNotEmpty()) current.append(' ')
+				current.append(word)
+			} else {
+				lines += current.toString()
+				current = StringBuilder(word)
+			}
+		}
+		if (current.isNotEmpty()) lines += current.toString()
+		return lines
+	}
+
+	private fun parseColor(raw: String?, fallback: Color): Color {
+		if (raw.isNullOrBlank()) return fallback
+		return runCatching { Color.decode(raw.trim()) }.getOrDefault(fallback)
+	}
+}

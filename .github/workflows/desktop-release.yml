@@ -48,6 +48,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: YoMitsuApp/yomitsu-parsers
+          ref: bbc81add50eb93d7a3749756a365c7eab4ec499f
           path: yomitsu-parsers
 
       - name: Checkout YoMiTsu-NovelTranslator

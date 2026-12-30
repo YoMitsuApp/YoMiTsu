@@ -89,7 +89,7 @@ class FeedViewModel @Inject constructor(
 	) { header, filters, rawList, activeWorld, allPanels ->
 		val skipNsfw = settings.isNsfwContentDisabled
 		val list = rawList.filter { item ->
-			if (skipNsfw && item.manga.isNsfw()) return@filter false
+			if (skipNsfw && (item.manga.isNsfw() || item.manga.source.isNsfw())) return@filter false
 			if (allPanels || activeWorld == null) true else item.manga.mediaWorld == activeWorld
 		}
 		val result = ArrayList<ListModel>((list.size * 1.4).toInt().coerceAtLeast(3))

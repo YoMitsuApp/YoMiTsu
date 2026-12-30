@@ -4,7 +4,7 @@ import io.github.yomitsuapp.parsers.model.MediaDomain
 import java.io.File
 import java.util.Properties
 
-const val YOMITSU_VERSION = "5.3.3"
+const val YOMITSU_VERSION = "5.3.4"
 const val YOMITSU_TELEGRAM_URL = "https://t.me/+ZmskPRQo9RFmMTI1"
 const val YOMITSU_SPONSORS_URL = "https://github.com/sponsors/OneShadowAK"
 const val YOMITSU_WEBSITE_URL = "https://oneshadowak.github.io/"
@@ -375,6 +375,7 @@ data class DesktopPrefsState(
 	val cardTitlePosition: String = "below",
 	val cardGridSpacing: String = "spaced",
 	val enableAiAssistant: Boolean = true,
+	val hideNsfwSources: Boolean = false,
 	val preferredTranslateLang: String = "en",
 	val sponsorUsername: String = "",
 	val sponsorVerified: Boolean = false,
@@ -414,6 +415,7 @@ object DesktopPrefsStore {
 			cardTitlePosition = props.getProperty("appearance.cardTitlePosition", "below"),
 			cardGridSpacing = props.getProperty("appearance.cardGridSpacing", "spaced"),
 			enableAiAssistant = props.getProperty("appearance.enableAiAssistant", "true").toBoolean(),
+			hideNsfwSources = props.getProperty("content.hideNsfwSources", "false").toBoolean(),
 			preferredTranslateLang = props.getProperty("translation.targetLang", "en"),
 			sponsorUsername = props.getProperty("sponsor.username", ""),
 			sponsorVerified = props.getProperty("sponsor.verified", "false").toBoolean(),
@@ -438,6 +440,7 @@ object DesktopPrefsStore {
 				setProperty("appearance.cardTitlePosition", state.cardTitlePosition)
 				setProperty("appearance.cardGridSpacing", state.cardGridSpacing)
 				setProperty("appearance.enableAiAssistant", state.enableAiAssistant.toString())
+				setProperty("content.hideNsfwSources", state.hideNsfwSources.toString())
 				setProperty("translation.targetLang", state.preferredTranslateLang)
 				setProperty("sponsor.username", state.sponsorUsername)
 				setProperty("sponsor.verified", state.sponsorVerified.toString())

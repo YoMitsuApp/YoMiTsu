@@ -3,6 +3,7 @@ package io.github.yomitsuapp.yomitsu.browser
 import android.graphics.Bitmap
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import io.github.yomitsuapp.yomitsu.core.network.cookies.CookieSyncHelper
 
 open class BrowserClient(
 	private val callback: BrowserCallback,
@@ -14,6 +15,7 @@ open class BrowserClient(
 
 	override fun onPageFinished(webView: WebView, url: String) {
 		super.onPageFinished(webView, url)
+		CookieSyncHelper.flushForUrl(url)
 		callback.onLoadingStateChanged(isLoading = false)
 	}
 

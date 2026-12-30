@@ -68,8 +68,8 @@ android {
 		applicationId 'io.github.yomitsuapp.yomitsu'
 		minSdk = 23
 		targetSdk = 37
-		versionCode = 5033
-        versionName = '5.3.3'
+		versionCode = 5034
+        versionName = '5.3.4'
 		generatedDensities = []
 		ndk {
 			// ARM only. x86 and x86_64 devices - Intel Chromebooks, emulators, BlueStacks - run these
@@ -307,6 +307,10 @@ dependencies {
 	}
 	//noinspection UseTomlInstead
 	implementation("io.github.yomitsuapp:yomitsu-ai:1.0.0") {
+		exclude group: 'org.json', module: 'json'
+	}
+	//noinspection UseTomlInstead
+	implementation("net.dankito.readability4j:readability4j:1.0.8") {
 		exclude group: 'org.json', module: 'json'
 	}
 

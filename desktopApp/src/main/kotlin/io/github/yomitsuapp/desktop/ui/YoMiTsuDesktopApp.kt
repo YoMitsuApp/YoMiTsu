@@ -42,6 +42,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -57,6 +59,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -95,7 +98,10 @@ import io.github.yomitsuapp.desktop.sync.DesktopPortableSync
 import io.github.yomitsuapp.desktop.sync.DesktopWebDavConfig
 import io.github.yomitsuapp.desktop.sync.PortableBackupBundle
 import io.github.yomitsuapp.desktop.model.YOMITSU_WEBSITE_URL
+import io.github.yomitsuapp.desktop.parsers.DesktopCustomWebsiteEntry
+import io.github.yomitsuapp.desktop.parsers.DesktopCustomWebsiteManager
 import io.github.yomitsuapp.desktop.parsers.DesktopParserBridge
+import io.github.yomitsuapp.desktop.parsers.DesktopRemoteRegistrySyncManager
 import io.github.yomitsuapp.desktop.translation.DesktopTranslationRegistry
 import io.github.yomitsuapp.ai.AiChatMessage
 import io.github.yomitsuapp.ai.AiScreenContext
@@ -105,10 +111,18 @@ import io.github.yomitsuapp.parsers.core.PanelWorld
 import io.github.yomitsuapp.parsers.model.Manga
 import io.github.yomitsuapp.parsers.model.MangaChapter
 import io.github.yomitsuapp.parsers.model.MangaPage
+import io.github.yomitsuapp.parsers.model.MediaDomain
 import io.github.yomitsuapp.parsers.model.ParserMangaSource
+import io.github.yomitsuapp.parsers.registry.ConfigurableSourceRegistryLoader
+import io.github.yomitsuapp.parsers.universal.ProfileStage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.jsoup.Jsoup
 import java.awt.Desktop
+import java.io.File
 import java.net.URI
 import java.util.Base64
 
@@ -126,9 +140,17 @@ class DesktopAppState(
 	var showSplash by mutableStateOf(initialShowSplash)
 	var showPortal by mutableStateOf(initialShowPortal)
 	var showAiSheet by mutableStateOf(false)
+	var showCustomWebsiteDialog by mutableStateOf(false)
 	var translatedTitles by mutableStateOf<Map<String, String>>(emptyMap())
 	var bannerTranslated by mutableStateOf(false)
 	var isFullscreen by mutableStateOf(false)
+
+	var registryGeneration by mutableIntStateOf(0)
+	var registryStatusText by mutableStateOf<String?>(null)
+	var catalogRequestId by mutableIntStateOf(0)
+	var catalogLoadedForSource by mutableStateOf<String?>(null)
+	val registrySyncManager: DesktopRemoteRegistrySyncManager = DesktopRemoteRegistrySyncManager()
+	val customWebsiteManager: DesktopCustomWebsiteManager = DesktopCustomWebsiteManager()
 
 	var selectedSource by mutableStateOf<ParserMangaSource?>(null)
 	var searchQuery by mutableStateOf("")
@@ -143,6 +165,7 @@ class DesktopAppState(
 	var activeChapter by mutableStateOf<MangaChapter?>(null)
 	var readerPages by mutableStateOf<List<MangaPage>>(emptyList())
 	var readerPageIndex by mutableIntStateOf(0)
+	var selectedVideoServerIndex by mutableIntStateOf(0)
 	var isLoadingPages by mutableStateOf(false)
 	var readerError by mutableStateOf<String?>(null)
 
@@ -174,14 +197,19 @@ class DesktopAppState(
 	}
 
 	fun switchWorld(world: DesktopWorld) {
+		catalogRequestId++
 		activeWorld = world
 		showPortal = false
+		showCustomWebsiteDialog = false
 		selectedSeries = null
 		selectedSeriesDetails = null
 		activeChapter = null
+		selectedVideoServerIndex = 0
+		isLoadingCatalog = false
+		catalogLoadedForSource = null
 		catalogError = null
 		catalogItems = emptyList()
-		val worldSources = DesktopParserBridge.sourcesForWorld(world)
+		val worldSources = DesktopParserBridge.sourcesForWorld(world, includeNsfw = !prefs.hideNsfwSources)
 		selectedSource = worldSources.firstOrNull { !it.isBroken } ?: worldSources.firstOrNull()
 		persistPrefs(prefs.copy(lastWorldId = world.id))
 	}
@@ -189,6 +217,10 @@ class DesktopAppState(
 	fun handleEscape(): Boolean {
 		if (showSplash) {
 			showSplash = false
+			return true
+		}
+		if (showCustomWebsiteDialog) {
+			showCustomWebsiteDialog = false
 			return true
 		}
 		if (isFullscreen) {
@@ -270,21 +302,61 @@ fun YoMiTsuDesktopRoot(
 	val scope = rememberCoroutineScope()
 	val accent = Color(state.activeWorld.accentHex)
 	val secondary = Color(state.activeWorld.secondaryHex)
-	val worldCounts = remember { DesktopParserBridge.countSourcesByWorld() }
+	val worldCounts = remember(state.registryGeneration, state.prefs.hideNsfwSources) {
+		DesktopParserBridge.countSourcesByWorld(includeNsfw = !state.prefs.hideNsfwSources)
+	}
+	val customEntries by state.customWebsiteManager.entries.collectAsState()
 
-	LaunchedEffect(state.activeWorld, state.selectedSource, state.activeTab, state.preloadLiveCatalog) {
+	LaunchedEffect(customEntries, state.preloadLiveCatalog) {
+		if (state.preloadLiveCatalog) {
+			state.registryGeneration++
+		}
+	}
+
+	LaunchedEffect(state.preloadLiveCatalog) {
 		if (!state.preloadLiveCatalog) return@LaunchedEffect
-		if (state.activeTab == DesktopTab.EXPLORE && state.catalogItems.isEmpty() && !state.isLoadingCatalog) {
+		val beforeCached = ConfigurableSourceRegistryLoader.version
+		withContext(Dispatchers.IO) {
+			state.customWebsiteManager.ensureLoaded()
+			state.registrySyncManager.loadCachedOnStartup()
+		}
+		if (ConfigurableSourceRegistryLoader.version != beforeCached) {
+			state.registryGeneration++
+		}
+		delay(1_500L)
+		val beforeSync = ConfigurableSourceRegistryLoader.version
+		val statuses = withTimeoutOrNull(5_000L) { state.registrySyncManager.syncAllNow() }
+		if (ConfigurableSourceRegistryLoader.version != beforeSync) {
+			state.registryGeneration++
+		}
+		if (!statuses.isNullOrEmpty()) {
+			state.registryStatusText = statuses.joinToString(" • ") { it.message }
+		}
+	}
+
+	LaunchedEffect(state.activeWorld, state.activeTab, state.preloadLiveCatalog, state.prefs.hideNsfwSources) {
+		if (!state.preloadLiveCatalog) return@LaunchedEffect
+		if (state.activeTab == DesktopTab.EXPLORE && !state.isLoadingCatalog) {
 			val src = state.selectedSource
-				?: DesktopParserBridge.sourcesForWorld(state.activeWorld).firstOrNull { !it.isBroken }
+				?: DesktopParserBridge.sourcesForWorld(state.activeWorld, includeNsfw = !state.prefs.hideNsfwSources)
+					.firstOrNull { !it.isBroken }
 				?: return@LaunchedEffect
+			if (state.catalogLoadedForSource == src.name && state.catalogItems.isNotEmpty()) return@LaunchedEffect
+			val reqId = ++state.catalogRequestId
 			state.selectedSource = src
 			state.isLoadingCatalog = true
 			state.catalogError = null
 			val res = DesktopParserBridge.loadCatalog(src, state.searchQuery)
-			state.isLoadingCatalog = false
-			res.onSuccess { list -> state.catalogItems = list }
-				.onFailure { err -> state.catalogError = err.message ?: "Failed to load catalog from ${src.title}" }
+			if (reqId == state.catalogRequestId) {
+				state.isLoadingCatalog = false
+				res.onSuccess { list ->
+					state.catalogItems = list
+					state.catalogLoadedForSource = src.name
+				}.onFailure { err ->
+					state.catalogError = err.message ?: "Failed to load catalog from ${src.title}"
+					state.catalogLoadedForSource = src.name
+				}
+			}
 		}
 	}
 
@@ -337,17 +409,27 @@ fun YoMiTsuDesktopRoot(
 								onOpenPortal = { state.showPortal = true },
 								onRunSearch = {
 									val src = state.selectedSource
-										?: DesktopParserBridge.sourcesForWorld(state.activeWorld).firstOrNull { !it.isBroken }
+										?: DesktopParserBridge.sourcesForWorld(state.activeWorld, includeNsfw = !state.prefs.hideNsfwSources)
+											.firstOrNull { !it.isBroken }
 									if (src != null) {
+										val reqId = ++state.catalogRequestId
+										state.selectedSource = src
+										state.isLoadingCatalog = true
+										state.catalogError = null
+										state.catalogLoadedForSource = null
 										state.activeTab = DesktopTab.EXPLORE
 										scope.launch {
-											state.selectedSource = src
-											state.isLoadingCatalog = true
-											state.catalogError = null
 											val res = DesktopParserBridge.loadCatalog(src, state.searchQuery)
-											state.isLoadingCatalog = false
-											res.onSuccess { state.catalogItems = it }
-												.onFailure { state.catalogError = it.message ?: "Search failed" }
+											if (reqId == state.catalogRequestId) {
+												state.isLoadingCatalog = false
+												res.onSuccess {
+													state.catalogItems = it
+													state.catalogLoadedForSource = src.name
+												}.onFailure {
+													state.catalogError = it.message ?: "Search failed"
+													state.catalogLoadedForSource = src.name
+												}
+											}
 										}
 									}
 								},
@@ -413,26 +495,61 @@ fun YoMiTsuDesktopRoot(
 				)
 			}
 
-			if (!state.showSplash && state.prefs.enableAiAssistant && !state.showPortal) {
-				Surface(
-					onClick = { state.showAiSheet = true },
-					shape = RoundedCornerShape(14.dp),
-					color = Color(0xFF141122).copy(alpha = 0.94f),
-					shadowElevation = 10.dp,
-					border = BorderStroke(1.4.dp, Color(state.activeWorld.accentHex)),
-					modifier = Modifier
-						.align(Alignment.BottomEnd)
-						.padding(end = 18.dp, bottom = 78.dp)
-						.size(width = 62.dp, height = 46.dp),
-				) {
+			if (!state.showSplash && !state.showPortal) {
+				val showAddCustomBtn = state.activeTab == DesktopTab.SOURCES && state.activeWorld != DesktopWorld.TRACKER
+				if (showAddCustomBtn || state.prefs.enableAiAssistant) {
 					Column(
-						horizontalAlignment = Alignment.CenterHorizontally,
-						verticalArrangement = Arrangement.Center,
+						horizontalAlignment = Alignment.End,
+						verticalArrangement = Arrangement.spacedBy(8.dp),
+						modifier = Modifier
+							.align(Alignment.BottomEnd)
+							.padding(end = 18.dp, bottom = 78.dp),
 					) {
-						Text("✦", color = Color(state.activeWorld.secondaryHex), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-						Text("YoMiTsu", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+						if (showAddCustomBtn) {
+							Surface(
+								onClick = { state.showCustomWebsiteDialog = true },
+								shape = RoundedCornerShape(14.dp),
+								color = Color(0xFF141122).copy(alpha = 0.94f),
+								shadowElevation = 10.dp,
+								border = BorderStroke(1.4.dp, Color(0xFF2CE6C8)),
+								modifier = Modifier.size(width = 62.dp, height = 44.dp),
+							) {
+								Column(
+									horizontalAlignment = Alignment.CenterHorizontally,
+									verticalArrangement = Arrangement.Center,
+								) {
+									Text("+", color = Color(0xFF2CE6C8), fontSize = 13.sp, lineHeight = 13.sp, fontWeight = FontWeight.Black)
+									Text("Add", color = Color.White, fontSize = 9.sp, lineHeight = 10.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+								}
+							}
+						}
+						if (state.prefs.enableAiAssistant) {
+							Surface(
+								onClick = { state.showAiSheet = true },
+								shape = RoundedCornerShape(14.dp),
+								color = Color(0xFF141122).copy(alpha = 0.94f),
+								shadowElevation = 10.dp,
+								border = BorderStroke(1.4.dp, Color(state.activeWorld.accentHex)),
+								modifier = Modifier.size(width = 62.dp, height = 46.dp),
+							) {
+								Column(
+									horizontalAlignment = Alignment.CenterHorizontally,
+									verticalArrangement = Arrangement.Center,
+								) {
+									Text("✦", color = Color(state.activeWorld.secondaryHex), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+									Text("YoMiTsu", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+								}
+							}
+						}
 					}
 				}
+			}
+
+			if (state.showCustomWebsiteDialog) {
+				DesktopCustomWebsiteOverlay(
+					state = state,
+					onDismiss = { state.showCustomWebsiteDialog = false },
+				)
 			}
 
 			if (state.showAiSheet) {
@@ -983,7 +1100,9 @@ private fun ExploreSplitPanel(
 	isWide: Boolean,
 ) {
 	val scope = rememberCoroutineScope()
-	val worldSources = remember(state.activeWorld) { DesktopParserBridge.sourcesForWorld(state.activeWorld) }
+	val worldSources = remember(state.activeWorld, state.registryGeneration, state.prefs.hideNsfwSources) {
+		DesktopParserBridge.sourcesForWorld(state.activeWorld, includeNsfw = !state.prefs.hideNsfwSources)
+	}
 	val accent = Color(state.activeWorld.accentHex)
 	val activeSourceReferer = remember(state.selectedSource?.name) {
 		state.selectedSource?.let { DesktopParserBridge.refererForSource(it) }
@@ -1003,15 +1122,24 @@ private fun ExploreSplitPanel(
 						color = if (selected) accent.copy(alpha = 0.24f) else YoMiTsuColors.Card,
 						border = BorderStroke(1.dp, if (selected) accent else YoMiTsuColors.Border),
 						modifier = Modifier.clickable {
+							val reqId = ++state.catalogRequestId
 							state.selectedSource = src
 							state.selectedSeries = null
+							state.isLoadingCatalog = true
+							state.catalogError = null
+							state.catalogLoadedForSource = null
 							scope.launch {
-								state.isLoadingCatalog = true
-								state.catalogError = null
 								val res = DesktopParserBridge.loadCatalog(src, state.searchQuery)
-								state.isLoadingCatalog = false
-								res.onSuccess { state.catalogItems = it }
-									.onFailure { state.catalogError = it.message ?: "Failed loading ${src.title}" }
+								if (reqId == state.catalogRequestId) {
+									state.isLoadingCatalog = false
+									res.onSuccess {
+										state.catalogItems = it
+										state.catalogLoadedForSource = src.name
+									}.onFailure {
+										state.catalogError = it.message ?: "Failed loading ${src.title}"
+										state.catalogLoadedForSource = src.name
+									}
+								}
 							}
 						},
 					) {
@@ -1043,13 +1171,21 @@ private fun ExploreSplitPanel(
 							Button(
 								onClick = {
 									val src = state.selectedSource ?: return@Button
+									val reqId = ++state.catalogRequestId
+									state.isLoadingCatalog = true
+									state.catalogError = null
 									scope.launch {
-										state.isLoadingCatalog = true
-										state.catalogError = null
-										DesktopParserBridge.loadCatalog(src, state.searchQuery)
-											.onSuccess { state.catalogItems = it }
-											.onFailure { state.catalogError = it.message }
-										state.isLoadingCatalog = false
+										val res = DesktopParserBridge.loadCatalog(src, state.searchQuery)
+										if (reqId == state.catalogRequestId) {
+											res.onSuccess {
+												state.catalogItems = it
+												state.catalogLoadedForSource = src.name
+											}.onFailure {
+												state.catalogError = it.message
+												state.catalogLoadedForSource = src.name
+											}
+											state.isLoadingCatalog = false
+										}
 									}
 								},
 								colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = YoMiTsuColors.Obsidian),
@@ -1188,6 +1324,7 @@ private fun SeriesDetailPanel(
 								state.activeChapter = firstCh
 								state.readerPages = emptyList()
 								state.readerPageIndex = 0
+								state.selectedVideoServerIndex = 0
 								state.readerError = null
 								scope.launch {
 									state.isLoadingPages = true
@@ -1295,6 +1432,7 @@ private fun SeriesDetailPanel(
 							state.activeChapter = ch
 							state.readerPages = emptyList()
 							state.readerPageIndex = 0
+							state.selectedVideoServerIndex = 0
 							state.readerError = null
 							scope.launch {
 								state.isLoadingPages = true
@@ -1438,27 +1576,96 @@ private fun DesktopReaderView(
 				isVideo -> {
 					val streams = state.readerPages.filterNot { it.url.startsWith("dl:") }
 					val downloads = state.readerPages.filter { it.url.startsWith("dl:") }
+					val safeServerIdx = state.selectedVideoServerIndex.coerceIn(0, (streams.size - 1).coerceAtLeast(0))
+					val selectedStream = streams.getOrNull(safeServerIdx)
+					var serverMenuOpen by remember { mutableStateOf(false) }
 					LazyColumn(
 						contentPadding = PaddingValues(20.dp),
 						verticalArrangement = Arrangement.spacedBy(10.dp),
 						modifier = Modifier.fillMaxSize().widthIn(max = 760.dp),
 					) {
 						item {
-							Text("Streaming Servers (${streams.size})", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = accent)
+							Row(
+								modifier = Modifier.fillMaxWidth(),
+								verticalAlignment = Alignment.CenterVertically,
+								horizontalArrangement = Arrangement.spacedBy(10.dp),
+							) {
+								Text("Streaming Servers (${streams.size})", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = accent)
+								Spacer(Modifier.weight(1f))
+								if (streams.isNotEmpty() && selectedStream != null) {
+									Box {
+										OutlinedButton(
+											onClick = { serverMenuOpen = true },
+											border = BorderStroke(1.dp, accent.copy(alpha = 0.65f)),
+											shape = RoundedCornerShape(10.dp),
+											contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+										) {
+											Text(
+												text = formatDesktopServerLabel(selectedStream, safeServerIdx),
+												fontSize = 12.sp,
+												color = YoMiTsuColors.TextPrimary,
+												maxLines = 1,
+												overflow = TextOverflow.Ellipsis,
+											)
+											Text(" ▾", fontSize = 12.sp, color = accent)
+										}
+										DropdownMenu(
+											expanded = serverMenuOpen,
+											onDismissRequest = { serverMenuOpen = false },
+											containerColor = Color(0xFF171426),
+										) {
+											DropdownMenuItem(
+												text = { Text("Select Video Server", color = YoMiTsuColors.TextMuted, fontSize = 11.5.sp) },
+												onClick = { serverMenuOpen = false },
+												enabled = false,
+											)
+											streams.forEachIndexed { idx, srv ->
+												val lbl = formatDesktopServerLabel(srv, idx)
+												DropdownMenuItem(
+													text = {
+														Text(
+															text = lbl,
+															color = if (idx == safeServerIdx) accent else YoMiTsuColors.TextPrimary,
+															fontWeight = if (idx == safeServerIdx) FontWeight.Bold else FontWeight.Normal,
+															fontSize = 12.5.sp,
+														)
+													},
+													onClick = {
+														state.selectedVideoServerIndex = idx
+														serverMenuOpen = false
+														openWithVideoPlayer(srv.url, DesktopParserBridge.refererForSource(source))
+													},
+												)
+											}
+										}
+									}
+									Button(
+										onClick = { openWithVideoPlayer(selectedStream.url, DesktopParserBridge.refererForSource(source)) },
+										colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = YoMiTsuColors.Obsidian),
+										shape = RoundedCornerShape(10.dp),
+										contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+									) {
+										Text("Play", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+									}
+								}
+							}
 						}
-						items(streams, key = { it.id }, contentType = { "stream_server" }) { srv ->
+						items(streams.size, key = { streams[it].id }, contentType = { "stream_server" }) { idx ->
+							val srv = streams[idx]
+							val isSelected = idx == safeServerIdx
 							Surface(
 								shape = RoundedCornerShape(12.dp),
-								color = YoMiTsuColors.Card,
-								border = BorderStroke(1.dp, YoMiTsuColors.Border),
+								color = if (isSelected) accent.copy(alpha = 0.14f) else YoMiTsuColors.Card,
+								border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, if (isSelected) accent else YoMiTsuColors.Border),
 								modifier = Modifier.fillMaxWidth().clickable {
+									state.selectedVideoServerIndex = idx
 									openWithVideoPlayer(srv.url, DesktopParserBridge.refererForSource(source))
 								},
 							) {
 								Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
 									Icon(DesktopIcons.Play, "Play", tint = accent, modifier = Modifier.size(18.dp))
 									Column(Modifier.weight(1f)) {
-										Text(srv.preview?.ifBlank { null } ?: "Stream Server", fontWeight = FontWeight.SemiBold, color = YoMiTsuColors.TextPrimary, fontSize = 13.sp)
+										Text(formatDesktopServerLabel(srv, idx), fontWeight = FontWeight.SemiBold, color = YoMiTsuColors.TextPrimary, fontSize = 13.sp)
 										Text(srv.url, fontSize = 10.5.sp, color = YoMiTsuColors.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
 									}
 									Text("Watch →", color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -1585,43 +1792,81 @@ private fun LibraryPanel(state: DesktopAppState) {
 
 @Composable
 private fun SourcesPanel(state: DesktopAppState) {
-	val scope = rememberCoroutineScope()
-	val sources = remember(state.activeWorld) { DesktopParserBridge.sourcesForWorld(state.activeWorld) }
+	val sources = remember(state.activeWorld, state.registryGeneration, state.prefs.hideNsfwSources) {
+		DesktopParserBridge.sourcesForWorld(state.activeWorld, includeNsfw = !state.prefs.hideNsfwSources)
+	}
+	val customEntries by state.customWebsiteManager.entries.collectAsState()
+	val worldCustom = remember(customEntries, state.activeWorld) {
+		val domain = state.activeWorld.mediaDomain
+		customEntries.filter { it.worldId == state.activeWorld.id || (domain != null && it.mediaDomain == domain) }
+	}
 	val accent = Color(state.activeWorld.accentHex)
-	LazyVerticalGrid(
-		columns = GridCells.Adaptive(minSize = 240.dp),
-		contentPadding = PaddingValues(16.dp),
-		horizontalArrangement = Arrangement.spacedBy(10.dp),
-		verticalArrangement = Arrangement.spacedBy(10.dp),
-	) {
-		items(sources, key = { it.name }) { src ->
+
+	Column(modifier = Modifier.fillMaxSize()) {
+		if (state.activeWorld != DesktopWorld.TRACKER) {
 			Surface(
 				shape = RoundedCornerShape(14.dp),
 				color = YoMiTsuColors.Card,
-				border = BorderStroke(1.dp, if (src.isBroken) YoMiTsuColors.Sakura.copy(alpha = 0.35f) else YoMiTsuColors.Border),
-				modifier = Modifier.clickable {
-					state.selectedSource = src
-					state.activeTab = DesktopTab.EXPLORE
-					scope.launch {
-						state.isLoadingCatalog = true
-						state.catalogError = null
-						DesktopParserBridge.loadCatalog(src, "")
-							.onSuccess { state.catalogItems = it }
-							.onFailure { state.catalogError = it.message }
-						state.isLoadingCatalog = false
-					}
-				},
+				border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
+				modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
 			) {
-				Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-					Box(
-						modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(accent.copy(alpha = 0.2f)),
-						contentAlignment = Alignment.Center,
-					) {
-						Text(src.title.take(1).uppercase(), fontWeight = FontWeight.Black, color = accent)
-					}
+				Row(
+					modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+					verticalAlignment = Alignment.CenterVertically,
+					horizontalArrangement = Arrangement.spacedBy(12.dp),
+				) {
 					Column(modifier = Modifier.weight(1f)) {
-						Text(src.title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = YoMiTsuColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-						Text("${src.mediaDomain.title} • ${src.locale.uppercase()}${if (src.isBroken) " • Broken" else ""}", fontSize = 11.sp, color = YoMiTsuColors.TextMuted)
+						Text("${state.activeWorld.title} Sources (${sources.size})", fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = YoMiTsuColors.TextPrimary)
+						val activeHint = worldCustom.firstOrNull { it.stage == ProfileStage.PROFILING || it.stage == ProfileStage.AI_INFERRING }?.statusText
+							?: if (worldCustom.isNotEmpty()) "${worldCustom.size} custom website(s) • ${worldCustom.count { it.stage == ProfileStage.READY }} ready"
+							else "Add any website URL to auto-profile and browse inside ${state.activeWorld.shortLabel}."
+						Text(activeHint, fontSize = 11.5.sp, color = YoMiTsuColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+					}
+					Button(
+						onClick = { state.showCustomWebsiteDialog = true },
+						colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2CE6C8), contentColor = YoMiTsuColors.Obsidian),
+						shape = RoundedCornerShape(10.dp),
+						contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+					) {
+						Text("+ Add Source", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+					}
+				}
+			}
+		}
+
+		LazyVerticalGrid(
+			columns = GridCells.Adaptive(minSize = 240.dp),
+			contentPadding = PaddingValues(16.dp),
+			horizontalArrangement = Arrangement.spacedBy(10.dp),
+			verticalArrangement = Arrangement.spacedBy(10.dp),
+			modifier = Modifier.weight(1f),
+		) {
+			items(sources, key = { it.name }) { src ->
+				Surface(
+					shape = RoundedCornerShape(14.dp),
+					color = YoMiTsuColors.Card,
+					border = BorderStroke(1.dp, if (src.isBroken) YoMiTsuColors.Sakura.copy(alpha = 0.35f) else YoMiTsuColors.Border),
+					modifier = Modifier.clickable {
+						state.catalogRequestId++
+						state.isLoadingCatalog = false
+						state.catalogError = null
+						state.catalogItems = emptyList()
+						state.catalogLoadedForSource = null
+						state.selectedSource = src
+						state.activeTab = DesktopTab.EXPLORE
+					},
+				) {
+					Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+						Box(
+							modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(accent.copy(alpha = 0.2f)),
+							contentAlignment = Alignment.Center,
+						) {
+							Text(src.title.take(1).uppercase(), fontWeight = FontWeight.Black, color = accent)
+						}
+						Column(modifier = Modifier.weight(1f)) {
+							Text(src.title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = YoMiTsuColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+							Text("${src.mediaDomain.title} • ${src.locale.uppercase()}${if (src.isBroken) " • Broken" else ""}", fontSize = 11.sp, color = YoMiTsuColors.TextMuted)
+						}
 					}
 				}
 			}
@@ -1704,6 +1949,120 @@ private fun SettingsStudioPanel(state: DesktopAppState) {
 					SettingSwitchRow("Enable YoMiTsu AI Assistant", state.prefs.enableAiAssistant, accent) {
 						state.persistPrefs(state.prefs.copy(enableAiAssistant = it))
 					}
+					SettingSwitchRow("Hide 18+ / NSFW Sources", state.prefs.hideNsfwSources, accent) { hidden ->
+						state.persistPrefs(state.prefs.copy(hideNsfwSources = hidden))
+						state.catalogLoadedForSource = null
+						val allowed = DesktopParserBridge.sourcesForWorld(state.activeWorld, includeNsfw = !hidden)
+						if (state.selectedSource != null && allowed.none { it.name == state.selectedSource?.name }) {
+							state.selectedSource = allowed.firstOrNull { !it.isBroken } ?: allowed.firstOrNull()
+						}
+					}
+				}
+			}
+		}
+
+		// Source Repositories (JSON API)
+		item {
+			var repoUrls by remember(state.registryGeneration) { mutableStateOf(state.registrySyncManager.loadRepositoryUrls()) }
+			var newRepoUrl by remember { mutableStateOf("") }
+			var jsonFilePath by remember { mutableStateOf("") }
+			var pasteJsonText by remember { mutableStateOf("") }
+			var repoMessage by remember { mutableStateOf(state.registryStatusText) }
+			var syncing by remember { mutableStateOf(false) }
+
+			Surface(shape = RoundedCornerShape(18.dp), color = YoMiTsuColors.Card, border = BorderStroke(1.dp, YoMiTsuColors.Border)) {
+				Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+					Text("Source Repositories (JSON API)", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = YoMiTsuColors.TextPrimary)
+					Text("Optional remote JSON manifests & local .json imports merged cleanly alongside built-in sources.", fontSize = 12.sp, color = YoMiTsuColors.TextSecondary)
+					repoUrls.forEach { url ->
+						Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+							Text(url, fontSize = 11.5.sp, color = YoMiTsuColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+							OutlinedButton(
+								onClick = {
+									state.registrySyncManager.removeRepositoryUrl(url)
+									repoUrls = state.registrySyncManager.loadRepositoryUrls()
+									state.registryGeneration++
+									repoMessage = "Removed $url"
+								},
+								contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+							) { Text("Remove", fontSize = 11.sp, color = YoMiTsuColors.Sakura) }
+						}
+					}
+					Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+						OutlinedTextField(
+							value = newRepoUrl,
+							onValueChange = { newRepoUrl = it },
+							label = { Text("https://.../sources.json", fontSize = 11.5.sp) },
+							singleLine = true,
+							modifier = Modifier.weight(1f),
+						)
+						Button(
+							onClick = {
+								if (state.registrySyncManager.addRepositoryUrl(newRepoUrl)) {
+									repoUrls = state.registrySyncManager.loadRepositoryUrls()
+									newRepoUrl = ""
+									repoMessage = "Added repository URL."
+								} else {
+									repoMessage = "Enter a valid http(s) URL."
+								}
+							},
+							colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = YoMiTsuColors.Obsidian),
+						) { Text("Add", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+						OutlinedButton(
+							enabled = !syncing,
+							onClick = {
+								syncing = true
+								scope.launch {
+									val before = ConfigurableSourceRegistryLoader.version
+									val results = state.registrySyncManager.syncAllNow()
+									syncing = false
+									if (ConfigurableSourceRegistryLoader.version != before) state.registryGeneration++
+									repoMessage = results.joinToString(" • ") { it.message }.ifBlank { "No repositories configured." }
+									state.registryStatusText = repoMessage
+								}
+							},
+						) { Text(if (syncing) "Syncing..." else "Sync Now", fontSize = 12.sp, color = accent) }
+					}
+					Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+						OutlinedTextField(
+							value = jsonFilePath,
+							onValueChange = { jsonFilePath = it },
+							label = { Text("Local .json path (optional)", fontSize = 11.5.sp) },
+							singleLine = true,
+							modifier = Modifier.weight(1f),
+						)
+						OutlinedButton(onClick = {
+							val f = File(jsonFilePath.trim())
+							if (!f.exists() || !f.isFile) {
+								repoMessage = "File not found: ${f.path}"
+							} else {
+								val status = state.registrySyncManager.importLocalManifestJson(f.readText(Charsets.UTF_8))
+								repoMessage = status.message
+								if (status.ok) state.registryGeneration++
+							}
+						}) { Text("Import .json", fontSize = 12.sp, color = YoMiTsuColors.TextPrimary) }
+					}
+					OutlinedTextField(
+						value = pasteJsonText,
+						onValueChange = { pasteJsonText = it },
+						label = { Text("Paste manifest JSON", fontSize = 11.5.sp) },
+						maxLines = 3,
+						modifier = Modifier.fillMaxWidth(),
+					)
+					Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+						OutlinedButton(
+							enabled = pasteJsonText.isNotBlank(),
+							onClick = {
+								val status = state.registrySyncManager.importLocalManifestJson(pasteJsonText)
+								repoMessage = status.message
+								if (status.ok) {
+									pasteJsonText = ""
+									state.registryGeneration++
+								}
+							},
+						) { Text("Import Pasted JSON", fontSize = 12.sp, color = YoMiTsuColors.TextPrimary) }
+					}
+					repoMessage?.let { Text(it, fontSize = 11.5.sp, color = YoMiTsuColors.Emerald) }
 				}
 			}
 		}
@@ -2285,6 +2644,181 @@ private fun DesktopAiChatOverlay(
 						},
 						colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B5CF6), contentColor = Color.White),
 					) { Text("Send", fontWeight = FontWeight.Bold) }
+				}
+			}
+		}
+	}
+}
+
+private val DESKTOP_SERVER_PLACEHOLDERS = setOf(
+	"select video server", "select server", "choose server", "choose video server",
+	"select player", "choose player", "select mirror", "pick server", "-- select --",
+)
+
+/**
+ * Preserves the exact website server label verbatim (`Hardsub English Dailymotion AX`, etc.)
+ * and falls back to host naming only when the source page provided no usable label.
+ */
+internal fun formatDesktopServerLabel(page: MangaPage, index: Int): String {
+	val cleaned = page.preview?.replace(Regex("\\s+"), " ")?.trim()
+	if (!cleaned.isNullOrEmpty() &&
+		!cleaned.startsWith("http", ignoreCase = true) &&
+		cleaned.lowercase() !in DESKTOP_SERVER_PLACEHOLDERS
+	) {
+		return cleaned
+	}
+	val lower = page.url.lowercase()
+	return when {
+		lower.contains("dailymotion") -> "Dailymotion"
+		lower.contains("ok.ru") || lower.contains("odnoklassniki") -> "Ok.ru"
+		lower.contains("odysee") -> "Odysee"
+		lower.contains("dtube") -> "Dtube"
+		lower.contains("rumble") -> "Rumble"
+		lower.contains("dood") -> "DoodStream"
+		lower.contains("streamtape") -> "StreamTape"
+		lower.contains("vidhide") -> "VidHide"
+		lower.contains("mixdrop") -> "MixDrop"
+		lower.contains("mp4upload") -> "MP4Upload"
+		lower.contains("streamwish") -> "StreamWish"
+		lower.contains("voe.") -> "VOE"
+		else -> page.url.removePrefix("https://").removePrefix("http://")
+			.substringBefore('/').removePrefix("www.").substringBefore('.')
+			.replaceFirstChar { it.uppercase() }.ifBlank { "Server ${index + 1}" }
+	}
+}
+
+@Composable
+private fun DesktopCustomWebsiteOverlay(
+	state: DesktopAppState,
+	onDismiss: () -> Unit,
+) {
+	val entries by state.customWebsiteManager.entries.collectAsState()
+	val activeDomain = state.activeWorld.mediaDomain ?: MediaDomain.COMIC
+	val worldEntries = entries.filter { it.worldId == state.activeWorld.id || it.mediaDomain == activeDomain }
+	var urlInput by remember { mutableStateOf("") }
+	var nameInput by remember { mutableStateOf("") }
+	var isNsfw by remember { mutableStateOf(false) }
+	var errorMsg by remember { mutableStateOf<String?>(null) }
+	var editingEntry by remember { mutableStateOf<DesktopCustomWebsiteEntry?>(null) }
+
+	Box(
+		modifier = Modifier
+			.fillMaxSize()
+			.background(Color.Black.copy(alpha = 0.62f))
+			.clickable(onClick = onDismiss),
+		contentAlignment = Alignment.Center,
+	) {
+		Surface(
+			shape = RoundedCornerShape(20.dp),
+			color = Color(0xFF12101E),
+			border = BorderStroke(1.2.dp, Color(0xFF2CE6C8).copy(alpha = 0.65f)),
+			shadowElevation = 20.dp,
+			modifier = Modifier
+				.widthIn(min = 420.dp, max = 560.dp)
+				.padding(20.dp)
+				.clickable(enabled = false) {},
+		) {
+			Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+				Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+					Column {
+						Text("Add Custom Website", fontWeight = FontWeight.Black, fontSize = 18.sp, color = Color.White)
+						Text("Auto-bound to ${state.activeWorld.title} (${activeDomain.name})", fontSize = 11.5.sp, color = Color(0xFF2CE6C8))
+					}
+					OutlinedButton(onClick = onDismiss, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)) {
+						Text("Close", fontSize = 11.sp, color = YoMiTsuColors.TextSecondary)
+					}
+				}
+				OutlinedTextField(
+					value = urlInput,
+					onValueChange = { urlInput = it; errorMsg = null },
+					label = { Text("Website URL (required)", fontSize = 12.sp) },
+					placeholder = { Text("https://example.com", fontSize = 12.sp) },
+					singleLine = true,
+					modifier = Modifier.fillMaxWidth(),
+				)
+				OutlinedTextField(
+					value = nameInput,
+					onValueChange = { nameInput = it },
+					label = { Text("Display Name (optional)", fontSize = 12.sp) },
+					singleLine = true,
+					modifier = Modifier.fillMaxWidth(),
+				)
+				SettingSwitchRow("18+ / NSFW content", isNsfw, Color(0xFF2CE6C8)) { isNsfw = it }
+				errorMsg?.let { Text(it, color = YoMiTsuColors.Sakura, fontSize = 11.5.sp) }
+				Button(
+					onClick = {
+						val id = state.customWebsiteManager.addAndProfile(
+							rawUrl = urlInput,
+							mediaDomain = activeDomain,
+							worldId = state.activeWorld.id,
+							displayName = nameInput.takeIf { it.isNotBlank() },
+							isNsfw = isNsfw,
+						)
+						if (id == null) {
+							errorMsg = "Enter a valid http(s) website URL."
+						} else {
+							urlInput = ""
+							nameInput = ""
+							isNsfw = false
+							state.registryGeneration++
+						}
+					},
+					colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B5CF6), contentColor = Color.White),
+					modifier = Modifier.fillMaxWidth(),
+				) { Text("Analyze & Add Source", fontWeight = FontWeight.Bold) }
+
+				editingEntry?.let { entry ->
+					val base = entry.toLegadoRule()
+					var cardSel by remember(entry.id) { mutableStateOf(base?.ruleSearch?.itemList.orEmpty()) }
+					var tocSel by remember(entry.id) { mutableStateOf(base?.ruleToc?.container.orEmpty()) }
+					var contentSel by remember(entry.id) { mutableStateOf(base?.ruleContent?.content.orEmpty()) }
+					Surface(shape = RoundedCornerShape(12.dp), color = Color(0xFF1B1730), border = BorderStroke(1.dp, Color(0xFF2CE6C8).copy(alpha = 0.55f))) {
+						Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+							Text("Fix Selectors • ${entry.displayName}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2CE6C8))
+							OutlinedTextField(value = cardSel, onValueChange = { cardSel = it }, label = { Text("Card selector", fontSize = 11.sp) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+							OutlinedTextField(value = tocSel, onValueChange = { tocSel = it }, label = { Text("TOC container", fontSize = 11.sp) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+							OutlinedTextField(value = contentSel, onValueChange = { contentSel = it }, label = { Text("Content selector", fontSize = 11.sp) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+							Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+								Button(onClick = {
+									state.customWebsiteManager.updateSelectors(entry.id, cardSel, tocSel, contentSel)
+									editingEntry = null
+									state.registryGeneration++
+								}) { Text("Save", fontSize = 11.sp) }
+								OutlinedButton(onClick = { editingEntry = null }) { Text("Cancel", fontSize = 11.sp) }
+							}
+						}
+					}
+				}
+
+				if (worldEntries.isNotEmpty()) {
+					LazyColumn(modifier = Modifier.fillMaxWidth().height(200.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+						items(worldEntries, key = { it.id }) { item ->
+							val badgeColor = when (item.stage) {
+								ProfileStage.READY -> Color(0xFF2ECC71)
+								ProfileStage.PROFILING, ProfileStage.AI_INFERRING -> Color(0xFFF5C542)
+								ProfileStage.NEEDS_VERIFICATION -> Color(0xFF38BDF8)
+								ProfileStage.FAILED -> Color(0xFFFF6B81)
+							}
+							Surface(shape = RoundedCornerShape(12.dp), color = Color(0xFF1A162D), border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.45f))) {
+								Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+									Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+										Column(Modifier.weight(1f)) {
+											Text(item.displayName, fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+											Text(item.baseUrl, fontSize = 10.5.sp, color = YoMiTsuColors.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+										}
+										Text(item.stage.name, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = badgeColor)
+									}
+									Text(item.statusText, fontSize = 11.sp, color = YoMiTsuColors.TextSecondary)
+									Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+										OutlinedButton(onClick = { openExternalUrl(item.baseUrl) }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) { Text("Browser", fontSize = 10.5.sp) }
+										OutlinedButton(onClick = { editingEntry = item }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) { Text("Fix Selectors", fontSize = 10.5.sp) }
+										OutlinedButton(onClick = { state.customWebsiteManager.reprofile(item.id) }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) { Text("Retry", fontSize = 10.5.sp) }
+										OutlinedButton(onClick = { state.customWebsiteManager.remove(item.id); state.registryGeneration++ }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) { Text("Remove", fontSize = 10.5.sp, color = YoMiTsuColors.Sakura) }
+									}
+								}
+							}
+						}
+					}
 				}
 			}
 		}

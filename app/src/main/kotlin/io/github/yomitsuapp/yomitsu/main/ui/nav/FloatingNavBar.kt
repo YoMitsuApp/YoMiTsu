@@ -122,6 +122,8 @@ fun FloatingNavBar(
 	onDiscussionClick: (() -> Unit)? = null,
 	onAiClick: (() -> Unit)? = null,
 	showAiButton: Boolean = true,
+	onAddSourceClick: (() -> Unit)? = null,
+	showAddSourceButton: Boolean = false,
 	onAnchorBoundsChanged: ((pill: RectF, circle: RectF, portalX: Float) -> Unit)? = null,
 ) {
 	if (items.isEmpty()) return
@@ -195,6 +197,13 @@ fun FloatingNavBar(
 					horizontalAlignment = Alignment.CenterHorizontally,
 					verticalArrangement = Arrangement.spacedBy(8.dp),
 				) {
+					if (showAddSourceButton && onAddSourceClick != null) {
+						io.github.yomitsuapp.yomitsu.customsource.AddCustomSourceSquareButton(
+							onClick = onAddSourceClick,
+							accentColor = Color(secondaryColorHex),
+							secondaryColor = Color(accentColorHex),
+						)
+					}
 					if (showAiButton && onAiClick != null) {
 						io.github.yomitsuapp.yomitsu.ai.YoMiTsuAiSquareButton(
 							onClick = onAiClick,

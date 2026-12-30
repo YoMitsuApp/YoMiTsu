@@ -29,6 +29,13 @@
 		android:persistent="false"
 		android:title="@string/sources_catalog" />
 
+	<Preference
+		android:icon="@drawable/ic_sync"
+		android:key="source_repositories"
+		android:persistent="false"
+		android:summary="@string/source_repositories_summary"
+		android:title="@string/source_repositories_title" />
+
 	<SwitchPreferenceCompat
 		android:defaultValue="false"
 		android:icon="@drawable/ic_check"

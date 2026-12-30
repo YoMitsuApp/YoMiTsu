@@ -516,7 +516,12 @@ class PageLoader @Inject constructor(
 		}
 		if (!skipCache) {
 			preloader.awaitDownload(pageUrl)
-			cache.get(pageUrl)?.let { return decodeIfAvif(it.toUri()) }
+			cache.get(pageUrl)?.let { cachedFile ->
+				if (pageUrl.contains("ym_ocr_ch=") && !manhuarmBubbleCompositor.isComposited(cachedFile)) {
+					manhuarmBubbleCompositor.compositeIfNeeded(page, pageUrl, cachedFile, okHttp)
+				}
+				return decodeIfAvif(cachedFile.toUri())
+			}
 		}
 		val uri = pageUrl.toUri()
 		return when {

@@ -19,8 +19,15 @@ import io.github.yomitsuapp.yomitsu.core.util.ext.getDisplayMessage
 import io.github.yomitsuapp.yomitsu.core.util.ext.printStackTraceDebug
 import io.github.yomitsuapp.parsers.model.MangaSource
 
+import io.github.yomitsuapp.yomitsu.core.network.cookies.CookieSyncHelper
+import io.github.yomitsuapp.yomitsu.core.network.cookies.MutableCookieJar
+import javax.inject.Inject
+
 @AndroidEntryPoint
 class BrowserActivity : BaseBrowserActivity() {
+
+	@Inject
+	lateinit var cookieJar: MutableCookieJar
 
 	override fun onCreate2(savedInstanceState: Bundle?, source: MangaSource, repository: ParserMangaRepository?) {
 		setDisplayHomeAsUp(isEnabled = true, showUpAsClose = true)
@@ -55,6 +62,7 @@ class BrowserActivity : BaseBrowserActivity() {
 
 	override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
 		android.R.id.home -> {
+			CookieSyncHelper.flushForUrl(viewBinding.webView.url, cookieJar)
 			viewBinding.webView.stopLoading()
 			finishAfterTransition()
 			true
