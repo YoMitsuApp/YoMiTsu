@@ -1,22 +1,7 @@
 package io.github.yomitsuapp.ios
 
 import kotlinx.cinterop.ExperimentalForeignApi
-import platform.Foundation.NSBundle
-import platform.Foundation.NSData
-import platform.Foundation.NSDate
-import platform.Foundation.NSMutableURLRequest
-import platform.Foundation.NSString
-import platform.Foundation.NSURL
-import platform.Foundation.NSURLSession
-import platform.Foundation.NSUTF8StringEncoding
-import platform.Foundation.NSUUID
-import platform.Foundation.NSUserDefaults
-import platform.Foundation.create
-import platform.Foundation.dataUsingEncoding
-import platform.Foundation.setHTTPBody
-import platform.Foundation.setHTTPMethod
-import platform.Foundation.setValue
-import platform.Foundation.timeIntervalSince1970
+import platform.Foundation.*
 import platform.UIKit.UIDevice
 
 /**
