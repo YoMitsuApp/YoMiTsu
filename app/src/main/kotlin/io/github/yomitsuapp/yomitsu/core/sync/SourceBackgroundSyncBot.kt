@@ -1,0 +1,72 @@
+package io.github.yomitsuapp.yomitsu.core.sync
+
+import io.github.yomitsuapp.parsers.model.Manga
+import io.github.yomitsuapp.parsers.model.MangaChapter
+import io.github.yomitsuapp.yomitsu.core.cache.SessionTempCacheManager
+import io.github.yomitsuapp.yomitsu.core.parser.MangaRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import org.json.JSONArray
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Proactive background sync bot pre-fetching upcoming chapters / episode server lists into
+ * [SessionTempCacheManager] (`Semaphore(2)` on `Dispatchers.IO`). Automatically cancels in-flight
+ * jobs whenever the user leaves the active source or series.
+ */
+@Singleton
+class SourceBackgroundSyncBot @Inject constructor(
+	private val repositoryFactory: MangaRepository.Factory,
+	private val tempCache: SessionTempCacheManager,
+) {
+	private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+	private val semaphore = Semaphore(2)
+	private var activeSourceKey: String? = null
+	private var activeJob: Job? = null
+
+	fun prefetchUpcoming(
+		manga: Manga,
+		chapters: List<MangaChapter>,
+		currentIndex: Int,
+		lookaheadCount: Int = 2,
+	) {
+		val sourceKey = "${manga.source.name}:${manga.id}"
+		if (activeSourceKey != sourceKey) {
+			cancelActive()
+			activeSourceKey = sourceKey
+		}
+		val upcoming = chapters.drop((currentIndex + 1).coerceAtLeast(0)).take(lookaheadCount)
+		if (upcoming.isEmpty()) return
+
+		activeJob?.cancel()
+		activeJob = scope.launch {
+			val repo = runCatching { repositoryFactory.create(manga.source) }.getOrNull() ?: return@launch
+			for (ch in upcoming) {
+				semaphore.withPermit {
+					val cacheKey = "prefetch_${manga.source.name}_${ch.id}.json"
+					if (tempCache.getBytes(cacheKey) != null) return@withPermit
+					runCatching {
+						val pages = repo.getPages(ch)
+						if (pages.isNotEmpty()) {
+							val arr = JSONArray()
+							pages.take(24).forEach { arr.put(it.url) }
+							tempCache.putBytes(cacheKey, arr.toString().toByteArray(Charsets.UTF_8))
+						}
+					}
+				}
+			}
+		}
+	}
+
+	fun cancelActive() {
+		activeJob?.cancel()
+		activeJob = null
+		activeSourceKey = null
+	}
+}

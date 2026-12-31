@@ -318,7 +318,14 @@ class ExploreViewModel @Inject constructor(
 			val trending = runCatchingCancellable {
 				sourceRanker.trendingSources(sources.map { it.mangaSource })
 			}.getOrDefault(emptySet())
-			sources.mapTo(result) { MangaSourceItem(it, isGrid, it.name in trending) }
+			// Auto-sort verified FIRE sources to the top and DARK_FIRE sources to the bottom,
+			// preserving pinned/user order inside each health bucket.
+			val sortedSources = sources.sortedBy { info ->
+				val healthRank = io.github.yomitsuapp.yomitsu.core.health.SourceHealthRegistryStore.sortRank(info.name)
+				val pinOffset = if (info.isPinned) 0 else 1
+				healthRank * 10 + pinOffset
+			}
+			sortedSources.mapTo(result) { MangaSourceItem(it, isGrid, it.name in trending) }
 		} else {
 			result += EmptyHint(
 				icon = R.drawable.ic_empty_common,

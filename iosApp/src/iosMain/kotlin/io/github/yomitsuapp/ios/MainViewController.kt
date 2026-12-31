@@ -1,5 +1,6 @@
 package io.github.yomitsuapp.ios
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.window.ComposeUIViewController
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
@@ -15,6 +16,9 @@ import platform.posix.memcpy
 
 @Suppress("FunctionName")
 fun MainViewController(): UIViewController = ComposeUIViewController {
+	LaunchedEffect(Unit) {
+		runCatching { IosInstallTelemetryManager.reportOnLaunch() }
+	}
 	YoMiTsuIosRoot()
 }
 

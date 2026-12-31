@@ -1,0 +1,20 @@
+name = "yomitsu-telemetry-relay"
+main = "telemetry-relay.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+TARGET_VERSION = "5.3.6"
+
+# Run `npx wrangler kv namespace create YOMITSU_STATS` and replace the placeholder ID below:
+[[kv_namespaces]]
+binding = "YOMITSU_STATS"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+# Automatic 12-hour analytics report cron trigger (00:00 and 12:00 UTC)
+[triggers]
+crons = ["0 */12 * * *"]
+
+# Set encrypted secrets via Wrangler CLI (NEVER commit raw values):
+#   npx wrangler secret put TELEGRAM_BOT_TOKEN
+#   npx wrangler secret put TELEGRAM_PRIVATE_CHAT_ID
+#   npx wrangler secret put REPORT_SECRET

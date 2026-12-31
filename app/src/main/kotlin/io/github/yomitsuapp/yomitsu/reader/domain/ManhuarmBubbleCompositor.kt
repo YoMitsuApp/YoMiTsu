@@ -16,12 +16,15 @@ import io.github.yomitsuapp.parsers.site.madara.en.BubbleOverlayBox
 import io.github.yomitsuapp.parsers.site.madara.en.ManhuarmOverlayCache
 import io.github.yomitsuapp.parsers.site.madara.en.ManhuarmOverlayParser
 import io.github.yomitsuapp.parsers.util.await
+import io.github.yomitsuapp.yomitsu.core.cache.SessionTempCacheManager
 import io.github.yomitsuapp.yomitsu.core.network.CommonHeaders
 import io.github.yomitsuapp.yomitsu.core.network.cookies.CookieSyncHelper
 import io.github.yomitsuapp.yomitsu.core.network.cookies.MutableCookieJar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -38,20 +41,38 @@ import kotlin.math.roundToInt
  * Composites translated speech-bubble text back onto OCR-cleaned blank bubbles served by
  * `cdn.manhuarmtl.com` for `MANHUARM` chapters.
  *
- * Uses shared [ManhuarmOverlayCache] keyed by canonical image URL (query/CDN host stripped) AND
- * `(chapterUrl, pageIndex)` / filename fallbacks, and caches composited PNG bytes with `.ocr_done`.
+ * - Uses shared [ManhuarmOverlayCache] keyed by canonical image URL (host/query/fragment stripped)
+ *   AND `(chapterUrl, pageIndex)` / filename fallbacks.
+ * - Preserves a `.ocr_raw` backup of the downloaded image so changing any control inside the
+ *   Manhuarm-only floating gear (`⚙️`) drawer re-renders live without re-downloading images.
+ * - Bounds concurrent bitmap compositing with `Semaphore(3)` to eliminate UI lag.
  */
 @Singleton
 class ManhuarmBubbleCompositor @Inject constructor(
 	private val webViewOcrFetcher: ManhuarmWebViewOcrFetcher,
 	private val cookieJar: MutableCookieJar,
+	private val stylePrefs: ManhuarmStylePrefs,
+	private val sessionTempCache: SessionTempCacheManager,
 ) {
-
 	private val fetchMutex = Mutex()
+	private val compositeSemaphore = Semaphore(3)
 	private val emptyChaptersCooldownMs = ConcurrentHashMap<String, Long>()
+	private val touchedFiles = ConcurrentHashMap.newKeySet<String>()
 
-	fun isComposited(file: File): Boolean =
-		File(file.parentFile, "${file.name}.ocr_done").exists()
+	fun isComposited(file: File): Boolean {
+		val marker = File(file.parentFile, "${file.name}.ocr_done")
+		if (!marker.exists()) return false
+		val expectedSig = currentStyleSignature()
+		return runCatching { marker.readText().trim() == expectedSig }.getOrDefault(false)
+	}
+
+	fun clearCompositedCache() {
+		sessionTempCache.clearCompositedPrefix("manhuarm_ocr_")
+		touchedFiles.forEach { path ->
+			runCatching { File("$path.ocr_done").delete() }
+		}
+		touchedFiles.clear()
+	}
 
 	suspend fun compositeIfNeeded(
 		page: MangaPage,
@@ -61,7 +82,12 @@ class ManhuarmBubbleCompositor @Inject constructor(
 	): Boolean = withContext(Dispatchers.IO) {
 		if (!ManhuarmOverlayParser.isManhuarmUrlOrSource(page.source.name, pageUrl)) return@withContext false
 		val marker = File(downloadedFile.parentFile, "${downloadedFile.name}.ocr_done")
-		if (marker.exists()) return@withContext true
+		val rawBackup = File(downloadedFile.parentFile, "${downloadedFile.name}.ocr_raw")
+		val styleSig = currentStyleSignature()
+		if (marker.exists() && runCatching { marker.readText().trim() == styleSig }.getOrDefault(false)) {
+			return@withContext true
+		}
+
 		val fragment = pageUrl.substringAfter('#', "")
 		if (fragment.isEmpty() || !fragment.contains("ym_ocr_ch=")) return@withContext false
 
@@ -75,29 +101,42 @@ class ManhuarmBubbleCompositor @Inject constructor(
 		val pageBoxes = resolveBoxesForPage(chapterUrl, cleanImageUrl, pageIndex, fileName, okHttp)
 		if (pageBoxes.isEmpty()) return@withContext false
 
-		val sourceBitmap = BitmapFactory.decodeFile(downloadedFile.absolutePath) ?: return@withContext false
-		val mutable = if (sourceBitmap.isMutable) {
-			sourceBitmap
-		} else {
-			sourceBitmap.copy(Bitmap.Config.ARGB_8888, true).also { sourceBitmap.recycle() }
-		}
-		try {
-			drawBubbles(mutable, pageBoxes)
-			val temp = File(downloadedFile.parentFile, "${downloadedFile.name}.ocr.tmp")
-			FileOutputStream(temp).use { out ->
-				mutable.compress(Bitmap.CompressFormat.PNG, 100, out)
+		compositeSemaphore.withPermit {
+			// Save unmodified original bytes once so live gear-drawer re-renders never re-download images.
+			if (!rawBackup.exists() && downloadedFile.exists()) {
+				runCatching { downloadedFile.copyTo(rawBackup, overwrite = true) }
 			}
-			if (temp.length() > 0L) {
-				temp.renameTo(downloadedFile)
-				runCatching { marker.writeText("1") }
-				true
+			val decodeTarget = if (rawBackup.exists() && rawBackup.length() > 0L) rawBackup else downloadedFile
+			val sourceBitmap = BitmapFactory.decodeFile(decodeTarget.absolutePath) ?: return@withPermit false
+			val mutable = if (sourceBitmap.isMutable) {
+				sourceBitmap
 			} else {
-				temp.delete()
-				false
+				sourceBitmap.copy(Bitmap.Config.ARGB_8888, true).also { sourceBitmap.recycle() }
 			}
-		} finally {
-			mutable.recycle()
+			try {
+				drawBubbles(mutable, pageBoxes, stylePrefs.style.value)
+				val temp = File(downloadedFile.parentFile, "${downloadedFile.name}.ocr.tmp")
+				FileOutputStream(temp).use { out ->
+					mutable.compress(Bitmap.CompressFormat.PNG, 100, out)
+				}
+				if (temp.length() > 0L) {
+					temp.renameTo(downloadedFile)
+					runCatching { marker.writeText(styleSig) }
+					touchedFiles += downloadedFile.absolutePath
+					true
+				} else {
+					temp.delete()
+					false
+				}
+			} finally {
+				mutable.recycle()
+			}
 		}
+	}
+
+	private fun currentStyleSignature(): String {
+		val s = stylePrefs.style.value
+		return "${s.textSizePercent}|${s.originalStyleEnabled}|${s.fontId}|${s.textColorHex}|${s.outlineColorHex}|${s.textCase.name}"
 	}
 
 	private suspend fun resolveBoxesForPage(
@@ -110,7 +149,7 @@ class ManhuarmBubbleCompositor @Inject constructor(
 		ManhuarmOverlayCache.get(chapterUrl, imageUrl, pageIndex, fileName)
 			.takeIf { it.isNotEmpty() }?.let { return it }
 
-		fetchMutex.withLock {
+		return fetchMutex.withLock {
 			ManhuarmOverlayCache.get(chapterUrl, imageUrl, pageIndex, fileName)
 				.takeIf { it.isNotEmpty() }?.let { return@withLock it }
 
@@ -130,7 +169,7 @@ class ManhuarmBubbleCompositor @Inject constructor(
 				emptyChaptersCooldownMs[chKey] = System.currentTimeMillis()
 			}
 			ManhuarmOverlayCache.get(chapterUrl, imageUrl, pageIndex, fileName)
-		}.let { return it }
+		}
 	}
 
 	private suspend fun fetchChapterOcrMap(
@@ -154,13 +193,22 @@ class ManhuarmBubbleCompositor @Inject constructor(
 		ManhuarmOverlayParser.parseChapterOcrMap(html)
 	}.getOrDefault(emptyMap())
 
-	private fun drawBubbles(bitmap: Bitmap, boxes: List<BubbleOverlayBox>) {
+	private fun drawBubbles(bitmap: Bitmap, boxes: List<BubbleOverlayBox>, readerStyle: ManhuarmReaderStyle) {
 		val canvas = Canvas(bitmap)
 		val bw = bitmap.width.toFloat()
 		val bh = bitmap.height.toFloat()
+		val sizeFactor = readerStyle.textSizePercent / 100f
+		val userFill = parseColorOrDefault(readerStyle.textColorHex, Color.rgb(14, 14, 14))
+		val userOutline = parseColorOrDefault(readerStyle.outlineColorHex, Color.WHITE)
+
 		for (box in boxes) {
-			val text = box.text.trim()
-			if (text.isEmpty()) continue
+			val rawText = box.text.trim()
+			if (rawText.isEmpty()) continue
+			val transformed = when {
+				readerStyle.originalStyleEnabled && box.textTransform.equals("uppercase", ignoreCase = true) -> rawText.uppercase()
+				readerStyle.originalStyleEnabled && box.textTransform.equals("lowercase", ignoreCase = true) -> rawText.lowercase()
+				else -> ManhuarmStylePrefs.applyCase(rawText, readerStyle.textCase)
+			}
 
 			val scaleX = if (box.normalized) bw else if (box.pageWidth > 0f) bw / box.pageWidth else 1f
 			val scaleY = if (box.normalized) bh else if (box.pageHeight > 0f) bh / box.pageHeight else scaleX
@@ -173,25 +221,45 @@ class ManhuarmBubbleCompositor @Inject constructor(
 			val drawTop = topY.coerceIn(4f, max(4f, bh - rectHeight - 4f))
 
 			val targetWidthPx = max(24, rectWidth.roundToInt())
-			val preferredSize = ((box.fontSize ?: (rectHeight * 0.28f)) * scaleX)
+			val sfxScale = if (readerStyle.originalStyleEnabled) box.fontScale.coerceIn(0.85f, 1.8f) else 1.0f
+			val basePref = ((box.fontSize ?: (rectHeight * 0.28f)) * scaleX)
 				.coerceIn(12f, max(16f, min(bw * 0.06f, 64f)))
+			val preferredSize = (basePref * sizeFactor * sfxScale).coerceIn(10f, max(20f, bw * 0.11f))
+
+			val useBold = if (readerStyle.originalStyleEnabled) {
+				box.isSign || box.fontWeight?.lowercase()?.let { it == "bold" || (it.toIntOrNull() ?: 0) >= 600 } == true
+			} else true
+			val useItalic = readerStyle.originalStyleEnabled && box.fontStyle.equals("italic", ignoreCase = true)
+			val tf = stylePrefs.resolveTypeface(readerStyle.fontId, bold = useBold, italic = useItalic)
+
+			val fillColor = if (readerStyle.originalStyleEnabled && !box.fillColor.isNullOrBlank()) {
+				parseColorOrDefault(box.fillColor, userFill)
+			} else userFill
+			val outlineColor = if (readerStyle.originalStyleEnabled && !box.outlineColor.isNullOrBlank()) {
+				parseColorOrDefault(box.outlineColor, userOutline)
+			} else userOutline
 
 			val fillPaint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
-				color = parseColorOrDefault(box.fillColor, Color.rgb(14, 14, 14))
-				typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+				color = fillColor
+				typeface = tf
 				style = Paint.Style.FILL
 			}
 			val strokePaint = TextPaint(fillPaint).apply {
-				color = parseColorOrDefault(box.outlineColor, Color.WHITE)
+				color = outlineColor
 				style = Paint.Style.STROKE
 				strokeJoin = Paint.Join.ROUND
 				strokeCap = Paint.Cap.ROUND
 			}
 
-			val layout = fitTextLayout(text, fillPaint, targetWidthPx, rectHeight, preferredSize)
+			val layout = if (readerStyle.textSizePercent > 100) {
+				fillPaint.textSize = preferredSize
+				buildLayout(transformed, fillPaint, targetWidthPx)
+			} else {
+				fitTextLayout(transformed, fillPaint, targetWidthPx, rectHeight, preferredSize)
+			}
 			strokePaint.textSize = fillPaint.textSize
 			strokePaint.strokeWidth = max(2.2f, fillPaint.textSize * if (box.isSign) 0.16f else 0.13f)
-			val strokeLayout = buildLayout(text, strokePaint, targetWidthPx)
+			val strokeLayout = buildLayout(transformed, strokePaint, targetWidthPx)
 
 			val offsetY = drawTop + ((rectHeight - layout.height) * 0.5f).coerceAtLeast(0f)
 			if (!box.bgColor.isNullOrBlank()) {
@@ -260,10 +328,6 @@ class ManhuarmBubbleCompositor @Inject constructor(
 		internal fun parseFragmentParams(fragment: String): Map<String, String> =
 			ManhuarmOverlayParser.parseFragmentParams(fragment)
 
-		/**
-		 * Delegates to pure-JVM [ManhuarmOverlayParser] so Android and Desktop share identical
-		 * DOM/CSS/%/JSON overlay parsing rules.
-		 */
 		fun parseChapterOcrMap(html: String): Map<String, List<BubbleOverlayBox>> =
 			ManhuarmOverlayParser.parseChapterOcrMap(html)
 	}

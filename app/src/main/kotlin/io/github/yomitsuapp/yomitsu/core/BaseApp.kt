@@ -22,12 +22,15 @@ import org.conscrypt.Conscrypt
 import io.github.yomitsuapp.yomitsu.BuildConfig
 import io.github.yomitsuapp.yomitsu.R
 import io.github.yomitsuapp.yomitsu.sourcescore.domain.DismissalConsent
+import io.github.yomitsuapp.yomitsu.core.cache.SessionTempCacheManager
 import io.github.yomitsuapp.yomitsu.core.db.MangaDatabase
+import io.github.yomitsuapp.yomitsu.core.health.SourceHealthRegistryStore
 import io.github.yomitsuapp.yomitsu.core.os.AppValidator
 import io.github.yomitsuapp.yomitsu.core.os.RomCompat
 import io.github.yomitsuapp.yomitsu.core.parser.bundle.ParsersUpdater
 import io.github.yomitsuapp.yomitsu.core.parser.registry.RemoteRegistrySyncManager
 import io.github.yomitsuapp.yomitsu.core.prefs.AppSettings
+import io.github.yomitsuapp.yomitsu.core.telemetry.InstallTelemetryManager
 import io.github.yomitsuapp.yomitsu.core.ui.CrashReportActivity
 import io.github.yomitsuapp.yomitsu.core.startup.SplashBitmapCache
 import io.github.yomitsuapp.yomitsu.core.startup.StartupAnimationCatalog
@@ -80,6 +83,15 @@ open class BaseApp : Application(), Configuration.Provider {
 	lateinit var customWebsiteManagerProvider: Provider<io.github.yomitsuapp.yomitsu.customsource.CustomWebsiteManager>
 
 	@Inject
+	lateinit var installTelemetryManagerProvider: Provider<InstallTelemetryManager>
+
+	@Inject
+	lateinit var sourceHealthRegistryStoreProvider: Provider<SourceHealthRegistryStore>
+
+	@Inject
+	lateinit var sessionTempCacheManagerProvider: Provider<SessionTempCacheManager>
+
+	@Inject
 	lateinit var startupAnimationPrefs: StartupAnimationPrefs
 
 	@Inject
@@ -128,6 +140,13 @@ open class BaseApp : Application(), Configuration.Provider {
 		}
 		processLifecycleScope.launch(Dispatchers.IO) {
 			runCatching {
+				sourceHealthRegistryStoreProvider.get().ensureLoaded()
+				sourceHealthRegistryStoreProvider.get().syncRemoteManifest(force = false)
+			}
+			runCatching {
+				installTelemetryManagerProvider.get().reportOnLaunch()
+			}
+			runCatching {
 				customWebsiteManagerProvider.get().ensureLoaded()
 			}
 			runCatching {
@@ -136,6 +155,12 @@ open class BaseApp : Application(), Configuration.Provider {
 				kotlinx.coroutines.delay(1_500L)
 				manager.syncAllNow()
 			}
+		}
+		runCatching {
+			sessionTempCacheManagerProvider.get().registerLifecycle()
+		}
+		runCatching {
+			SourceHealthRegistryStore.schedulePeriodic(this)
 		}
 		workScheduleManager.init()
 		dismissalConsent.start()

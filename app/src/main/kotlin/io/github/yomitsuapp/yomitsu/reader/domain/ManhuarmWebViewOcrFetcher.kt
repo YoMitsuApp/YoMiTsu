@@ -3,7 +3,6 @@ package io.github.yomitsuapp.yomitsu.reader.domain
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
-import android.os.Build
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.WebResourceError
@@ -20,6 +19,8 @@ import io.github.yomitsuapp.yomitsu.core.network.cookies.MutableCookieJar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
@@ -30,162 +31,182 @@ import javax.inject.Singleton
 import kotlin.coroutines.resume
 
 /**
- * Offscreen WebView fallback for `manhuarm.com` chapters whose speech-bubble overlays
- * (`#ocr-global-overlay-container .manga-ocr-button-overlay`) are populated client-side via JS/CSS
- * rather than being present in the raw HTTP HTML response.
+ * Reusable warm-pool offscreen WebView overlay extractor for `manhuarm.com` / `manhuarmmtl.com`.
  *
- * Uses the app's shared Android [CookieManager] so Cloudflare clearance cookies earned during
- * verification automatically unlock the chapter page.
+ * - Eliminates cold WebView spin-up by reusing a single warm pooled instance across chapters.
+ * - Replaces fixed sleeps with a JS `MutationObserver` + `requestAnimationFrame` callback that
+ *   resolves immediately when overlays populate (`~200–400ms` typical, `2.5s` initial max timeout).
+ * - Progressively scrolls all chapter images before extracting rects + inline styles (`fontWeight`,
+ *   `fontStyle`, `textTransform`, `fontScale`, `bgColor`, `color`, `outline`).
+ * - Strictly passive read-only inspection: aborts immediately on CAPTCHA/Cloudflare gates.
  */
 @Singleton
 class ManhuarmWebViewOcrFetcher @Inject constructor(
 	@ApplicationContext private val context: Context,
 	private val cookieJar: MutableCookieJar,
 ) {
+	private val poolMutex = Mutex()
+	private var warmWebView: WebView? = null
 
 	@SuppressLint("SetJavaScriptEnabled")
 	suspend fun fetchRenderedOcrMap(
 		chapterUrl: String,
-		maxWaitMs: Long = 14_000L,
-	): Map<String, List<BubbleOverlayBox>> = withContext(Dispatchers.Main) {
-		var webView: WebView? = null
-		try {
-			CookieManager.getInstance().setAcceptCookie(true)
-			CookieSyncHelper.flushForUrl(chapterUrl, cookieJar)
-			val wv = WebView(context).apply {
-				setBackgroundColor(Color.TRANSPARENT)
-				settings.apply {
-					javaScriptEnabled = true
-					domStorageEnabled = true
-					loadsImagesAutomatically = true
-					blockNetworkImage = false
-					cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK
-					useWideViewPort = true
-					loadWithOverviewMode = true
-					mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-				}
-				// Lay out to a canonical 940px chapter width so client-side CSS coordinates line up.
-				measure(
-					View.MeasureSpec.makeMeasureSpec(CANONICAL_WIDTH_PX, View.MeasureSpec.EXACTLY),
-					View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.EXACTLY),
-				)
-				layout(0, 0, CANONICAL_WIDTH_PX, 2400)
-			}
-			webView = wv
+		maxScrollMs: Long = 10_000L,
+	): Map<String, List<BubbleOverlayBox>> = poolMutex.withLock {
+		withContext(Dispatchers.Main) {
+			try {
+				CookieManager.getInstance().setAcceptCookie(true)
+				CookieSyncHelper.flushForUrl(chapterUrl, cookieJar)
+				val wv = obtainWarmWebView()
 
-			val pageLoaded = withTimeoutOrNull(8_000L) {
-				suspendCancellableCoroutine { cont ->
-					var resumed = false
-					fun finish(ok: Boolean) {
-						if (!resumed && cont.isActive) {
-							resumed = true
-							cont.resume(ok)
-						}
-					}
-					wv.webViewClient = object : WebViewClient() {
-						override fun shouldInterceptRequest(
-							view: WebView?,
-							request: WebResourceRequest?,
-						): WebResourceResponse? {
-							val reqUrl = request?.url?.toString()?.lowercase().orEmpty()
-							if (reqUrl.contains("doubleclick") || reqUrl.contains("googlesyndication") || reqUrl.contains("analytics") || reqUrl.contains("popads")) {
-								return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
-							}
-							return super.shouldInterceptRequest(view, request)
-						}
-
-						override fun onPageFinished(view: WebView?, url: String?) {
-							CookieSyncHelper.flushForUrl(url ?: chapterUrl, cookieJar)
-							finish(true)
-						}
-
-						override fun onReceivedError(
-							view: WebView?,
-							request: WebResourceRequest?,
-							error: WebResourceError?,
-						) {
-							if (request?.isForMainFrame == true) {
-								finish(false)
+				val pageLoaded = withTimeoutOrNull(7_000L) {
+					suspendCancellableCoroutine { cont ->
+						var resumed = false
+						fun finish(ok: Boolean) {
+							if (!resumed && cont.isActive) {
+								resumed = true
+								cont.resume(ok)
 							}
 						}
+						wv.webViewClient = object : WebViewClient() {
+							override fun shouldInterceptRequest(
+								view: WebView?,
+								request: WebResourceRequest?,
+							): WebResourceResponse? {
+								val reqUrl = request?.url?.toString()?.lowercase().orEmpty()
+								if (reqUrl.contains("doubleclick") || reqUrl.contains("googlesyndication") || reqUrl.contains("analytics") || reqUrl.contains("popads")) {
+									return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+								}
+								return super.shouldInterceptRequest(view, request)
+							}
+
+							override fun onPageFinished(view: WebView?, url: String?) {
+								CookieSyncHelper.flushForUrl(url ?: chapterUrl, cookieJar)
+								finish(true)
+							}
+
+							override fun onReceivedError(
+								view: WebView?,
+								request: WebResourceRequest?,
+								error: WebResourceError?,
+							) {
+								if (request?.isForMainFrame == true) finish(false)
+							}
+						}
+						wv.loadUrl(chapterUrl, mapOf("Referer" to "https://manhuarm.com/"))
 					}
-					wv.loadUrl(chapterUrl, mapOf("Referer" to "https://manhuarm.com/"))
-				}
-			} ?: false
+				} ?: false
+				if (!pageLoaded) return@withContext emptyMap()
 
-			if (!pageLoaded) return@withContext emptyMap()
-
-			val accumulated = LinkedHashMap<String, MutableList<BubbleOverlayBox>>()
-			val seenBubbleIds = HashSet<String>()
-
-			// Step 1: Wait up to 4 seconds after onPageFinished for JS-injected overlays (abort on challenge).
-			val initialDeadline = System.currentTimeMillis() + INITIAL_OVERLAY_WAIT_MS
-			while (System.currentTimeMillis() < initialDeadline) {
 				val challenge = evaluateSimpleString(wv, CHALLENGE_CHECK_JS)
 				if (challenge == "CHALLENGE") return@withContext emptyMap()
-				val payload = evaluateExtractionScript(wv)
-				if (!payload.isNullOrBlank()) {
-					mergeJsExtractionPayload(chapterUrl, payload, accumulated, seenBubbleIds)
-					if (accumulated.isNotEmpty()) break
-				}
-				delay(400L)
-			}
 
-			// Step 2: Step-scroll the full chapter so lazy overlays hydrate on every page.
-			val start = System.currentTimeMillis()
-			var scrollStep = 0
-			while (System.currentTimeMillis() - start < maxWaitMs) {
-				val scrollY = scrollStep * 1400
-				val scrollHeight = evaluateSimpleNumber(
-					wv,
-					"Math.max(document.body ? document.body.scrollHeight : 0, document.documentElement ? document.documentElement.scrollHeight : 0)",
-				)
-				evaluateSimpleNumber(wv, "window.scrollTo(0, $scrollY); 1")
-				delay(360L)
-				val payload = evaluateExtractionScript(wv)
-				if (!payload.isNullOrBlank()) {
-					mergeJsExtractionPayload(chapterUrl, payload, accumulated, seenBubbleIds)
+				// Event-driven MutationObserver + requestAnimationFrame wait (~200-400ms typical, 2.5s max).
+				withTimeoutOrNull(2_700L) {
+					awaitOverlaysViaObserver(wv)
 				}
-				if (scrollHeight > 0 && scrollY >= scrollHeight && scrollStep >= 2) {
-					// One final settle read after reaching the bottom
-					delay(450L)
+
+				val accumulated = LinkedHashMap<String, MutableList<BubbleOverlayBox>>()
+				val seenBubbleIds = HashSet<String>()
+
+				// Extract initial viewport overlays immediately, then progressively scroll to capture lazy lower bubbles.
+				evaluateExtractionScript(wv)?.takeIf { it.isNotBlank() }?.let {
+					mergeJsExtractionPayload(chapterUrl, it, accumulated, seenBubbleIds)
+				}
+
+				val scrollStart = System.currentTimeMillis()
+				var scrollStep = 1
+				while (System.currentTimeMillis() - scrollStart < maxScrollMs && scrollStep <= 22) {
+					val scrollHeight = evaluateSimpleNumber(
+						wv,
+						"Math.max(document.body ? document.body.scrollHeight : 0, document.documentElement ? document.documentElement.scrollHeight : 0)",
+					)
+					val scrollY = scrollStep * 1500
+					evaluateSimpleNumber(wv, "window.scrollTo(0, $scrollY); 1")
+					delay(180L)
 					evaluateExtractionScript(wv)?.takeIf { it.isNotBlank() }?.let {
 						mergeJsExtractionPayload(chapterUrl, it, accumulated, seenBubbleIds)
 					}
-					break
+					if (scrollHeight > 0 && scrollY >= scrollHeight) {
+						break
+					}
+					scrollStep++
 				}
-				scrollStep++
-				if (scrollStep >= 20) break
-			}
-			if (accumulated.isNotEmpty()) {
-				ManhuarmOverlayCache.putChapterMap(chapterUrl, accumulated)
-			}
-			CookieSyncHelper.flushForUrl(wv.url ?: chapterUrl, cookieJar)
-			accumulated
-		} catch (_: Throwable) {
-			emptyMap()
-		} finally {
-			runCatching {
-				webView?.stopLoading()
-				webView?.webViewClient = WebViewClient()
-				webView?.loadUrl("about:blank")
-				webView?.destroy()
+
+				if (accumulated.isNotEmpty()) {
+					ManhuarmOverlayCache.putChapterMap(chapterUrl, accumulated)
+				}
+				CookieSyncHelper.flushForUrl(wv.url ?: chapterUrl, cookieJar)
+				// Park warm WebView cleanly without destroying it so next chapter skips cold spin-up.
+				runCatching {
+					wv.stopLoading()
+					wv.loadUrl("about:blank")
+				}
+				accumulated
+			} catch (_: Throwable) {
+				releaseWarmWebView()
+				emptyMap()
 			}
 		}
 	}
 
-	private suspend fun evaluateSimpleString(wv: WebView, script: String): String? =
-		suspendCancellableCoroutine { cont ->
-			wv.evaluateJavascript(script) { raw ->
-				if (cont.isActive) cont.resume(decodeJsString(raw))
+	@SuppressLint("SetJavaScriptEnabled")
+	private fun obtainWarmWebView(): WebView {
+		warmWebView?.let { return it }
+		return WebView(context).apply {
+			setBackgroundColor(Color.TRANSPARENT)
+			settings.apply {
+				javaScriptEnabled = true
+				domStorageEnabled = true
+				loadsImagesAutomatically = true
+				blockNetworkImage = false
+				cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK
+				useWideViewPort = true
+				loadWithOverviewMode = true
+				mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
 			}
+			measure(
+				View.MeasureSpec.makeMeasureSpec(CANONICAL_WIDTH_PX, View.MeasureSpec.EXACTLY),
+				View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.EXACTLY),
+			)
+			layout(0, 0, CANONICAL_WIDTH_PX, 2400)
+		}.also { warmWebView = it }
+	}
+
+	fun releaseWarmWebView() {
+		runCatching {
+			warmWebView?.stopLoading()
+			warmWebView?.webViewClient = WebViewClient()
+			warmWebView?.loadUrl("about:blank")
+			warmWebView?.destroy()
 		}
+		warmWebView = null
+	}
+
+	private suspend fun awaitOverlaysViaObserver(wv: WebView): Boolean {
+		// Install MutationObserver once; poll its lightweight boolean flag across frames.
+		evaluateSimpleString(wv, INSTALL_OBSERVER_JS)
+		val deadline = System.currentTimeMillis() + OBSERVER_TIMEOUT_MS
+		while (System.currentTimeMillis() < deadline) {
+			val flag = evaluateSimpleString(wv, "window.__ymOcrReady ? '1' : '0'")
+			if (flag == "1") return true
+			delay(120L)
+		}
+		return false
+	}
 
 	private suspend fun evaluateSimpleNumber(wv: WebView, script: String): Int =
 		suspendCancellableCoroutine { cont ->
 			wv.evaluateJavascript("(function(){ return $script; })();") { raw ->
 				val parsed = raw?.trim()?.toDoubleOrNull()?.toInt() ?: 0
 				if (cont.isActive) cont.resume(parsed)
+			}
+		}
+
+	private suspend fun evaluateSimpleString(wv: WebView, script: String): String? =
+		suspendCancellableCoroutine { cont ->
+			wv.evaluateJavascript(script) { raw ->
+				if (cont.isActive) cont.resume(decodeJsString(raw))
 			}
 		}
 
@@ -243,6 +264,10 @@ class ManhuarmWebViewOcrFetcher @Inject constructor(
 				fontSize = o.optDouble("fontSize", Double.NaN).toFloat().takeIf { !it.isNaN() && it > 0f },
 				isSign = o.optBoolean("isSign", false),
 				bgColor = o.optString("bgColor").ifBlank { null },
+				fontWeight = o.optString("fontWeight").ifBlank { null },
+				fontStyle = o.optString("fontStyle").ifBlank { null },
+				textTransform = o.optString("textTransform").ifBlank { null },
+				fontScale = o.optDouble("fontScale", 1.0).toFloat().takeIf { !it.isNaN() && it > 0f } ?: 1.0f,
 			)
 			if (key.isNotEmpty()) out.getOrPut(key) { ArrayList() }.add(box)
 			if (imageUrl.isNotEmpty()) out.getOrPut(imageUrl) { ArrayList() }.add(box)
@@ -261,7 +286,7 @@ class ManhuarmWebViewOcrFetcher @Inject constructor(
 
 	companion object {
 		private const val CANONICAL_WIDTH_PX = 940
-		private const val INITIAL_OVERLAY_WAIT_MS = 4_000L
+		private const val OBSERVER_TIMEOUT_MS = 2_500L
 
 		private val CHALLENGE_CHECK_JS = """
 			(function() {
@@ -270,6 +295,31 @@ class ManhuarmWebViewOcrFetcher @Inject constructor(
 					return 'CHALLENGE';
 				}
 				return 'OK';
+			})();
+		""".trimIndent()
+
+		private val INSTALL_OBSERVER_JS = """
+			(function() {
+				var sel = '.manga-ocr-button-overlay, #ocr-global-overlay-container [data-text], .ocr-overlay [style*="top"], .bubble-overlay [style*="top"], [data-ocr-text], [data-bubble-text]';
+				window.__ymOcrReady = document.querySelectorAll(sel).length > 0;
+				if (window.__ymOcrReady) return '1';
+				try {
+					var obs = new MutationObserver(function() {
+						if (document.querySelectorAll(sel).length > 0) {
+							window.__ymOcrReady = true;
+							obs.disconnect();
+						}
+					});
+					obs.observe(document.documentElement || document.body, { childList: true, subtree: true });
+					requestAnimationFrame(function() {
+						if (document.querySelectorAll(sel).length > 0) {
+							window.__ymOcrReady = true;
+							obs.disconnect();
+						}
+					});
+					setTimeout(function() { obs.disconnect(); }, 2500);
+				} catch (e) {}
+				return '0';
 			})();
 		""".trimIndent()
 
@@ -312,7 +362,6 @@ class ManhuarmWebViewOcrFetcher @Inject constructor(
 					var cs = window.getComputedStyle ? window.getComputedStyle(el) : {};
 					var st = el.style || {};
 
-					// Match overlay node against intersecting chapter <img> bounding rect first (handles floating sibling containers).
 					var matched = null;
 					var bestOverlap = 0;
 					for (var j = 0; j < imgMeta.length; j++) {
@@ -328,7 +377,7 @@ class ManhuarmWebViewOcrFetcher @Inject constructor(
 					}
 					if (!matched) {
 						var parentImg = el.parentElement ? el.parentElement.querySelector('img') : null;
-						var idHint = (el.id || '') + ' ' + (el.getAttribute('data-page') || '') + ' ' + (el.getAttribute('data-image') || '') + ' ' + (parentImg ? (parentImg.currentSrc || parentImg.src || '') : '');
+						var idHint = (el.id || '') + ' ' + (el.getAttribute('data-page') || '') + ' ' + (el.getAttribute('data-image') || '') + ' ' + (parentImg ? (parentImg.currentSrc || parentImg.getAttribute('data-src') || parentImg.src || '') : '');
 						var fm = idHint.match(/(\d{1,5}[._](?:webp|png|jpe?g|avif))/i);
 						if (fm) {
 							var hintKey = fm[1].toLowerCase();
@@ -341,23 +390,24 @@ class ManhuarmWebViewOcrFetcher @Inject constructor(
 					var bgColor = (el.getAttribute('data-bg') || cs.backgroundColor || '').trim();
 					if (bgColor === 'rgba(0, 0, 0, 0)' || bgColor === 'transparent') bgColor = '';
 					var fillColor = (el.getAttribute('data-fill') || cs.color || '').trim();
+					var fontWeight = (el.getAttribute('data-weight') || cs.fontWeight || '').trim();
+					var fontStyle = (el.getAttribute('data-style') || cs.fontStyle || '').trim();
+					var textTransform = (el.getAttribute('data-transform') || cs.textTransform || '').trim();
+					var isSign = (el.getAttribute('data-kind') || '').toLowerCase() === 'sign';
+					var fontScale = parseFloat(el.getAttribute('data-font-scale')) || (isSign ? 1.15 : 1.0);
 					var fs = parseFloat(el.getAttribute('data-base-font-size')) || parseFloat(st.fontSize) || parseFloat(cs.fontSize) || 0;
 
 					if (matched && matched.rect.width > 20 && matched.rect.height > 20 && er.width > 0 && er.height > 0) {
-						var relLeft = Math.max(0, Math.min(0.98, (eAbsLeft - matched.absLeft) / matched.rect.width));
-						var relTop = Math.max(0, Math.min(0.98, (eAbsTop - matched.absTop) / matched.rect.height));
-						var relW = Math.max(0.05, Math.min(0.96, er.width / matched.rect.width));
-						var relH = Math.max(0.02, Math.min(0.90, er.height / matched.rect.height));
 						out.push({
 							id: el.id || ((matched.key || matched.idx) + '-' + i),
 							key: matched.key || '',
 							imageUrl: matched.src || '',
 							pageIndex: matched.idx,
 							text: txt,
-							left: relLeft,
-							top: relTop,
-							width: relW,
-							height: relH,
+							left: Math.max(0, Math.min(0.98, (eAbsLeft - matched.absLeft) / matched.rect.width)),
+							top: Math.max(0, Math.min(0.98, (eAbsTop - matched.absTop) / matched.rect.height)),
+							width: Math.max(0.05, Math.min(0.96, er.width / matched.rect.width)),
+							height: Math.max(0.02, Math.min(0.90, er.height / matched.rect.height)),
 							pageWidth: matched.rect.width,
 							pageHeight: matched.rect.height,
 							normalized: true,
@@ -365,15 +415,18 @@ class ManhuarmWebViewOcrFetcher @Inject constructor(
 							fill: fillColor,
 							outline: el.getAttribute('data-outline') || '',
 							bgColor: bgColor,
+							fontWeight: fontWeight,
+							fontStyle: fontStyle,
+							textTransform: textTransform,
+							fontScale: fontScale,
 							fontSize: fs > 0 ? (fs / matched.rect.width) : null,
-							isSign: (el.getAttribute('data-kind') || '').toLowerCase() === 'sign'
+							isSign: isSign
 						});
 						continue;
 					}
 
-					// Fallback for explicit inline style %/px overlays when layout rect isn't ready
 					var pImg = el.parentElement ? el.parentElement.querySelector('img') : null;
-					var rawId = (el.id || '') + ' ' + (el.getAttribute('data-page') || '') + ' ' + (el.getAttribute('data-image') || '') + ' ' + (pImg ? (pImg.currentSrc || pImg.src || '') : '');
+					var rawId = (el.id || '') + ' ' + (el.getAttribute('data-page') || '') + ' ' + (el.getAttribute('data-image') || '') + ' ' + (pImg ? (pImg.currentSrc || pImg.getAttribute('data-src') || pImg.src || '') : '');
 					var km = rawId.match(/(\d{1,5}[._](?:webp|png|jpe?g|avif))/i);
 					if (!km && !matched) continue;
 					var key = km ? km[1].toLowerCase() : (matched ? matched.key : '');
@@ -386,8 +439,6 @@ class ManhuarmWebViewOcrFetcher @Inject constructor(
 					var top = isPct ? (parseFloat(rawTop) / 100.0) : (parseFloat(rawTop) || 0);
 					var w = isPct ? ((rawW.indexOf('%') !== -1 ? parseFloat(rawW) : 22) / 100.0) : (parseFloat(el.getAttribute('data-box-width')) || parseFloat(rawW) || 0);
 					var h = isPct ? ((rawH.indexOf('%') !== -1 ? parseFloat(rawH) : 10) / 100.0) : (parseFloat(el.getAttribute('data-box-height')) || parseFloat(rawH) || 0);
-					var pw = parseFloat(el.getAttribute('data-page-width')) || 940;
-					var ph = parseFloat(el.getAttribute('data-page-height')) || 0;
 					if (w <= 0 || h <= 0) continue;
 					out.push({
 						id: el.id || (key + '-' + i),
@@ -399,15 +450,19 @@ class ManhuarmWebViewOcrFetcher @Inject constructor(
 						top: top,
 						width: w,
 						height: h,
-						pageWidth: pw,
-						pageHeight: ph,
+						pageWidth: parseFloat(el.getAttribute('data-page-width')) || 940,
+						pageHeight: parseFloat(el.getAttribute('data-page-height')) || 0,
 						normalized: isPct,
 						centerAligned: el.classList.contains('manga-ocr-button-overlay'),
 						fill: fillColor,
 						outline: el.getAttribute('data-outline') || '',
 						bgColor: bgColor,
+						fontWeight: fontWeight,
+						fontStyle: fontStyle,
+						textTransform: textTransform,
+						fontScale: fontScale,
 						fontSize: fs > 0 ? fs : null,
-						isSign: (el.getAttribute('data-kind') || '').toLowerCase() === 'sign'
+						isSign: isSign
 					});
 				}
 				return out.length > 0 ? JSON.stringify(out) : '';

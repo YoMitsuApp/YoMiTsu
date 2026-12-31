@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -319,6 +320,9 @@ fun YoMiTsuDesktopRoot(
 		if (!state.preloadLiveCatalog) return@LaunchedEffect
 		val beforeCached = ConfigurableSourceRegistryLoader.version
 		withContext(Dispatchers.IO) {
+			io.github.yomitsuapp.desktop.parsers.DesktopSourceHealthStore.ensureLoaded()
+			io.github.yomitsuapp.desktop.parsers.DesktopSourceHealthStore.syncRemoteManifest(force = false)
+			io.github.yomitsuapp.desktop.telemetry.DesktopInstallTelemetryManager.reportOnLaunch(state.activeWorld.shortLabel)
 			state.customWebsiteManager.ensureLoaded()
 			state.registrySyncManager.loadCachedOnStartup()
 		}
@@ -1508,6 +1512,9 @@ private fun DesktopReaderView(
 	onToggleFullscreen: () -> Unit,
 ) {
 	val accent = Color(state.activeWorld.accentHex)
+	val isManhuarm = source.name.contains("MANHUARM", ignoreCase = true)
+	var showManhuarmGear by remember { mutableStateOf(false) }
+	val manhuarmStyle by io.github.yomitsuapp.desktop.parsers.DesktopManhuarmStylePrefs.style.collectAsState()
 	val page = state.readerPages.getOrNull(state.readerPageIndex)
 	val isVideo = state.activeWorld.isVideoWorld
 	var novelFontSize by remember { mutableIntStateOf(16) }
@@ -1559,6 +1566,14 @@ private fun DesktopReaderView(
 						Text("A+", color = YoMiTsuColors.TextPrimary, fontSize = 11.sp)
 					}
 				} else if (!isVideo) {
+					if (isManhuarm) {
+						OutlinedButton(
+							onClick = { showManhuarmGear = !showManhuarmGear },
+							contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+						) {
+							Text("⚙ Style", color = accent, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+						}
+					}
 					Text(
 						if (state.readerPages.isEmpty()) "0 / 0" else "${state.readerPageIndex + 1} / ${state.readerPages.size}",
 						fontSize = 12.sp,
@@ -1737,6 +1752,143 @@ private fun DesktopReaderView(
 					}
 				}
 			}
+			// Strictly Manhuarm-only floating gear drawer (never mounted on any other source).
+			if (isManhuarm && showManhuarmGear) {
+				var fontDropOpen by remember { mutableStateOf(false) }
+				val fontOpt = io.github.yomitsuapp.desktop.parsers.DesktopManhuarmStylePrefs.FONTS
+					.firstOrNull { it.id == manhuarmStyle.fontId }
+					?: io.github.yomitsuapp.desktop.parsers.DesktopManhuarmStylePrefs.FONTS.first()
+				Surface(
+					shape = RoundedCornerShape(16.dp),
+					color = Color(0xF5141221),
+					border = BorderStroke(1.dp, Color(0x44C4A7E7)),
+					shadowElevation = 18.dp,
+					modifier = Modifier
+						.align(Alignment.TopEnd)
+						.padding(16.dp)
+						.width(290.dp)
+						.heightIn(max = 560.dp),
+				) {
+					LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+						item {
+							Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+								Text("Manhuarm Reader", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+								Text("Close", color = Color(0xFFC4A7E7), fontSize = 11.5.sp, modifier = Modifier.clickable { showManhuarmGear = false })
+							}
+						}
+						item {
+							Text("Page Width • ${manhuarmStyle.pageWidthPercent}%", color = Color(0xFFEDE9FE), fontSize = 11.5.sp)
+							Slider(
+								value = manhuarmStyle.pageWidthPercent.toFloat(),
+								onValueChange = { v -> io.github.yomitsuapp.desktop.parsers.DesktopManhuarmStylePrefs.update { it.copy(pageWidthPercent = v.toInt()) } },
+								valueRange = 10f..200f,
+							)
+						}
+						item {
+							Text("Button Visibility", color = Color(0xFFEDE9FE), fontSize = 11.5.sp)
+							OutlinedButton(
+								onClick = {
+									val opts = io.github.yomitsuapp.desktop.parsers.DesktopManhuarmStylePrefs.BUTTON_VIS_OPTIONS
+									val next = opts[(opts.indexOf(manhuarmStyle.buttonVisibility) + 1) % opts.size]
+									io.github.yomitsuapp.desktop.parsers.DesktopManhuarmStylePrefs.update { it.copy(buttonVisibility = next) }
+								},
+								modifier = Modifier.fillMaxWidth(),
+							) { Text(manhuarmStyle.buttonVisibility, color = Color.White, fontSize = 11.5.sp) }
+						}
+						item {
+							Text("Auto Scroll • ${manhuarmStyle.autoScrollSpeedPxPerSec} px/s", color = Color(0xFFEDE9FE), fontSize = 11.5.sp)
+							Button(
+								onClick = { io.github.yomitsuapp.desktop.parsers.DesktopManhuarmStylePrefs.update { it.copy(autoScrollEnabled = !it.autoScrollEnabled) } },
+								modifier = Modifier.fillMaxWidth(),
+							) { Text(if (manhuarmStyle.autoScrollEnabled) "On" else "Off", fontSize = 11.5.sp) }
+							Slider(
+								value = manhuarmStyle.autoScrollSpeedPxPerSec.toFloat(),
+								onValueChange = { v -> io.github.yomitsuapp.desktop.parsers.DesktopManhuarmStylePrefs.update { it.copy(autoScrollSpeedPxPerSec = v.toInt()) } },
+								valueRange = 10f..200f,
+							)
+						}
+						item {
+							Text("Text Size • ${manhuarmStyle.textSizePercent}%", color = Color(0xFFEDE9FE), fontSize = 11.5.sp)
+							Slider(
+								value = manhuarmStyle.textSizePercent.toFloat(),
+								onValueChange = { v -> io.github.yomitsuapp.desktop.parsers.DesktopManhuarmStylePrefs.update { it.copy(textSizePercent = v.toInt()) } },
+								valueRange = 50f..200f,
+							)
+						}
+						item {
+							Text("Original Style", color = Color(0xFFEDE9FE), fontSize = 11.5.sp)
+							Button(
+								onClick = { io.github.yomitsuapp.desktop.parsers.DesktopManhuarmStylePrefs.update { it.copy(originalStyleEnabled = !it.originalStyleEnabled) } },
+								modifier = Modifier.fillMaxWidth(),
+							) { Text(if (manhuarmStyle.originalStyleEnabled) "On" else "Off", fontSize = 11.5.sp) }
+						}
+						item {
+							Text("Font (${io.github.yomitsuapp.desktop.parsers.DesktopManhuarmStylePrefs.FONTS.size})", color = Color(0xFFEDE9FE), fontSize = 11.5.sp)
+							Box {
+								OutlinedButton(onClick = { fontDropOpen = true }, modifier = Modifier.fillMaxWidth()) {
+									Text(fontOpt.displayName, color = Color.White, fontSize = 11.5.sp)
+								}
+								DropdownMenu(expanded = fontDropOpen, onDismissRequest = { fontDropOpen = false }) {
+									io.github.yomitsuapp.desktop.parsers.DesktopManhuarmStylePrefs.FONTS.forEach { opt ->
+										DropdownMenuItem(
+											text = { Text(opt.displayName) },
+											onClick = {
+												fontDropOpen = false
+												io.github.yomitsuapp.desktop.parsers.DesktopManhuarmStylePrefs.update { it.copy(fontId = opt.id) }
+											},
+										)
+									}
+								}
+							}
+						}
+						item {
+							Text("Text Color", color = Color(0xFFEDE9FE), fontSize = 11.5.sp)
+							Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+								io.github.yomitsuapp.desktop.parsers.DesktopManhuarmStylePrefs.TEXT_COLOR_SWATCHES.forEach { hex ->
+									val col = runCatching { Color(java.awt.Color.decode(hex).rgb or (0xFF shl 24)) }.getOrDefault(Color.White)
+									val sel = hex.equals(manhuarmStyle.textColorHex, ignoreCase = true)
+									Box(
+										modifier = Modifier
+											.size(22.dp)
+											.clip(CircleShape)
+											.background(col)
+											.border(if (sel) 2.dp else 1.dp, if (sel) Color(0xFF2CE6C8) else Color(0x66FFFFFF), CircleShape)
+											.clickable { io.github.yomitsuapp.desktop.parsers.DesktopManhuarmStylePrefs.update { it.copy(textColorHex = hex) } },
+									)
+								}
+							}
+						}
+						item {
+							Text("Outline Color", color = Color(0xFFEDE9FE), fontSize = 11.5.sp)
+							Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+								io.github.yomitsuapp.desktop.parsers.DesktopManhuarmStylePrefs.OUTLINE_COLOR_SWATCHES.forEach { hex ->
+									val col = runCatching { Color(java.awt.Color.decode(hex).rgb or (0xFF shl 24)) }.getOrDefault(Color.White)
+									val sel = hex.equals(manhuarmStyle.outlineColorHex, ignoreCase = true)
+									Box(
+										modifier = Modifier
+											.size(22.dp)
+											.clip(CircleShape)
+											.background(col)
+											.border(if (sel) 2.dp else 1.dp, if (sel) Color(0xFF2CE6C8) else Color(0x66FFFFFF), CircleShape)
+											.clickable { io.github.yomitsuapp.desktop.parsers.DesktopManhuarmStylePrefs.update { it.copy(outlineColorHex = hex) } },
+									)
+								}
+							}
+						}
+						item {
+							Text("Case", color = Color(0xFFEDE9FE), fontSize = 11.5.sp)
+							OutlinedButton(
+								onClick = {
+									val opts = io.github.yomitsuapp.desktop.parsers.DesktopManhuarmStylePrefs.CASE_OPTIONS
+									val next = opts[(opts.indexOf(manhuarmStyle.textCase) + 1) % opts.size]
+									io.github.yomitsuapp.desktop.parsers.DesktopManhuarmStylePrefs.update { it.copy(textCase = next) }
+								},
+								modifier = Modifier.fillMaxWidth(),
+							) { Text(manhuarmStyle.textCase, color = Color.White, fontSize = 11.5.sp) }
+						}
+					}
+				}
+			}
 		}
 	}
 }
@@ -1795,8 +1947,10 @@ private fun LibraryPanel(state: DesktopAppState) {
 @Composable
 private fun SourcesPanel(state: DesktopAppState) {
 	val regVersion by ConfigurableSourceRegistryLoader.versionFlow.collectAsState()
-	val sources = remember(state.activeWorld, state.registryGeneration, regVersion, state.prefs.hideNsfwSources) {
+	val healthMap by io.github.yomitsuapp.desktop.parsers.DesktopSourceHealthStore.statuses.collectAsState()
+	val sources = remember(state.activeWorld, state.registryGeneration, regVersion, healthMap, state.prefs.hideNsfwSources) {
 		DesktopParserBridge.sourcesForWorld(state.activeWorld, includeNsfw = !state.prefs.hideNsfwSources)
+			.sortedBy { io.github.yomitsuapp.desktop.parsers.DesktopSourceHealthStore.sortRank(it.name) }
 	}
 	val customEntries by state.customWebsiteManager.entries.collectAsState()
 	val worldCustom = remember(customEntries, state.activeWorld) {
@@ -1886,11 +2040,28 @@ private fun SourcesPanel(state: DesktopAppState) {
 					},
 				) {
 					Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-						Box(
-							modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(accent.copy(alpha = 0.2f)),
-							contentAlignment = Alignment.Center,
-						) {
-							Text(src.title.take(1).uppercase(), fontWeight = FontWeight.Black, color = accent)
+						val srcHealth = healthMap[src.name.uppercase()]
+						Box(modifier = Modifier.size(38.dp)) {
+							Box(
+								modifier = Modifier.size(34.dp).align(Alignment.CenterStart).clip(RoundedCornerShape(10.dp)).background(accent.copy(alpha = 0.2f)),
+								contentAlignment = Alignment.Center,
+							) {
+								Text(src.title.take(1).uppercase(), fontWeight = FontWeight.Black, color = accent)
+							}
+							if (srcHealth != null) {
+								val isFire = srcHealth == io.github.yomitsuapp.parsers.health.SourceHealthStatus.FIRE
+								Box(
+									modifier = Modifier
+										.size(16.dp)
+										.align(Alignment.TopEnd)
+										.clip(CircleShape)
+										.background(if (isFire) Color(0xFFFF5722) else Color(0xFF374151))
+										.border(1.dp, YoMiTsuColors.Midnight, CircleShape),
+									contentAlignment = Alignment.Center,
+								) {
+									Text(if (isFire) "🔥" else "●", fontSize = if (isFire) 8.sp else 7.sp, color = if (isFire) Color.White else Color(0xFF9CA3AF))
+								}
+							}
 						}
 						Column(modifier = Modifier.weight(1f)) {
 							Text(src.title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = YoMiTsuColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -36,7 +36,11 @@ object DesktopManhuarmCompositor {
 	 * Composites wrapped speech-bubble dialogue directly onto raw image bytes when [boxes] is non-empty.
 	 * Returns PNG bytes; safe to call headlessly (`java.awt.headless=true`).
 	 */
-	fun compositeBytes(rawImageBytes: ByteArray, boxes: List<BubbleOverlayBox>): ByteArray {
+	fun compositeBytes(
+		rawImageBytes: ByteArray,
+		boxes: List<BubbleOverlayBox>,
+		style: DesktopManhuarmStyle = DesktopManhuarmStylePrefs.style.value,
+	): ByteArray {
 		if (rawImageBytes.isEmpty() || boxes.isEmpty()) return rawImageBytes
 		val src = runCatching { ImageIO.read(ByteArrayInputStream(rawImageBytes)) }.getOrNull() ?: return rawImageBytes
 		val canvasImg = BufferedImage(src.width, src.height, BufferedImage.TYPE_INT_ARGB)
@@ -47,9 +51,18 @@ object DesktopManhuarmCompositor {
 			g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
 			val bw = canvasImg.width.toFloat()
 			val bh = canvasImg.height.toFloat()
+			val sizeFactor = style.textSizePercent / 100f
+			val userFill = parseColor(style.textColorHex, Color(14, 14, 14))
+			val userOutline = parseColor(style.outlineColorHex, Color.WHITE)
+
 			for (box in boxes) {
-				val text = box.text.trim()
-				if (text.isEmpty()) continue
+				val rawText = box.text.trim()
+				if (rawText.isEmpty()) continue
+				val text = when {
+					style.originalStyleEnabled && box.textTransform.equals("uppercase", ignoreCase = true) -> rawText.uppercase()
+					style.originalStyleEnabled && box.textTransform.equals("lowercase", ignoreCase = true) -> rawText.lowercase()
+					else -> DesktopManhuarmStylePrefs.applyCase(rawText, style.textCase)
+				}
 				val scaleX = if (box.normalized) bw else if (box.pageWidth > 0f) bw / box.pageWidth else 1f
 				val scaleY = if (box.normalized) bh else if (box.pageHeight > 0f) bh / box.pageHeight else scaleX
 				val rectW = (box.width * scaleX * 0.94f).coerceIn(28f, bw * 0.92f)
@@ -58,22 +71,36 @@ object DesktopManhuarmCompositor {
 				val drawLeft = (centerX - rectW * 0.5f).coerceIn(4f, max(4f, bw - rectW - 4f))
 				val drawTop = (box.top * scaleY).coerceIn(4f, max(4f, bh - rectH - 4f))
 
-				var fontSize = ((box.fontSize ?: (rectH * 0.28f)) * scaleX)
-					.coerceIn(11f, max(16f, min(bw * 0.06f, 52f)))
+				val sfxScale = if (style.originalStyleEnabled) box.fontScale.coerceIn(0.85f, 1.8f) else 1.0f
+				val useBold = if (style.originalStyleEnabled) {
+					box.isSign || box.fontWeight?.lowercase()?.let { it == "bold" || (it.toIntOrNull() ?: 0) >= 600 } == true
+				} else true
+				val useItalic = style.originalStyleEnabled && box.fontStyle.equals("italic", ignoreCase = true)
+
+				var fontSize = (((box.fontSize ?: (rectH * 0.28f)) * scaleX)
+					.coerceIn(11f, max(16f, min(bw * 0.06f, 52f))) * sizeFactor * sfxScale)
+					.coerceIn(10f, max(20f, bw * 0.11f))
 				var lines: List<String> = emptyList()
 				var lineHeight = fontSize * 1.18f
-				var chosenFont = Font("SansSerif", Font.BOLD, fontSize.roundToInt())
-				while (fontSize >= 10f) {
-					chosenFont = Font("SansSerif", Font.BOLD, fontSize.roundToInt())
+				var chosenFont = DesktopManhuarmStylePrefs.resolveFont(style.fontId, fontSize, useBold, useItalic)
+				if (style.textSizePercent > 100) {
 					g.font = chosenFont
 					val fm = g.fontMetrics
 					lineHeight = fm.height.toFloat()
 					lines = wrapLines(text, rectW.toInt()) { s -> fm.stringWidth(s) }
-					if (lines.size * lineHeight <= rectH * 1.1f || fontSize <= 10.5f) break
-					fontSize = max(10f, fontSize * 0.88f)
+				} else {
+					while (fontSize >= 10f) {
+						chosenFont = DesktopManhuarmStylePrefs.resolveFont(style.fontId, fontSize, useBold, useItalic)
+						g.font = chosenFont
+						val fm = g.fontMetrics
+						lineHeight = fm.height.toFloat()
+						lines = wrapLines(text, rectW.toInt()) { s -> fm.stringWidth(s) }
+						if (lines.size * lineHeight <= rectH * 1.1f || fontSize <= 10.5f) break
+						fontSize = max(10f, fontSize * 0.88f)
+					}
 				}
-				val fill = parseColor(box.fillColor, Color(14, 14, 14))
-				val outline = parseColor(box.outlineColor, Color.WHITE)
+				val fill = if (style.originalStyleEnabled && !box.fillColor.isNullOrBlank()) parseColor(box.fillColor, userFill) else userFill
+				val outline = if (style.originalStyleEnabled && !box.outlineColor.isNullOrBlank()) parseColor(box.outlineColor, userOutline) else userOutline
 				g.font = chosenFont
 				val fm = g.fontMetrics
 				val totalH = lines.size * lineHeight

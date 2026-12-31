@@ -68,8 +68,8 @@ android {
 		applicationId 'io.github.yomitsuapp.yomitsu'
 		minSdk = 23
 		targetSdk = 37
-		versionCode = 5035
-        versionName = '5.3.5'
+		versionCode = 5036
+        versionName = '5.3.6'
 		generatedDensities = []
 		ndk {
 			// ARM only. x86 and x86_64 devices - Intel Chromebooks, emulators, BlueStacks - run these
@@ -126,6 +126,8 @@ android {
 		buildConfigField 'String', 'GITHUB_ISSUE_TOKEN', "\"${githubIssueToken.replace('\\', '\\\\').replace('"', '\\"')}\""
 		def matrixHomeserver = readSecret('matrix_homeserver_url', 'MATRIX_HOMESERVER_URL') ?: 'https://matrix.org'
 		buildConfigField 'String', 'MATRIX_HOMESERVER_URL', "\"${matrixHomeserver.replace('\\', '\\\\').replace('"', '\\"')}\""
+		def telemetryRelayUrl = readSecret('telemetry_relay_url', 'TELEMETRY_RELAY_URL')
+		buildConfigField 'String', 'TELEMETRY_RELAY_URL', "\"${telemetryRelayUrl.replace('\\', '\\\\').replace('"', '\\"')}\""
 		def tgTelemetryToken = readSecret('telegram_bot_token', 'TELEGRAM_BOT_TOKEN')
 		def tgTelemetryChatId = readSecret('telegram_chat_id', 'TELEGRAM_CHAT_ID')
 		buildConfigField 'String', 'TELEGRAM_BOT_TOKEN', "\"${tgTelemetryToken.replace('\\', '\\\\').replace('"', '\\"')}\""

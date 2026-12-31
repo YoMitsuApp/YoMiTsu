@@ -4,7 +4,7 @@ import io.github.yomitsuapp.parsers.model.MediaDomain
 import java.io.File
 import java.util.Properties
 
-const val YOMITSU_VERSION = "5.3.5"
+const val YOMITSU_VERSION = "5.3.6"
 const val YOMITSU_TELEGRAM_URL = "https://t.me/+ZmskPRQo9RFmMTI1"
 const val YOMITSU_SPONSORS_URL = "https://github.com/sponsors/OneShadowAK"
 const val YOMITSU_WEBSITE_URL = "https://oneshadowak.github.io/"

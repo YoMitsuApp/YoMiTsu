@@ -193,6 +193,42 @@ object ReleaseNotesHelper {
 
 	val bundledReleases: List<ReleaseNotesEntry> = listOf(
 		ReleaseNotesEntry(
+			version = "v5.3.6",
+			tagName = "v5.3.6",
+			codename = "Global 24h Fire Badges, Admin Telemetry Relay, Manhuarm 15-Font Gear Drawer & 60 MB Cache Cap",
+			publishedDate = "2026-12-31",
+			htmlUrl = "${REPO_RELEASE_BASE}v5.3.6",
+			iconRes = R.drawable.ic_emblem_main,
+			sections = listOf(
+				ReleaseSection(
+					title = "New Features",
+					kind = ReleaseSectionKind.NEW_FEATURES,
+					items = listOf(
+						"Global 24-hour `SourceHealthCheckBot` (`FIRE` / `DARK_FIRE` badges) verified across Catalog, Chapters/Episodes, and Playable/Readable stages; sticky badges persist permanently in `filesDir/source_health_registry.json`, auto-sort `FIRE` to top and `DARK_FIRE` to bottom across Android and Desktop.",
+						"Private admin-only Telegram install & 12-hour analytics relay (`cloudflare-worker/telemetry-relay.js`, backup workflow `.github/workflows/telegram-analytics-report.yml`) with zero tokens embedded in client binaries; clients report anonymous UUIDv4 installs and 6-hour heartbeats via `TELEMETRY_RELAY_URL` (no-op if unset).",
+						"Manhuarm-only floating gear (`⚙️`) drawer on Android & Desktop with all 9 reader controls (`Page Width`, `Button Visibility`, `Auto Scroll`, `Text Size`, `Original Style`, `Font`, `Text Color`, `Outline Color`, `Case`) and 15 bundled open-source `.ttf` fonts; strictly hidden on all other sources and live re-renders without re-downloading images.",
+					),
+				),
+				ReleaseSection(
+					title = "Performance & Cache Cap",
+					kind = ReleaseSectionKind.SECURITY_PERF,
+					items = listOf(
+						"Added warm pooled `ManhuarmWebViewOcrFetcher` using JS `MutationObserver` + `requestAnimationFrame` (~200–400ms typical, 2.5s max) and `Semaphore(3)` async compositing.",
+						"Added `SessionTempCacheManager` (`cacheDir/yomitsu_session_tmp/`, 2.5h TTL + `ON_STOP` purge), capped Coil disk cache at `25 MB`, OkHttp cache at `20 MB`, and enforced a hard `60 MB` total cache LRU trimmer (never touching `filesDir`).",
+						"Added `SourceBackgroundSyncBot` (`Semaphore(2)`) for upcoming chapter/episode prefetching into session temp cache.",
+					),
+				),
+				ReleaseSection(
+					title = "Source & Parser Fixes",
+					kind = ReleaseSectionKind.SOURCE_FIXES,
+					items = listOf(
+						"Upgraded `QidianParser` with `/ajax/book/category` complete multi-volume TOC fallback and preserved 100% of visible free preview paragraphs on VIP paywalled chapters with a clear footer notice.",
+						"Indexed all **1,498** built-in & bundled sources (`1,389` Comic, `51` Novel, `1` One Novel, `29` Anime, `8` Donghua, `20` Drama) in `SOURCES_V5_3_6.md`.",
+					),
+				),
+			),
+		),
+		ReleaseNotesEntry(
 			version = "v5.3.5",
 			tagName = "v5.3.5",
 			codename = "Zero-Freeze Overlays, Manhuarm Bubble Fix, Full Qidian Chapters & SPA Site Bot",

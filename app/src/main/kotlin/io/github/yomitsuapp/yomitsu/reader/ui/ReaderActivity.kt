@@ -129,8 +129,18 @@ class ReaderActivity :
     @Inject
     lateinit var novelTranslationService: io.github.yomitsuapp.yomitsu.onenovel.translation.NovelTranslationService
 
+    @Inject
+    lateinit var manhuarmStylePrefs: io.github.yomitsuapp.yomitsu.reader.domain.ManhuarmStylePrefs
+
+    @Inject
+    lateinit var manhuarmBubbleCompositor: io.github.yomitsuapp.yomitsu.reader.domain.ManhuarmBubbleCompositor
+
+    @Inject
+    lateinit var sourceBackgroundSyncBot: io.github.yomitsuapp.yomitsu.core.sync.SourceBackgroundSyncBot
+
     private var translateBannerController: io.github.yomitsuapp.yomitsu.onenovel.translation.AutoTranslateBannerController? = null
     private var aiFloatingButton: View? = null
+    private var manhuarmGearButton: View? = null
 
     private val idlingDetector = IdlingDetector(TimeUnit.SECONDS.toMillis(10), this)
 
@@ -236,6 +246,27 @@ class ReaderActivity :
                 chapterOrEpisodeTitle = supportActionBar?.subtitle?.toString(),
             )
         }
+        val initialSourceName = MangaIntent(intent).manga?.source?.name
+        manhuarmGearButton = io.github.yomitsuapp.yomitsu.reader.ui.ManhuarmGearOverlayHost.attach(
+            activity = this,
+            sourceName = initialSourceName,
+            prefs = manhuarmStylePrefs,
+            onStyleChanged = { style ->
+                manhuarmBubbleCompositor.clearCompositedCache()
+                if (style.buttonVisibility == io.github.yomitsuapp.yomitsu.reader.domain.ManhuarmButtonVisibility.ALWAYS_SHOW) {
+                    setUiIsVisible(true)
+                } else if (style.buttonVisibility == io.github.yomitsuapp.yomitsu.reader.domain.ManhuarmButtonVisibility.ALWAYS_HIDE) {
+                    setUiIsVisible(false)
+                }
+                if (style.autoScrollEnabled != scrollTimer.isActive.value) {
+                    scrollTimer.setActive(style.autoScrollEnabled)
+                }
+                // Live re-render visible pages from `.ocr_raw` backups without re-downloading images.
+                readerManager.currentReader?.let { r ->
+                    runCatching { viewModel.reload() }
+                }
+            },
+        )
         idlingDetector.bindToLifecycle(this)
         screenOrientationHelper.applySettings()
         viewModel.isBookmarkAdded.observe(this) { viewBinding.actionsView.isBookmarkAdded = it }
@@ -302,6 +333,25 @@ class ReaderActivity :
                     sourceLocale = srcLocale,
                     sampleText = m.title,
                 )
+                if (manhuarmGearButton == null && io.github.yomitsuapp.yomitsu.reader.domain.ManhuarmStylePrefs.isManhuarmSource(m.source.name)) {
+                    manhuarmGearButton = io.github.yomitsuapp.yomitsu.reader.ui.ManhuarmGearOverlayHost.attach(
+                        activity = this,
+                        sourceName = m.source.name,
+                        prefs = manhuarmStylePrefs,
+                        onStyleChanged = { style ->
+                            manhuarmBubbleCompositor.clearCompositedCache()
+                            if (style.buttonVisibility == io.github.yomitsuapp.yomitsu.reader.domain.ManhuarmButtonVisibility.ALWAYS_SHOW) {
+                                setUiIsVisible(true)
+                            } else if (style.buttonVisibility == io.github.yomitsuapp.yomitsu.reader.domain.ManhuarmButtonVisibility.ALWAYS_HIDE) {
+                                setUiIsVisible(false)
+                            }
+                            if (style.autoScrollEnabled != scrollTimer.isActive.value) {
+                                scrollTimer.setActive(style.autoScrollEnabled)
+                            }
+                            readerManager.currentReader?.let { runCatching { viewModel.reload() } }
+                        },
+                    )
+                }
             }
             if (details != null && details.toManga().source.isStreamingDomain()) {
                 openVideoPlayer()
@@ -366,6 +416,11 @@ class ReaderActivity :
         if (!isHandedOver) {
             viewModel.onStop()
         }
+    }
+
+    override fun onDestroy() {
+        sourceBackgroundSyncBot.cancelActive()
+        super.onDestroy()
     }
 
     private fun openTextReader() {

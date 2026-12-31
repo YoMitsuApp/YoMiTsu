@@ -1,0 +1,25 @@
+name: Telegram 12-Hour Analytics Report (Backup)
+
+on:
+  schedule:
+    - cron: "0 */12 * * *"
+  workflow_dispatch:
+
+jobs:
+  trigger-report:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Cloudflare Worker /report endpoint
+        env:
+          RELAY_URL: ${{ secrets.TELEMETRY_RELAY_URL }}
+          REPORT_SECRET: ${{ secrets.TELEMETRY_REPORT_SECRET }}
+        run: |
+          if [ -z "$RELAY_URL" ] || [ -z "$REPORT_SECRET" ]; then
+            echo "TELEMETRY_RELAY_URL or TELEMETRY_REPORT_SECRET is not configured; skipping safely."
+            exit 0
+          fi
+          curl -fsSL -X POST \
+            -H "Authorization: Bearer ${REPORT_SECRET}" \
+            -H "Content-Type: application/json" \
+            "${RELAY_URL%/}/report"
+          echo ""

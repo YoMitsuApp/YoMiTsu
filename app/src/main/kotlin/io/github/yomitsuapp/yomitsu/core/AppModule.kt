@@ -124,7 +124,7 @@ interface AppModule {
 				val rootDir = context.externalCacheDir ?: context.cacheDir
 				DiskCache.Builder()
 					.directory(rootDir.resolve(CacheDir.THUMBS.dir))
-					.maxSizeBytes(256L * 1024L * 1024L)
+					.maxSizeBytes(io.github.yomitsuapp.yomitsu.core.cache.SessionTempCacheManager.COIL_DISK_CACHE_CAP_BYTES)
 					.build()
 			}
 			val okHttpClientLazy = lazy {
