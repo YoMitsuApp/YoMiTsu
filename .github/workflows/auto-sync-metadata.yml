@@ -68,6 +68,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add SOURCES_LATEST.md
           git commit -m "chore(metadata): sync SOURCES_LATEST.md"
+          git pull --rebase origin main || true
           git push origin HEAD:main || true
 
       - name: Sync GitHub repo description & topics (when ORG_SYNC_TOKEN present)
