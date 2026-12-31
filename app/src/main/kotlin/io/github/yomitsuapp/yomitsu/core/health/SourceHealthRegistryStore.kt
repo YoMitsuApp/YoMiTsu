@@ -12,19 +12,25 @@ import androidx.work.WorkerParameters
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.yomitsuapp.parsers.DirectParsersAccess
 import io.github.yomitsuapp.parsers.health.SourceHealthCheckBot
 import io.github.yomitsuapp.parsers.health.SourceHealthRecord
 import io.github.yomitsuapp.parsers.health.SourceHealthStatus
 import io.github.yomitsuapp.parsers.model.MangaParserSource
+import io.github.yomitsuapp.yomitsu.BuildConfig
 import io.github.yomitsuapp.yomitsu.core.parser.MangaLoaderContextImpl
 import io.github.yomitsuapp.yomitsu.core.parser.bundle.ActiveParsers
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -33,22 +39,27 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Permanent persistent store for global 24-hour `FIRE` / `DARK_FIRE` source health badges.
+ * Permanent persistent store for global `FIRE` / `DARK_FIRE` source health badges.
  *
- * - Stored strictly inside `context.filesDir/source_health_registry.json` (completely isolated
- *   from `cacheDir` and `SessionTempCacheManager`, so app closes and cache trims **never** wipe badges).
- * - Sticky policy: offline startup or transient network failures **never** clear existing badges.
- *   Badges only change when a definitive 24-hour verification result arrives.
+ * - All disk/JSON I/O and network probes run on a dedicated bounded dispatcher
+ *   (`Dispatchers.IO.limitedParallelism(3)`) with strict `4s` per-probe timeouts so main-thread
+ *   scrolling and startup never block or trigger ANRs.
+ * - Stored strictly inside `context.filesDir/source_health_registry.json` (isolated from `cacheDir`).
+ * - Offline startup or transient network failures **never** clear persisted badges.
+ * - Supports global community voting (`POST /health-vote` on `TELEMETRY_RELAY_URL` when configured).
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 @Singleton
 class SourceHealthRegistryStore @Inject constructor(
 	@ApplicationContext private val context: Context,
 ) {
+	private val ioDispatcher = Dispatchers.IO.limitedParallelism(3)
 	private val storageFile: File by lazy { File(context.filesDir, FILE_NAME) }
 	private val http by lazy {
 		OkHttpClient.Builder()
-			.connectTimeout(8, TimeUnit.SECONDS)
-			.readTimeout(12, TimeUnit.SECONDS)
+			.connectTimeout(4, TimeUnit.SECONDS)
+			.readTimeout(4, TimeUnit.SECONDS)
+			.callTimeout(5, TimeUnit.SECONDS)
 			.followRedirects(true)
 			.build()
 	}
@@ -62,56 +73,131 @@ class SourceHealthRegistryStore @Inject constructor(
 	@Volatile
 	private var loaded = false
 
-	fun ensureLoaded() {
-		if (loaded) return
-		synchronized(this) {
-			if (loaded) return
-			loaded = true
-			val loadedMap = loadFromDisk()
-			_records.value = loadedMap
-			_statuses.value = loadedMap.mapValues { it.value.status }
-			globalStatusSnapshot = _statuses.value
+	private val stateLock = Any()
+
+	suspend fun ensureLoadedAsync() = withContext(ioDispatcher) {
+		if (loaded) return@withContext
+		val loadedMap = loadFromDisk()
+		synchronized(stateLock) {
+			if (!loaded) {
+				loaded = true
+				_records.value = loadedMap
+				val statusMap = loadedMap.mapValues { it.value.status }
+				_statuses.value = statusMap
+				globalStatusSnapshot = statusMap
+			}
 		}
 	}
 
-	fun statusOf(sourceId: String): SourceHealthStatus? {
-		ensureLoaded()
-		return _statuses.value[sourceId.uppercase()]
+	/** Non-blocking lock-free snapshot read safe on the main thread. */
+	fun statusOf(sourceId: String): SourceHealthStatus? =
+		globalStatusSnapshot[sourceId.uppercase()]
+
+	/** Backwards-compatible load helper; always use [ensureLoadedAsync] off the main thread. */
+	fun ensureLoaded() {
+		if (loaded) return
+		val loadedMap = loadFromDisk()
+		synchronized(stateLock) {
+			if (!loaded) {
+				loaded = true
+				_records.value = loadedMap
+				val statusMap = loadedMap.mapValues { it.value.status }
+				_statuses.value = statusMap
+				globalStatusSnapshot = statusMap
+			}
+		}
 	}
 
-	suspend fun syncRemoteManifest(force: Boolean = false): Boolean = withContext(Dispatchers.IO) {
-		ensureLoaded()
-		val lastSync = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-			.getLong(KEY_LAST_SYNC_MS, 0L)
+	suspend fun syncRemoteManifest(force: Boolean = false): Boolean = withContext(ioDispatcher) {
+		ensureLoadedAsync()
+		val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+		val lastSync = prefs.getLong(KEY_LAST_SYNC_MS, 0L)
 		val now = System.currentTimeMillis()
 		if (!force && lastSync > 0L && (now - lastSync) < SYNC_INTERVAL_MS && _records.value.isNotEmpty()) {
 			return@withContext false
 		}
 		var fetched: String? = null
 		for (url in REMOTE_URLS) {
-			fetched = runCatching {
-				val req = Request.Builder().url(url).get().build()
-				http.newCall(req).execute().use { resp ->
-					if (resp.isSuccessful) resp.body.string() else null
-				}
-			}.getOrNull()
+			fetched = withTimeoutOrNull(4_500L) {
+				runCatching {
+					http.newCall(Request.Builder().url(url).get().build()).execute().use { resp ->
+						if (resp.isSuccessful) resp.body.string() else null
+					}
+				}.getOrNull()
+			}
 			if (!fetched.isNullOrBlank()) break
 		}
-		if (fetched.isNullOrBlank()) {
-			// Offline or transient failure: preserve ALL existing persisted badges untouched.
-			return@withContext false
-		}
+		if (fetched.isNullOrBlank()) return@withContext false
 		val parsed = parseManifest(fetched)
 		if (parsed.isEmpty()) return@withContext false
-		mergeAndPersist(parsed)
-		context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-			.edit().putLong(KEY_LAST_SYNC_MS, now).apply()
+		mergeAndPersistAsync(parsed)
+		// Also overlay latest global votes from relay if configured
+		syncRelayVotesIfConfigured()
+		prefs.edit().putLong(KEY_LAST_SYNC_MS, now).apply()
 		true
 	}
 
-	@OptIn(io.github.yomitsuapp.parsers.DirectParsersAccess::class)
-	suspend fun verifyCustomSourcesLocally(loaderContext: MangaLoaderContextImpl) = withContext(Dispatchers.IO) {
-		ensureLoaded()
+	private suspend fun syncRelayVotesIfConfigured() {
+		val relay = BuildConfig.TELEMETRY_RELAY_URL.trim().trimEnd('/')
+		if (relay.isEmpty()) return
+		val raw = withTimeoutOrNull(4_000L) {
+			runCatching {
+				http.newCall(Request.Builder().url("$relay/health-votes").get().build()).execute().use { resp ->
+					if (resp.isSuccessful) resp.body.string() else null
+				}
+			}.getOrNull()
+		} ?: return
+		val parsed = parseManifest(raw)
+		if (parsed.isNotEmpty()) {
+			mergeAndPersistAsync(parsed)
+		}
+	}
+
+	/**
+	 * Immediately applies a user's Fire (`FIRE`) or Dark Fire (`DARK_FIRE`) vote locally and posts
+	 * it to `POST /health-vote` on the shared Cloudflare Worker relay so all users see it globally.
+	 */
+	suspend fun submitUserVote(
+		sourceId: String,
+		panel: String,
+		status: SourceHealthStatus,
+		seriesTitle: String = "",
+	): Boolean = withContext(ioDispatcher) {
+		ensureLoadedAsync()
+		val normalizedId = sourceId.trim().uppercase()
+		val now = System.currentTimeMillis()
+		val localRec = SourceHealthRecord(
+			sourceId = normalizedId,
+			panel = panel.uppercase(),
+			status = status,
+			verifiedAtEpochMs = now,
+			reason = "user_vote",
+		)
+		mergeAndPersistAsync(mapOf(normalizedId to localRec))
+
+		val relay = BuildConfig.TELEMETRY_RELAY_URL.trim().trimEnd('/')
+		if (relay.isEmpty()) return@withContext false
+		val installId = context.getSharedPreferences("yomitsu_telemetry_prefs", Context.MODE_PRIVATE)
+			.getString("anon_install_id", null).orEmpty()
+		val payload = JSONObject()
+			.put("sourceId", normalizedId)
+			.put("panel", panel.uppercase())
+			.put("status", status.name)
+			.put("seriesTitle", seriesTitle.take(100))
+			.put("installId", installId)
+			.put("appVersion", BuildConfig.VERSION_NAME)
+			.toString()
+		withTimeoutOrNull(4_000L) {
+			runCatching {
+				val body = payload.toRequestBody(JSON_MEDIA_TYPE)
+				http.newCall(Request.Builder().url("$relay/health-vote").post(body).build()).execute().use { it.isSuccessful }
+			}.getOrDefault(false)
+		} ?: false
+	}
+
+	@OptIn(DirectParsersAccess::class)
+	suspend fun verifyCustomSourcesLocally(loaderContext: MangaLoaderContextImpl) = withContext(ioDispatcher) {
+		ensureLoadedAsync()
 		val customSources = ActiveParsers.sources.filter {
 			it.name.startsWith("CUSTOM_", ignoreCase = true)
 		}
@@ -120,7 +206,7 @@ class SourceHealthRegistryStore @Inject constructor(
 		for (src in customSources) {
 			if (src is MangaParserSource) {
 				val rec = runCatching {
-					SourceHealthCheckBot.verifySource(src, loaderContext, timeoutMs = 15_000L)
+					SourceHealthCheckBot.verifySourceOrNull(src, loaderContext, timeoutMs = 4_000L)
 				}.getOrNull()
 				if (rec != null) {
 					updated[rec.sourceId.uppercase()] = rec
@@ -128,24 +214,28 @@ class SourceHealthRegistryStore @Inject constructor(
 			}
 		}
 		if (updated.isNotEmpty()) {
-			mergeAndPersist(updated)
+			mergeAndPersistAsync(updated)
 		}
 	}
 
-	fun putRecord(record: SourceHealthRecord) {
-		ensureLoaded()
-		mergeAndPersist(mapOf(record.sourceId.uppercase() to record))
+	suspend fun putRecordAsync(record: SourceHealthRecord) = withContext(ioDispatcher) {
+		ensureLoadedAsync()
+		mergeAndPersistAsync(mapOf(record.sourceId.uppercase() to record))
 	}
 
-	private fun mergeAndPersist(incoming: Map<String, SourceHealthRecord>) {
-		synchronized(this) {
+	private fun mergeAndPersistAsync(incoming: Map<String, SourceHealthRecord>) {
+		val snapshotForDisk: List<SourceHealthRecord>
+		synchronized(stateLock) {
 			val merged = LinkedHashMap(_records.value)
 			incoming.forEach { (k, v) -> merged[k.uppercase()] = v }
 			_records.value = merged
-			_statuses.value = merged.mapValues { it.value.status }
-			globalStatusSnapshot = _statuses.value
-			saveToDisk(merged)
+			val statusMap = merged.mapValues { it.value.status }
+			_statuses.value = statusMap
+			globalStatusSnapshot = statusMap
+			snapshotForDisk = merged.values.toList()
 		}
+		// Write JSON strictly outside the state lock so reads never stall on disk I/O.
+		saveToDisk(snapshotForDisk)
 	}
 
 	private fun loadFromDisk(): Map<String, SourceHealthRecord> = runCatching {
@@ -153,11 +243,13 @@ class SourceHealthRegistryStore @Inject constructor(
 		parseManifest(storageFile.readText(Charsets.UTF_8))
 	}.getOrDefault(emptyMap())
 
-	private fun saveToDisk(map: Map<String, SourceHealthRecord>) {
+	private fun saveToDisk(list: List<SourceHealthRecord>) {
 		runCatching {
 			storageFile.parentFile?.mkdirs()
-			val json = SourceHealthCheckBot.buildManifestJson(map.values.toList())
-			storageFile.writeText(json.toString(), Charsets.UTF_8)
+			val json = SourceHealthCheckBot.buildManifestJson(list)
+			val tmp = File(storageFile.parentFile, "$FILE_NAME.tmp")
+			tmp.writeText(json.toString(), Charsets.UTF_8)
+			tmp.renameTo(storageFile)
 		}
 	}
 
@@ -167,6 +259,7 @@ class SourceHealthRegistryStore @Inject constructor(
 		private const val KEY_LAST_SYNC_MS = "last_remote_sync_ms"
 		const val SYNC_INTERVAL_MS = 24L * 60L * 60L * 1000L
 		const val WORK_NAME = "yomitsu_source_health_24h_sync"
+		private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
 		val REMOTE_URLS = listOf(
 			"https://yomitsuapp.github.io/YoMiTsu/registry/source_health.json",

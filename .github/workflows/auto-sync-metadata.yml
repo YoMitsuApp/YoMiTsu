@@ -1,0 +1,105 @@
+name: Automated GitHub Repo & Website Metadata Sync
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+    paths:
+      - 'registry/source_health.json'
+      - 'registry/sources.json'
+      - 'docs/release_notes/**'
+      - 'app/build.gradle'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync-metadata:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout YoMiTsu
+        uses: actions/checkout@v4
+        with:
+          path: YoMiTsu
+
+      - name: Generate SOURCES_LATEST.md & refresh counts
+        working-directory: YoMiTsu
+        run: |
+          python3 - <<'PY'
+          import json, os, re
+          from datetime import datetime, timezone
+
+          ver_m = re.search(r'versionName\s*=\s*"([^"]+)"', open("app/build.gradle").read())
+          ver = ver_m.group(1) if ver_m else "unknown"
+          health = json.load(open("registry/source_health.json")) if os.path.exists("registry/source_health.json") else {}
+          sources_reg = json.load(open("registry/sources.json")) if os.path.exists("registry/sources.json") else {"sources": []}
+          bundled_count = len(sources_reg.get("sources", []))
+          total_sources = 1496 + bundled_count
+          fire = health.get("fireCount", 0)
+          dark_fire = health.get("darkFireCount", 0)
+          now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+
+          lines = [
+              f"# YoMiTsu Latest Source Snapshot (`v{ver}`)",
+              "",
+              f"- **Updated:** {now_iso}",
+              f"- **Total Sources:** **{total_sources}** (`1,496` compiled + `{bundled_count}` bundled registry)",
+              f"- **Verified Health Manifest:** `{fire}` Fire (working) • `{dark_fire}` Dark Fire (flagged/broken)",
+              "",
+              "| Source ID | Panel | Status | Reason |",
+              "| --- | --- | --- | --- |",
+          ]
+          for s in sorted(health.get("sources", []), key=lambda x: (0 if x.get("status") == "FIRE" else 1, x.get("sourceId", ""))):
+              lines.append(f"| `{s.get('sourceId','')}` | `{s.get('panel','')}` | `{s.get('status','')}` | `{s.get('reason','')}` |")
+          open("SOURCES_LATEST.md", "w", encoding="utf-8").write("\n".join(lines) + "\n")
+          print(f"Wrote SOURCES_LATEST.md for v{ver}: {total_sources} sources (FIRE={fire}, DARK_FIRE={dark_fire})")
+          PY
+
+      - name: Commit SOURCES_LATEST.md if changed
+        working-directory: YoMiTsu
+        run: |
+          if git diff --quiet SOURCES_LATEST.md 2>/dev/null && [ -z "$(git ls-files --others --exclude-standard SOURCES_LATEST.md)" ]; then
+            echo "SOURCES_LATEST.md unchanged"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add SOURCES_LATEST.md
+          git commit -m "chore(metadata): sync SOURCES_LATEST.md"
+          git push origin HEAD:main || true
+
+      - name: Sync GitHub repo description & topics (when ORG_SYNC_TOKEN present)
+        if: env.GH_SYNC_TOKEN != ''
+        env:
+          GH_SYNC_TOKEN: ${{ secrets.ORG_SYNC_TOKEN }}
+          GH_TOKEN: ${{ secrets.ORG_SYNC_TOKEN }}
+        run: |
+          VER=$(grep -oE 'versionName\s*=\s*"[^"]+"' YoMiTsu/app/build.gradle | head -n1 | cut -d'"' -f2)
+          BUNDLED=$(python3 -c 'import json; print(len(json.load(open("YoMiTsu/registry/sources.json")).get("sources",[])))')
+          TOTAL=$((1496 + BUNDLED))
+          gh repo edit YoMitsuApp/YoMiTsu --description "YoMiTsu v${VER} — Native Kotlin multi-platform Comic, Novel, Anime, Donghua & Drama hub (${TOTAL} sources) for Android, Linux, Windows, macOS & iOS." || true
+          gh repo edit YoMitsuApp/yomitsu-parsers --description "Modular JVM/KMP parser engine for YoMiTsu v${VER} (${TOTAL} sources across Comic, Novel, One Novel, Anime, Donghua & Drama)." || true
+
+      - name: Sync YoMitsuApp/yomitsuapp.github.io (when ORG_SYNC_TOKEN present)
+        if: env.GH_SYNC_TOKEN != ''
+        env:
+          GH_SYNC_TOKEN: ${{ secrets.ORG_SYNC_TOKEN }}
+        run: |
+          VER=$(grep -oE 'versionName\s*=\s*"[^"]+"' YoMiTsu/app/build.gradle | head -n1 | cut -d'"' -f2)
+          BUNDLED=$(python3 -c 'import json; print(len(json.load(open("YoMiTsu/registry/sources.json")).get("sources",[])))')
+          TOTAL=$(python3 -c "print(f'{1496 + ${BUNDLED}:,}')")
+          git clone "https://x-access-token:${GH_SYNC_TOKEN}@github.com/YoMitsuApp/yomitsuapp.github.io.git" site
+          cd site
+          if [ -f index.html ]; then
+            sed -i -E "s/v5\.[0-9]+\.[0-9]+/v${VER}/g" index.html
+            sed -i -E "s/[0-9],[0-9]{3} Sources/${TOTAL} Sources/g" index.html
+            if ! git diff --quiet index.html; then
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git add index.html
+              git commit -m "chore(site): auto-sync v${VER} (${TOTAL} Sources)"
+              git push origin main || true
+            fi
+          fi

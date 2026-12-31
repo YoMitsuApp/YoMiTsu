@@ -1,26 +1,34 @@
 /**
- * YoMiTsu Private Admin-Only Telegram Telemetry Relay (Cloudflare Worker)
+ * YoMiTsu Private Admin-Only Telegram Telemetry & Global Health Vote Relay (Cloudflare Worker)
  *
  * Environment bindings (configured via `wrangler secret put` and `wrangler.toml`):
  *   - KV namespace binding: YOMITSU_STATS
  *   - Secret: TELEGRAM_BOT_TOKEN (never embedded in client APKs/desktop binaries)
  *   - Secret: TELEGRAM_PRIVATE_CHAT_ID (your private admin-only channel/group ID)
  *   - Secret: REPORT_SECRET (bearer token authenticating manual POST /report calls)
+ *   - Optional Var: TARGET_VERSION (defaults to "5.3.7")
  *
  * Endpoints:
- *   - POST /install   : Deduplicates by anonymous UUIDv4 `installId`, sends immediate HTML alert.
- *   - POST /heartbeat : Updates lastSeenAt, platform, version, and panel usage counts.
- *   - POST /report    : Authenticated via `Authorization: Bearer <REPORT_SECRET>`; sends 12h report.
- *   - GET  /health    : Returns `{ ok: true }` (no secrets or user data).
+ *   - POST /install      : Deduplicates strictly by anonymous UUIDv4 `installId`, maintains
+ *                          the exact `active_installs` (30d) index, and sends an immediate
+ *                          privacy-safe HTML alert (zero PII, zero IPs).
+ *   - POST /heartbeat    : Updates lastSeenAt, platform, version, and panel usage counts.
+ *   - POST /health-vote  : Stores a global Fire / Dark Fire override for a source ID so all
+ *                          users see community status updates immediately without waiting 24h.
+ *   - GET  /health-votes : Returns the manifest JSON of community Fire / Dark Fire overrides.
+ *   - POST /report       : Authenticated via `Authorization: Bearer <REPORT_SECRET>`; sends 12h report.
+ *   - GET  /health       : Returns `{ ok: true }` (no secrets or user data).
  *
- * Cron Trigger (`0 */12 * * *`): Sends the 12-hour analytics report automatically.
+ * Cron Trigger (every 12 hours, configured in wrangler.toml): Sends the 12-hour analytics report automatically.
  */
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const HALF_DAY_MS = 12 * 60 * 60 * 1000;
 const ACTIVE_7D_MS = 7 * DAY_MS;
+const ACTIVE_30D_MS = 30 * DAY_MS;
 const INACTIVE_14D_MS = 14 * DAY_MS;
 const INDEX_KEY = "install_index_v1";
+const HEALTH_VOTES_KEY = "health_votes_v1";
 
 function escHtml(input) {
 	return String(input ?? "")
@@ -64,11 +72,34 @@ async function sendTelegramHtml(env, html) {
 
 async function loadIndex(env) {
 	const raw = await env.YOMITSU_STATS.get(INDEX_KEY, "json");
-	return Array.isArray(raw) ? raw : [];
+	if (!Array.isArray(raw)) return [];
+	return Array.from(new Set(raw.map((x) => String(x || "").trim().toLowerCase()).filter(isValidUuid)));
 }
 
 async function saveIndex(env, ids) {
-	await env.YOMITSU_STATS.put(INDEX_KEY, JSON.stringify(ids));
+	const deduped = Array.from(new Set(ids.map((x) => String(x || "").trim().toLowerCase()).filter(isValidUuid)));
+	await env.YOMITSU_STATS.put(INDEX_KEY, JSON.stringify(deduped));
+	return deduped;
+}
+
+async function loadAllRecords(env, ids) {
+	const records = [];
+	const seen = new Set();
+	for (const id of ids) {
+		if (seen.has(id)) continue;
+		seen.add(id);
+		const rec = await env.YOMITSU_STATS.get(`install:${id}`, "json");
+		if (rec && rec.installId) records.push(rec);
+	}
+	return records;
+}
+
+function countActive30d(records, nowMs) {
+	let active = 0;
+	for (const rec of records) {
+		if (nowMs - Number(rec.lastSeenAt || 0) <= ACTIVE_30D_MS) active++;
+	}
+	return active;
 }
 
 async function handleInstall(request, env) {
@@ -104,28 +135,35 @@ async function handleInstall(request, env) {
 
 	await env.YOMITSU_STATS.put(key, JSON.stringify(record));
 
+	const idx = await loadIndex(env);
+	const updatedIdx = idx.includes(installId) ? idx : await saveIndex(env, [...idx, installId]);
+
 	if (!existing) {
-		const idx = await loadIndex(env);
-		if (!idx.includes(installId)) {
-			idx.push(installId);
-			await saveIndex(env, idx);
-		}
+		const records = await loadAllRecords(env, updatedIdx);
+		const activeInstalls = countActive30d(records, now);
 		const shortId = installId.slice(0, 8);
+		// Strictly non-PII technical metadata only (zero emails, names, or IP addresses).
 		const html = [
 			"<b>✨ New YoMiTsu Installation</b>",
-			`<b>ID:</b> <code>#${escHtml(shortId)}</code>`,
+			`<b>Anon ID:</b> <code>#${escHtml(shortId)}</code>`,
 			`<b>Platform:</b> ${escHtml(record.platform)} (${escHtml(record.osVersion)})`,
 			`<b>Version:</b> <code>v${escHtml(record.appVersion)}</code>`,
 			`<b>Device:</b> ${escHtml(record.deviceModel)}`,
-			`<b>Region / Locale:</b> ${escHtml(record.country)} • ${escHtml(record.locale)}`,
-			`<b>Total Installs:</b> ${idx.length}`,
+			`<b>Region:</b> ${escHtml(record.country)}`,
+			`<b>Total Active Installations (30d):</b> <b>${activeInstalls}</b>`,
+			`<b>All-Time Deduplicated Installs:</b> ${records.length}`,
 			`<b>Time (UTC):</b> ${new Date(now).toISOString()}`,
 		].join("\n");
 		await sendTelegramHtml(env, html);
-		return jsonResponse({ ok: true, deduplicated: false, totalInstalls: idx.length });
+		return jsonResponse({
+			ok: true,
+			deduplicated: false,
+			activeInstalls,
+			totalInstalls: records.length,
+		});
 	}
 
-	return jsonResponse({ ok: true, deduplicated: true });
+	return jsonResponse({ ok: true, deduplicated: true, totalInstalls: updatedIdx.length });
 }
 
 async function handleHeartbeat(request, env) {
@@ -168,16 +206,58 @@ async function handleHeartbeat(request, env) {
 	await env.YOMITSU_STATS.put(key, JSON.stringify(updated));
 	const idx = await loadIndex(env);
 	if (!idx.includes(installId)) {
-		idx.push(installId);
-		await saveIndex(env, idx);
+		await saveIndex(env, [...idx, installId]);
 	}
 	return jsonResponse({ ok: true, lastSeenAt: now });
 }
 
-export function build12HourReportHtml(records, nowMs = Date.now(), targetVersion = "5.3.6") {
+async function handleHealthVote(request, env) {
+	let body;
+	try {
+		body = await request.json();
+	} catch {
+		return jsonResponse({ ok: false, error: "invalid_json" }, 400);
+	}
+	const sourceId = String(body.sourceId || "").trim().toUpperCase().replace(/[^A-Z0-9_]/g, "");
+	const status = String(body.status || "").trim().toUpperCase();
+	if (!sourceId || sourceId.length > 64) {
+		return jsonResponse({ ok: false, error: "invalid_source_id" }, 400);
+	}
+	if (status !== "FIRE" && status !== "DARK_FIRE") {
+		return jsonResponse({ ok: false, error: "invalid_status" }, 400);
+	}
+	const panel = String(body.panel || "COMIC").trim().toUpperCase().slice(0, 24);
+	const now = Date.now();
+	const current = (await env.YOMITSU_STATS.get(HEALTH_VOTES_KEY, "json")) || {};
+	current[sourceId] = {
+		sourceId,
+		panel,
+		status,
+		verifiedAtEpochMs: now,
+		reason: "user_vote",
+	};
+	await env.YOMITSU_STATS.put(HEALTH_VOTES_KEY, JSON.stringify(current));
+	return jsonResponse({ ok: true, sourceId, status, verifiedAtEpochMs: now });
+}
+
+async function handleGetHealthVotes(env) {
+	const current = (await env.YOMITSU_STATS.get(HEALTH_VOTES_KEY, "json")) || {};
+	const sources = Object.values(current).sort((a, b) => String(a.sourceId).localeCompare(String(b.sourceId)));
+	return jsonResponse({
+		version: 1,
+		generatedAtEpochMs: Date.now(),
+		totalCount: sources.length,
+		fireCount: sources.filter((s) => s.status === "FIRE").length,
+		darkFireCount: sources.filter((s) => s.status === "DARK_FIRE").length,
+		sources,
+	});
+}
+
+export function build12HourReportHtml(records, nowMs = Date.now(), targetVersion = "5.3.7") {
 	let active12h = 0;
 	let dau24h = 0;
 	let wau7d = 0;
+	let active30d = 0;
 	let new12h = 0;
 	let inactive14d = 0;
 	let latestVerCount = 0;
@@ -186,14 +266,20 @@ export function build12HourReportHtml(records, nowMs = Date.now(), targetVersion
 	const byPlatform = {};
 	const byPanel = {};
 	const byRegion = {};
+	const seenIds = new Set();
 
 	for (const rec of records) {
+		const id = String(rec.installId || "").toLowerCase();
+		if (id && seenIds.has(id)) continue;
+		if (id) seenIds.add(id);
+
 		const last = Number(rec.lastSeenAt || 0);
 		const first = Number(rec.firstSeenAt || 0);
 		const ageMs = nowMs - last;
 		if (ageMs <= HALF_DAY_MS) active12h++;
 		if (ageMs <= DAY_MS) dau24h++;
 		if (ageMs <= ACTIVE_7D_MS) wau7d++;
+		if (ageMs <= ACTIVE_30D_MS) active30d++;
 		if (nowMs - first <= HALF_DAY_MS) new12h++;
 		if (ageMs > INACTIVE_14D_MS) inactive14d++;
 
@@ -207,7 +293,7 @@ export function build12HourReportHtml(records, nowMs = Date.now(), targetVersion
 		const panel = String(rec.topPanel || "Unknown");
 		byPanel[panel] = (byPanel[panel] || 0) + 1;
 
-		const region = String(rec.country || rec.timezone || "ZZ");
+		const region = String(rec.country || "ZZ");
 		byRegion[region] = (byRegion[region] || 0) + 1;
 	}
 
@@ -222,14 +308,15 @@ export function build12HourReportHtml(records, nowMs = Date.now(), targetVersion
 		"<b>📊 YoMiTsu 12-Hour Analytics Report</b>",
 		`<i>Generated: ${new Date(nowMs).toISOString()}</i>`,
 		"",
-		`<b>Total Active Installs (7d):</b> ${wau7d}`,
-		`<b>All-Time Installs:</b> ${records.length}`,
-		`<b>12h Delta:</b> +${new12h} New / -${inactive14d} Inactive (&gt;14d)`,
+		`<b>Active Installations (30d exact UUIDv4):</b> ${active30d}`,
+		`<b>All-Time Deduplicated Installs:</b> ${seenIds.size || records.length}`,
+		`<b>12h Delta:</b> +${new12h} New / ${inactive14d} Inactive (&gt;14d)`,
 		"",
 		"<b>Active Users</b>",
 		`  • 12h Active: <b>${active12h}</b>`,
 		`  • 24h DAU: <b>${dau24h}</b>`,
 		`  • 7d WAU: <b>${wau7d}</b>`,
+		`  • 30d Active: <b>${active30d}</b>`,
 		"",
 		"<b>Version Adoption</b>",
 		`  • v${escHtml(targetVersion)}: <b>${latestVerCount}</b>`,
@@ -241,21 +328,22 @@ export function build12HourReportHtml(records, nowMs = Date.now(), targetVersion
 		"<b>Top Panels</b>",
 		formatTop(byPanel),
 		"",
-		"<b>Top Regions / Timezones</b>",
+		"<b>Top Regions</b>",
 		formatTop(byRegion),
 	].join("\n");
 }
 
 async function generateAndSendReport(env) {
 	const ids = await loadIndex(env);
-	const records = [];
-	for (const id of ids) {
-		const rec = await env.YOMITSU_STATS.get(`install:${id}`, "json");
-		if (rec) records.push(rec);
-	}
-	const html = build12HourReportHtml(records, Date.now(), env.TARGET_VERSION || "5.3.6");
+	const records = await loadAllRecords(env, ids);
+	const html = build12HourReportHtml(records, Date.now(), env.TARGET_VERSION || "5.3.7");
 	const tg = await sendTelegramHtml(env, html);
-	return { ok: true, count: records.length, telegram: tg };
+	return {
+		ok: true,
+		activeInstalls: countActive30d(records, Date.now()),
+		totalInstalls: records.length,
+		telegram: tg,
+	};
 }
 
 export default {
@@ -272,6 +360,12 @@ export default {
 		}
 		if (url.pathname === "/heartbeat" && request.method === "POST") {
 			return handleHeartbeat(request, env);
+		}
+		if (url.pathname === "/health-vote" && request.method === "POST") {
+			return handleHealthVote(request, env);
+		}
+		if (url.pathname === "/health-votes" && request.method === "GET") {
+			return handleGetHealthVotes(env);
 		}
 		if (url.pathname === "/report" && request.method === "POST") {
 			const auth = request.headers.get("authorization") || "";

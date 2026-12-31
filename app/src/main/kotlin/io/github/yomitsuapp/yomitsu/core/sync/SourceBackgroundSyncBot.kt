@@ -6,26 +6,29 @@ import io.github.yomitsuapp.yomitsu.core.cache.SessionTempCacheManager
 import io.github.yomitsuapp.yomitsu.core.parser.MangaRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
  * Proactive background sync bot pre-fetching upcoming chapters / episode server lists into
- * [SessionTempCacheManager] (`Semaphore(2)` on `Dispatchers.IO`). Automatically cancels in-flight
- * jobs whenever the user leaves the active source or series.
+ * [SessionTempCacheManager] using a bounded dispatcher (`Dispatchers.IO.limitedParallelism(3)`),
+ * `Semaphore(2)`, and strict `4s` per-probe timeouts so navigation never stalls.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 @Singleton
 class SourceBackgroundSyncBot @Inject constructor(
 	private val repositoryFactory: MangaRepository.Factory,
 	private val tempCache: SessionTempCacheManager,
 ) {
-	private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+	private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(3))
 	private val semaphore = Semaphore(2)
 	private var activeSourceKey: String? = null
 	private var activeJob: Job? = null
@@ -51,12 +54,14 @@ class SourceBackgroundSyncBot @Inject constructor(
 				semaphore.withPermit {
 					val cacheKey = "prefetch_${manga.source.name}_${ch.id}.json"
 					if (tempCache.getBytes(cacheKey) != null) return@withPermit
-					runCatching {
-						val pages = repo.getPages(ch)
-						if (pages.isNotEmpty()) {
-							val arr = JSONArray()
-							pages.take(24).forEach { arr.put(it.url) }
-							tempCache.putBytes(cacheKey, arr.toString().toByteArray(Charsets.UTF_8))
+					withTimeoutOrNull(4_000L) {
+						runCatching {
+							val pages = repo.getPages(ch)
+							if (pages.isNotEmpty()) {
+								val arr = JSONArray()
+								pages.take(24).forEach { arr.put(it.url) }
+								tempCache.putBytes(cacheKey, arr.toString().toByteArray(Charsets.UTF_8))
+							}
 						}
 					}
 				}

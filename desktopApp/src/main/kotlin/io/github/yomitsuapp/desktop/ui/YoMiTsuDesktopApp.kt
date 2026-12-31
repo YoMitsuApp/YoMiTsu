@@ -76,6 +76,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -1394,6 +1395,53 @@ private fun SeriesDetailPanel(
 					) {
 						Text("Browser", fontSize = 12.sp, color = YoMiTsuColors.TextSecondary)
 					}
+					val healthMap by io.github.yomitsuapp.desktop.parsers.DesktopSourceHealthStore.statuses.collectAsState()
+					val currentHealth = healthMap[source.name.uppercase()]
+					val voteScope = rememberCoroutineScope()
+					var voteStatusMsg by remember(manga.id, source.name) { mutableStateOf<String?>(null) }
+					OutlinedButton(
+						onClick = {
+							voteScope.launch {
+								val ok = io.github.yomitsuapp.desktop.parsers.DesktopSourceHealthStore.submitUserVote(
+									sourceId = source.name,
+									panel = source.mediaDomain.name,
+									status = io.github.yomitsuapp.parsers.health.SourceHealthStatus.FIRE,
+									seriesTitle = manga.title,
+								)
+								voteStatusMsg = if (ok) "Working (global)" else "Working (local)"
+							}
+						},
+						shape = RoundedCornerShape(10.dp),
+						border = BorderStroke(1.dp, if (currentHealth == io.github.yomitsuapp.parsers.health.SourceHealthStatus.FIRE) Color(0xFFEA580C) else Color(0x33C4A7E7)),
+						contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+					) {
+						DesktopFlameBadge(isFire = true, sizeDp = 14)
+						Spacer(Modifier.width(4.dp))
+						Text("Working", fontSize = 11.5.sp, color = if (currentHealth == io.github.yomitsuapp.parsers.health.SourceHealthStatus.FIRE) Color(0xFFFB923C) else YoMiTsuColors.TextSecondary)
+					}
+					OutlinedButton(
+						onClick = {
+							voteScope.launch {
+								val ok = io.github.yomitsuapp.desktop.parsers.DesktopSourceHealthStore.submitUserVote(
+									sourceId = source.name,
+									panel = source.mediaDomain.name,
+									status = io.github.yomitsuapp.parsers.health.SourceHealthStatus.DARK_FIRE,
+									seriesTitle = manga.title,
+								)
+								voteStatusMsg = if (ok) "Not Working (global)" else "Not Working (local)"
+							}
+						},
+						shape = RoundedCornerShape(10.dp),
+						border = BorderStroke(1.dp, if (currentHealth == io.github.yomitsuapp.parsers.health.SourceHealthStatus.DARK_FIRE) Color(0xFF6B7280) else Color(0x33C4A7E7)),
+						contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+					) {
+						DesktopFlameBadge(isFire = false, sizeDp = 14)
+						Spacer(Modifier.width(4.dp))
+						Text("Not Working", fontSize = 11.5.sp, color = if (currentHealth == io.github.yomitsuapp.parsers.health.SourceHealthStatus.DARK_FIRE) Color(0xFFD1D5DB) else YoMiTsuColors.TextSecondary)
+					}
+					if (voteStatusMsg != null) {
+						Text(voteStatusMsg!!, fontSize = 10.5.sp, color = Color(0xFF2CE6C8))
+					}
 				}
 			}
 		}
@@ -1945,6 +1993,36 @@ private fun LibraryPanel(state: DesktopAppState) {
 }
 
 @Composable
+private fun DesktopFlameBadge(isFire: Boolean, sizeDp: Int) {
+	val resName = if (isFire) "/badges/ic_badge_fire.png" else "/badges/ic_badge_dark_fire.png"
+	val bitmap = remember(resName) { loadBadgeBitmapCached(resName) }
+	if (bitmap != null) {
+		Image(
+			bitmap = bitmap,
+			contentDescription = if (isFire) "Working source" else "Not working source",
+			modifier = Modifier.size(sizeDp.dp),
+		)
+	} else {
+		Box(
+			modifier = Modifier
+				.size(sizeDp.dp)
+				.clip(CircleShape)
+				.background(if (isFire) Color(0xFFEA580C) else Color(0xFF374151)),
+		)
+	}
+}
+
+private val badgeBitmapCache = java.util.concurrent.ConcurrentHashMap<String, ImageBitmap>()
+
+private fun loadBadgeBitmapCached(resourcePath: String): ImageBitmap? =
+	badgeBitmapCache.getOrPut(resourcePath) {
+		val bytes = object {}.javaClass.getResourceAsStream(resourcePath)?.use { it.readBytes() } ?: return null
+		runCatching {
+			org.jetbrains.skia.Image.makeFromEncoded(bytes).toComposeImageBitmap()
+		}.getOrNull() ?: return null
+	}
+
+@Composable
 private fun SourcesPanel(state: DesktopAppState) {
 	val regVersion by ConfigurableSourceRegistryLoader.versionFlow.collectAsState()
 	val healthMap by io.github.yomitsuapp.desktop.parsers.DesktopSourceHealthStore.statuses.collectAsState()
@@ -2050,16 +2128,8 @@ private fun SourcesPanel(state: DesktopAppState) {
 							}
 							if (srcHealth != null) {
 								val isFire = srcHealth == io.github.yomitsuapp.parsers.health.SourceHealthStatus.FIRE
-								Box(
-									modifier = Modifier
-										.size(16.dp)
-										.align(Alignment.TopEnd)
-										.clip(CircleShape)
-										.background(if (isFire) Color(0xFFFF5722) else Color(0xFF374151))
-										.border(1.dp, YoMiTsuColors.Midnight, CircleShape),
-									contentAlignment = Alignment.Center,
-								) {
-									Text(if (isFire) "🔥" else "●", fontSize = if (isFire) 8.sp else 7.sp, color = if (isFire) Color.White else Color(0xFF9CA3AF))
+								Box(modifier = Modifier.align(Alignment.TopEnd)) {
+									DesktopFlameBadge(isFire = isFire, sizeDp = 18)
 								}
 							}
 						}

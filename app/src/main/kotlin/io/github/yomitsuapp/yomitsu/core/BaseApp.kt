@@ -106,6 +106,7 @@ open class BaseApp : Application(), Configuration.Provider {
 			.setWorkerFactory(workerFactory)
 			.build()
 
+	@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 	override fun onCreate() {
 		super.onCreate()
 		PlatformRegistry.applicationContext = this // TODO replace with OkHttp.initialize
@@ -138,23 +139,16 @@ open class BaseApp : Application(), Configuration.Provider {
 			setupDatabaseObservers()
 			localStorageChanges.collect(localMangaIndexProvider.get())
 		}
-		processLifecycleScope.launch(Dispatchers.IO) {
-			runCatching {
-				sourceHealthRegistryStoreProvider.get().ensureLoaded()
-				sourceHealthRegistryStoreProvider.get().syncRemoteManifest(force = false)
-			}
-			runCatching {
-				installTelemetryManagerProvider.get().reportOnLaunch()
-			}
-			runCatching {
-				customWebsiteManagerProvider.get().ensureLoaded()
-			}
-			runCatching {
-				val manager = remoteRegistrySyncManagerProvider.get()
-				manager.loadCachedOnStartup()
-				kotlinx.coroutines.delay(1_500L)
-				manager.syncAllNow()
-			}
+		val boundedIo = Dispatchers.IO.limitedParallelism(3)
+		processLifecycleScope.launch(boundedIo) {
+			// Load persisted health badges immediately (non-blocking), defer network calls until after first frame.
+			runCatching { sourceHealthRegistryStoreProvider.get().ensureLoadedAsync() }
+			runCatching { customWebsiteManagerProvider.get().ensureLoaded() }
+			runCatching { remoteRegistrySyncManagerProvider.get().loadCachedOnStartup() }
+			kotlinx.coroutines.delay(1_500L)
+			runCatching { sourceHealthRegistryStoreProvider.get().syncRemoteManifest(force = false) }
+			runCatching { installTelemetryManagerProvider.get().reportOnLaunch() }
+			runCatching { remoteRegistrySyncManagerProvider.get().syncAllNow() }
 		}
 		runCatching {
 			sessionTempCacheManagerProvider.get().registerLifecycle()

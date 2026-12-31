@@ -193,6 +193,41 @@ object ReleaseNotesHelper {
 
 	val bundledReleases: List<ReleaseNotesEntry> = listOf(
 		ReleaseNotesEntry(
+			version = "v5.3.7",
+			tagName = "v5.3.7",
+			codename = "Zero-ANR Performance, Illustrated Flame Badges & Voting, Manhuarm Adblock/Instant Gear, Qidian Multi-Bot & 15 Anime Bots",
+			publishedDate = "2026-12-31",
+			htmlUrl = "${REPO_RELEASE_BASE}v5.3.7",
+			iconRes = R.drawable.ic_emblem_main,
+			sections = listOf(
+				ReleaseSection(
+					title = "New Features",
+					kind = ReleaseSectionKind.NEW_FEATURES,
+					items = listOf(
+						"Illustrated Fire & Dark Fire badges (`ic_badge_fire.png`, `ic_badge_dark_fire.png`) on Android & Desktop plus compact **Mark Working** / **Not Working** global voting buttons on every Series Details screen (`POST /health-vote`).",
+						"Added all 15 bundled adult Anime sources (`isNsfw = true`, `ContentRating.ADULT`, `MediaDomain.ANIME`) with `AnimeParallelSourceBot` (`1,513` total sources: `1,496` compiled + `17` bundled).",
+						"Added `.github/workflows/auto-sync-metadata.yml` to regenerate `SOURCES_LATEST.md` and sync GitHub repo descriptions/topics and `yomitsuapp.github.io` automatically.",
+					),
+				),
+				ReleaseSection(
+					title = "Performance & Bug Fixes",
+					kind = ReleaseSectionKind.SECURITY_PERF,
+					items = listOf(
+						"Eliminated ANRs via bounded `Dispatchers.IO.limitedParallelism(3)`, strict `4s` per-probe timeouts, lock-free `globalStatusSnapshot`, deferred cold-start syncs (`1.5s`), and `ExploreViewModel` `debounce(150ms)`.",
+						"Upgraded `ManhuarmWebViewOcrFetcher` with ad/popunder blocking, popup blocking, off-domain redirect cancellation (`goBack()`), full-height `MutationObserver` bubble capture, and in-memory raw bitmap LRU caching for instant `<30ms` gear-drawer updates.",
+						"Added `QidianMultiBotCrawler` (`Semaphore(4)`, `async`/`awaitAll`) for parallel public feed/TOC crawling without bypassing captchas or VIP paywalls, and fixed false `DARK_FIRE` markings in `SourceHealthCheckBot`.",
+					),
+				),
+				ReleaseSection(
+					title = "Privacy-Safe Telemetry",
+					kind = ReleaseSectionKind.OTHER,
+					items = listOf(
+						"Upgraded `cloudflare-worker/telemetry-relay.js` with exact 30-day deduplicated active-install tracking (`UUIDv4` `installId`), non-PII immediate `POST /install` alerts, and shared `/health-vote` + `/health-votes` endpoints.",
+					),
+				),
+			),
+		),
+		ReleaseNotesEntry(
 			version = "v5.3.6",
 			tagName = "v5.3.6",
 			codename = "Global 24h Fire Badges, Admin Telemetry Relay, Manhuarm 15-Font Gear Drawer & 60 MB Cache Cap",

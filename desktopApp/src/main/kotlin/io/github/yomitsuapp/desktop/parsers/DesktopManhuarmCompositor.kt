@@ -31,6 +31,10 @@ object DesktopManhuarmCompositor {
 
 	private val emptyChaptersCooldownMs = ConcurrentHashMap<String, Long>()
 	private const val EMPTY_RETRY_TTL_MS = 15_000L
+	// In-memory LRU cache of decoded raw BufferedImages (max 16 pages) for <30ms live gear-drawer re-composites.
+	private val rawImageCache = object : LinkedHashMap<Int, BufferedImage>(16, 0.75f, true) {
+		override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, BufferedImage>?): Boolean = size > 16
+	}
 
 	/**
 	 * Composites wrapped speech-bubble dialogue directly onto raw image bytes when [boxes] is non-empty.
@@ -42,7 +46,12 @@ object DesktopManhuarmCompositor {
 		style: DesktopManhuarmStyle = DesktopManhuarmStylePrefs.style.value,
 	): ByteArray {
 		if (rawImageBytes.isEmpty() || boxes.isEmpty()) return rawImageBytes
-		val src = runCatching { ImageIO.read(ByteArrayInputStream(rawImageBytes)) }.getOrNull() ?: return rawImageBytes
+		val key = rawImageBytes.contentHashCode()
+		val src = synchronized(rawImageCache) { rawImageCache[key] }
+			?: runCatching { ImageIO.read(ByteArrayInputStream(rawImageBytes)) }.getOrNull()?.also { img ->
+				synchronized(rawImageCache) { rawImageCache[key] = img }
+			}
+			?: return rawImageBytes
 		val canvasImg = BufferedImage(src.width, src.height, BufferedImage.TYPE_INT_ARGB)
 		val g = canvasImg.createGraphics()
 		try {

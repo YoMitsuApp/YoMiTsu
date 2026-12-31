@@ -10,6 +10,7 @@ import android.graphics.Typeface
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
+import android.util.LruCache
 import android.webkit.CookieManager
 import io.github.yomitsuapp.parsers.model.MangaPage
 import io.github.yomitsuapp.parsers.site.madara.en.BubbleOverlayBox
@@ -58,6 +59,10 @@ class ManhuarmBubbleCompositor @Inject constructor(
 	private val compositeSemaphore = Semaphore(3)
 	private val emptyChaptersCooldownMs = ConcurrentHashMap<String, Long>()
 	private val touchedFiles = ConcurrentHashMap.newKeySet<String>()
+	// In-memory LRU cache of decoded raw page Bitmaps (~16 MB cap) for <30ms live gear-drawer re-composites.
+	private val rawBitmapCache = object : LruCache<String, Bitmap>(16 * 1024 * 1024) {
+		override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+	}
 
 	fun isComposited(file: File): Boolean {
 		val marker = File(file.parentFile, "${file.name}.ocr_done")
@@ -107,14 +112,17 @@ class ManhuarmBubbleCompositor @Inject constructor(
 				runCatching { downloadedFile.copyTo(rawBackup, overwrite = true) }
 			}
 			val decodeTarget = if (rawBackup.exists() && rawBackup.length() > 0L) rawBackup else downloadedFile
-			val sourceBitmap = BitmapFactory.decodeFile(decodeTarget.absolutePath) ?: return@withPermit false
-			val mutable = if (sourceBitmap.isMutable) {
-				sourceBitmap
-			} else {
-				sourceBitmap.copy(Bitmap.Config.ARGB_8888, true).also { sourceBitmap.recycle() }
+			val cacheKey = decodeTarget.absolutePath
+			val cachedRaw = rawBitmapCache.get(cacheKey)?.takeUnless { it.isRecycled }
+			val decoded = cachedRaw ?: BitmapFactory.decodeFile(decodeTarget.absolutePath)?.also { bmp ->
+				rawBitmapCache.put(cacheKey, bmp)
+			} ?: return@withPermit false
+			val mutable = withContext(Dispatchers.Default) {
+				decoded.copy(Bitmap.Config.ARGB_8888, true).also { canvasCopy ->
+					drawBubbles(canvasCopy, pageBoxes, stylePrefs.style.value)
+				}
 			}
 			try {
-				drawBubbles(mutable, pageBoxes, stylePrefs.style.value)
 				val temp = File(downloadedFile.parentFile, "${downloadedFile.name}.ocr.tmp")
 				FileOutputStream(temp).use { out ->
 					mutable.compress(Bitmap.CompressFormat.PNG, 100, out)

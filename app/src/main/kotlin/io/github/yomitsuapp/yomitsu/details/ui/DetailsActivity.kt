@@ -202,6 +202,9 @@ class DetailsActivity :
 	@Inject
 	lateinit var novelTranslationService: NovelTranslationService
 
+	@Inject
+	lateinit var sourceHealthRegistryStore: io.github.yomitsuapp.yomitsu.core.health.SourceHealthRegistryStore
+
 	private var pendingCheckedForMangaId: Long = 0L
 	private var aiFloatingButton: View? = null
 	private var translateBannerController: AutoTranslateBannerController? = null
@@ -554,6 +557,62 @@ class DetailsActivity :
 		}
 	}
 
+	private fun bindHealthVoteButtons(manga: Manga) {
+		val fireBtn = viewBinding.buttonVoteFire ?: return
+		val darkBtn = viewBinding.buttonVoteDarkFire ?: return
+		val current = sourceHealthRegistryStore.statusOf(manga.source.name)
+		styleVoteButton(fireBtn, active = current == io.github.yomitsuapp.parsers.health.SourceHealthStatus.FIRE, activeColor = Color.parseColor("#EA580C"))
+		styleVoteButton(darkBtn, active = current == io.github.yomitsuapp.parsers.health.SourceHealthStatus.DARK_FIRE, activeColor = Color.parseColor("#374151"))
+
+		fireBtn.setOnClickListener {
+			lifecycleScope.launch {
+				val synced = sourceHealthRegistryStore.submitUserVote(
+					sourceId = manga.source.name,
+					panel = manga.mediaDomain.name,
+					status = io.github.yomitsuapp.parsers.health.SourceHealthStatus.FIRE,
+					seriesTitle = manga.title,
+				)
+				styleVoteButton(fireBtn, active = true, activeColor = Color.parseColor("#EA580C"))
+				styleVoteButton(darkBtn, active = false, activeColor = Color.parseColor("#374151"))
+				val srcLabel = manga.source.name
+				val msg = if (synced) "Marked $srcLabel Working globally" else "Marked $srcLabel Working locally"
+				Snackbar.make(viewBinding.root, msg, Snackbar.LENGTH_SHORT).show()
+			}
+		}
+		darkBtn.setOnClickListener {
+			lifecycleScope.launch {
+				val synced = sourceHealthRegistryStore.submitUserVote(
+					sourceId = manga.source.name,
+					panel = manga.mediaDomain.name,
+					status = io.github.yomitsuapp.parsers.health.SourceHealthStatus.DARK_FIRE,
+					seriesTitle = manga.title,
+				)
+				styleVoteButton(fireBtn, active = false, activeColor = Color.parseColor("#EA580C"))
+				styleVoteButton(darkBtn, active = true, activeColor = Color.parseColor("#374151"))
+				val srcLabel = manga.source.name
+				val msg = if (synced) "Marked $srcLabel Not Working globally" else "Marked $srcLabel Not Working locally"
+				Snackbar.make(viewBinding.root, msg, Snackbar.LENGTH_SHORT).show()
+			}
+		}
+	}
+
+	private fun styleVoteButton(btn: com.google.android.material.button.MaterialButton, active: Boolean, activeColor: Int) {
+		if (active) {
+			btn.backgroundTintList = android.content.res.ColorStateList.valueOf(activeColor)
+			btn.setTextColor(Color.WHITE)
+			btn.strokeWidth = 0
+		} else {
+			btn.backgroundTintList = android.content.res.ColorStateList.valueOf(Color.TRANSPARENT)
+			val onSurface = com.google.android.material.color.MaterialColors.getColor(
+				btn,
+				com.google.android.material.R.attr.colorOnSurface,
+				Color.WHITE,
+			)
+			btn.setTextColor(onSurface)
+			btn.strokeWidth = (resources.displayMetrics.density * 1f).toInt().coerceAtLeast(1)
+		}
+	}
+
 	private fun refreshAlertReleaseState(manga: Manga) {
 		val btn = viewBinding.buttonAlertRelease ?: return
 		btn.isVisible = true
@@ -791,6 +850,7 @@ class DetailsActivity :
 		viewBinding.textViewRelatedTitle.setText(manga.mediaDomain.relatedHeadingResId())
 		refreshFollowAuthorState(manga)
 		refreshAlertReleaseState(manga)
+		bindHealthVoteButtons(manga)
 		translateBannerController?.bind(
 			sourceKey = manga.source.name,
 			sourceLocale = details.getLocale()?.language,

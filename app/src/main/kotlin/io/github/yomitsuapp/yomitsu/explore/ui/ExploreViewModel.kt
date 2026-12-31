@@ -9,8 +9,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.plus
@@ -277,6 +279,7 @@ class ExploreViewModel @Inject constructor(
 			.map { MangaSourceInfo(it, isEnabled = true, isPinned = false) }
 	}
 
+	@OptIn(kotlinx.coroutines.FlowPreview::class)
 	private fun createContentFlow() = combine(
 		observeSourcesForDisplay(),
 		getSuggestionFlow(),
@@ -286,7 +289,7 @@ class ExploreViewModel @Inject constructor(
 		activePresetFlow,
 	) { sources, suggestions, grid, randomLoading, allSourcesEnabled, activePreset ->
 		buildList(sources, suggestions, grid, randomLoading, allSourcesEnabled, activePreset)
-	}.withErrorHandling()
+	}.debounce(150L).flowOn(Dispatchers.Default).withErrorHandling()
 
 	private suspend fun buildList(
 		sources: List<MangaSourceInfo>,

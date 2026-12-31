@@ -2,9 +2,12 @@ package io.github.yomitsuapp.yomitsu.reader.domain
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Color
+import android.os.Message
 import android.view.View
 import android.webkit.CookieManager
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -33,11 +36,11 @@ import kotlin.coroutines.resume
 /**
  * Reusable warm-pool offscreen WebView overlay extractor for `manhuarm.com` / `manhuarmmtl.com`.
  *
- * - Eliminates cold WebView spin-up by reusing a single warm pooled instance across chapters.
- * - Replaces fixed sleeps with a JS `MutationObserver` + `requestAnimationFrame` callback that
- *   resolves immediately when overlays populate (`~200–400ms` typical, `2.5s` initial max timeout).
- * - Progressively scrolls all chapter images before extracting rects + inline styles (`fontWeight`,
- *   `fontStyle`, `textTransform`, `fontScale`, `bgColor`, `color`, `outline`).
+ * - Blocks ad/popunder domains in `shouldInterceptRequest`.
+ * - Disables popup windows (`setSupportMultipleWindows(false)` + `onCreateWindow` returning `false`).
+ * - Cancels off-domain redirects (`shouldOverrideUrlLoading` / `onPageStarted`) and navigates back.
+ * - Step-scrolls the full chapter container height using a `MutationObserver` so lazy speech
+ *   bubbles hydrate completely before extraction.
  * - Strictly passive read-only inspection: aborts immediately on CAPTCHA/Cloudflare gates.
  */
 @Singleton
@@ -51,7 +54,7 @@ class ManhuarmWebViewOcrFetcher @Inject constructor(
 	@SuppressLint("SetJavaScriptEnabled")
 	suspend fun fetchRenderedOcrMap(
 		chapterUrl: String,
-		maxScrollMs: Long = 10_000L,
+		maxScrollMs: Long = 14_000L,
 	): Map<String, List<BubbleOverlayBox>> = poolMutex.withLock {
 		withContext(Dispatchers.Main) {
 			try {
@@ -74,13 +77,39 @@ class ManhuarmWebViewOcrFetcher @Inject constructor(
 								request: WebResourceRequest?,
 							): WebResourceResponse? {
 								val reqUrl = request?.url?.toString()?.lowercase().orEmpty()
-								if (reqUrl.contains("doubleclick") || reqUrl.contains("googlesyndication") || reqUrl.contains("analytics") || reqUrl.contains("popads")) {
+								if (isBlockedAdUrl(reqUrl)) {
 									return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
 								}
 								return super.shouldInterceptRequest(view, request)
 							}
 
+							override fun shouldOverrideUrlLoading(
+								view: WebView?,
+								request: WebResourceRequest?,
+							): Boolean {
+								val target = request?.url?.toString().orEmpty()
+								if (target.startsWith("http") && !isAllowedManhuarmUrl(target)) {
+									return true // Cancel off-domain ad redirect
+								}
+								return false
+							}
+
+							override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+								if (!url.isNullOrBlank() && url.startsWith("http") && !isAllowedManhuarmUrl(url)) {
+									view?.stopLoading()
+									if (view?.canGoBack() == true) {
+										view.goBack()
+									}
+									return
+								}
+								super.onPageStarted(view, url, favicon)
+							}
+
 							override fun onPageFinished(view: WebView?, url: String?) {
+								if (!url.isNullOrBlank() && url.startsWith("http") && !isAllowedManhuarmUrl(url)) {
+									if (view?.canGoBack() == true) view.goBack()
+									return
+								}
 								CookieSyncHelper.flushForUrl(url ?: chapterUrl, cookieJar)
 								finish(true)
 							}
@@ -101,7 +130,7 @@ class ManhuarmWebViewOcrFetcher @Inject constructor(
 				val challenge = evaluateSimpleString(wv, CHALLENGE_CHECK_JS)
 				if (challenge == "CHALLENGE") return@withContext emptyMap()
 
-				// Event-driven MutationObserver + requestAnimationFrame wait (~200-400ms typical, 2.5s max).
+				// Event-driven MutationObserver wait for initial overlay hydration.
 				withTimeoutOrNull(2_700L) {
 					awaitOverlaysViaObserver(wv)
 				}
@@ -109,27 +138,35 @@ class ManhuarmWebViewOcrFetcher @Inject constructor(
 				val accumulated = LinkedHashMap<String, MutableList<BubbleOverlayBox>>()
 				val seenBubbleIds = HashSet<String>()
 
-				// Extract initial viewport overlays immediately, then progressively scroll to capture lazy lower bubbles.
+				// Extract initial viewport overlays, then step-scroll full chapter height waiting on observer.
 				evaluateExtractionScript(wv)?.takeIf { it.isNotBlank() }?.let {
 					mergeJsExtractionPayload(chapterUrl, it, accumulated, seenBubbleIds)
 				}
 
 				val scrollStart = System.currentTimeMillis()
 				var scrollStep = 1
-				while (System.currentTimeMillis() - scrollStart < maxScrollMs && scrollStep <= 22) {
+				var lastHeight = 0
+				while (System.currentTimeMillis() - scrollStart < maxScrollMs && scrollStep <= 40) {
 					val scrollHeight = evaluateSimpleNumber(
 						wv,
 						"Math.max(document.body ? document.body.scrollHeight : 0, document.documentElement ? document.documentElement.scrollHeight : 0)",
 					)
-					val scrollY = scrollStep * 1500
+					val scrollY = scrollStep * 1200
 					evaluateSimpleNumber(wv, "window.scrollTo(0, $scrollY); 1")
-					delay(180L)
+					// Brief MutationObserver settle for newly scrolled-in bubble elements
+					awaitScrollHydrationTick(wv, settleMs = 260L)
 					evaluateExtractionScript(wv)?.takeIf { it.isNotBlank() }?.let {
 						mergeJsExtractionPayload(chapterUrl, it, accumulated, seenBubbleIds)
 					}
-					if (scrollHeight > 0 && scrollY >= scrollHeight) {
+					if (scrollHeight > 0 && scrollY >= scrollHeight && scrollHeight == lastHeight) {
+						// One final settle pass at the very bottom so trailing bubbles are never missed.
+						delay(200L)
+						evaluateExtractionScript(wv)?.takeIf { it.isNotBlank() }?.let {
+							mergeJsExtractionPayload(chapterUrl, it, accumulated, seenBubbleIds)
+						}
 						break
 					}
+					lastHeight = scrollHeight
 					scrollStep++
 				}
 
@@ -137,7 +174,6 @@ class ManhuarmWebViewOcrFetcher @Inject constructor(
 					ManhuarmOverlayCache.putChapterMap(chapterUrl, accumulated)
 				}
 				CookieSyncHelper.flushForUrl(wv.url ?: chapterUrl, cookieJar)
-				// Park warm WebView cleanly without destroying it so next chapter skips cold spin-up.
 				runCatching {
 					wv.stopLoading()
 					wv.loadUrl("about:blank")
@@ -160,10 +196,20 @@ class ManhuarmWebViewOcrFetcher @Inject constructor(
 				domStorageEnabled = true
 				loadsImagesAutomatically = true
 				blockNetworkImage = false
+				setSupportMultipleWindows(false)
+				javaScriptCanOpenWindowsAutomatically = false
 				cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK
 				useWideViewPort = true
 				loadWithOverviewMode = true
 				mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+			}
+			webChromeClient = object : WebChromeClient() {
+				override fun onCreateWindow(
+					view: WebView?,
+					isDialog: Boolean,
+					isUserGesture: Boolean,
+					resultMsg: Message?,
+				): Boolean = false
 			}
 			measure(
 				View.MeasureSpec.makeMeasureSpec(CANONICAL_WIDTH_PX, View.MeasureSpec.EXACTLY),
@@ -184,15 +230,23 @@ class ManhuarmWebViewOcrFetcher @Inject constructor(
 	}
 
 	private suspend fun awaitOverlaysViaObserver(wv: WebView): Boolean {
-		// Install MutationObserver once; poll its lightweight boolean flag across frames.
 		evaluateSimpleString(wv, INSTALL_OBSERVER_JS)
 		val deadline = System.currentTimeMillis() + OBSERVER_TIMEOUT_MS
 		while (System.currentTimeMillis() < deadline) {
 			val flag = evaluateSimpleString(wv, "window.__ymOcrReady ? '1' : '0'")
 			if (flag == "1") return true
-			delay(120L)
+			delay(110L)
 		}
 		return false
+	}
+
+	private suspend fun awaitScrollHydrationTick(wv: WebView, settleMs: Long) {
+		val before = evaluateSimpleNumber(wv, "window.__ymOcrMutations || 0")
+		delay(120L)
+		val mid = evaluateSimpleNumber(wv, "window.__ymOcrMutations || 0")
+		if (mid > before) {
+			delay(settleMs)
+		}
 	}
 
 	private suspend fun evaluateSimpleNumber(wv: WebView, script: String): Int =
@@ -288,6 +342,48 @@ class ManhuarmWebViewOcrFetcher @Inject constructor(
 		private const val CANONICAL_WIDTH_PX = 940
 		private const val OBSERVER_TIMEOUT_MS = 2_500L
 
+		private val AD_BLOCK_TOKENS = listOf(
+			"doubleclick",
+			"googlesyndication",
+			"google-analytics",
+			"googletagmanager",
+			"analytics",
+			"popads",
+			"popcash",
+			"propellerads",
+			"adsterra",
+			"exoclick",
+			"juicyads",
+			"hilltopads",
+			"onclickads",
+			"monetag",
+			"highperformanceformat",
+			"syndication",
+			"trafficjunky",
+			"adnxs",
+			"taboola",
+			"outbrain",
+			"mgid",
+			"betting",
+			"1xbet",
+		)
+
+		fun isBlockedAdUrl(url: String): Boolean {
+			val low = url.lowercase()
+			return AD_BLOCK_TOKENS.any { low.contains(it) }
+		}
+
+		fun isAllowedManhuarmUrl(url: String): Boolean {
+			val host = runCatching { java.net.URI(url).host?.lowercase().orEmpty() }.getOrDefault("")
+			return host.isEmpty() ||
+				host == "manhuarm.com" ||
+				host.endsWith(".manhuarm.com") ||
+				host == "manhuarmtl.com" ||
+				host.endsWith(".manhuarmtl.com") ||
+				host == "manhuarmmtl.com" ||
+				host.endsWith(".manhuarmmtl.com")
+		}
+
 		private val CHALLENGE_CHECK_JS = """
 			(function() {
 				var t = (document.title || '').toLowerCase();
@@ -301,25 +397,25 @@ class ManhuarmWebViewOcrFetcher @Inject constructor(
 		private val INSTALL_OBSERVER_JS = """
 			(function() {
 				var sel = '.manga-ocr-button-overlay, #ocr-global-overlay-container [data-text], .ocr-overlay [style*="top"], .bubble-overlay [style*="top"], [data-ocr-text], [data-bubble-text]';
+				window.__ymOcrMutations = window.__ymOcrMutations || 0;
 				window.__ymOcrReady = document.querySelectorAll(sel).length > 0;
-				if (window.__ymOcrReady) return '1';
 				try {
-					var obs = new MutationObserver(function() {
-						if (document.querySelectorAll(sel).length > 0) {
-							window.__ymOcrReady = true;
-							obs.disconnect();
-						}
-					});
-					obs.observe(document.documentElement || document.body, { childList: true, subtree: true });
+					if (!window.__ymOcrObs) {
+						window.__ymOcrObs = new MutationObserver(function() {
+							window.__ymOcrMutations = (window.__ymOcrMutations || 0) + 1;
+							if (document.querySelectorAll(sel).length > 0) {
+								window.__ymOcrReady = true;
+							}
+						});
+						window.__ymOcrObs.observe(document.documentElement || document.body, { childList: true, subtree: true, attributes: true });
+					}
 					requestAnimationFrame(function() {
 						if (document.querySelectorAll(sel).length > 0) {
 							window.__ymOcrReady = true;
-							obs.disconnect();
 						}
 					});
-					setTimeout(function() { obs.disconnect(); }, 2500);
 				} catch (e) {}
-				return '0';
+				return window.__ymOcrReady ? '1' : '0';
 			})();
 		""".trimIndent()
 
