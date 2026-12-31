@@ -8,10 +8,15 @@ import android.view.View
 import android.webkit.CookieManager
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.yomitsuapp.parsers.site.madara.en.BubbleOverlayBox
+import io.github.yomitsuapp.parsers.site.madara.en.ManhuarmOverlayCache
+import io.github.yomitsuapp.yomitsu.core.network.cookies.CookieSyncHelper
+import io.github.yomitsuapp.yomitsu.core.network.cookies.MutableCookieJar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -19,6 +24,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONTokener
+import java.io.ByteArrayInputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resume
@@ -34,25 +40,26 @@ import kotlin.coroutines.resume
 @Singleton
 class ManhuarmWebViewOcrFetcher @Inject constructor(
 	@ApplicationContext private val context: Context,
+	private val cookieJar: MutableCookieJar,
 ) {
 
 	@SuppressLint("SetJavaScriptEnabled")
 	suspend fun fetchRenderedOcrMap(
 		chapterUrl: String,
-		maxWaitMs: Long = 12_000L,
-	): Map<String, List<ManhuarmBubbleCompositor.BubbleBox>> = withContext(Dispatchers.Main) {
+		maxWaitMs: Long = 14_000L,
+	): Map<String, List<BubbleOverlayBox>> = withContext(Dispatchers.Main) {
 		var webView: WebView? = null
 		try {
 			CookieManager.getInstance().setAcceptCookie(true)
-			CookieManager.getInstance().flush()
+			CookieSyncHelper.flushForUrl(chapterUrl, cookieJar)
 			val wv = WebView(context).apply {
 				setBackgroundColor(Color.TRANSPARENT)
 				settings.apply {
 					javaScriptEnabled = true
 					domStorageEnabled = true
-					loadsImagesAutomatically = false
-					blockNetworkImage = true
-					cacheMode = WebSettings.LOAD_DEFAULT
+					loadsImagesAutomatically = true
+					blockNetworkImage = false
+					cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK
 					useWideViewPort = true
 					loadWithOverviewMode = true
 					mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
@@ -76,7 +83,19 @@ class ManhuarmWebViewOcrFetcher @Inject constructor(
 						}
 					}
 					wv.webViewClient = object : WebViewClient() {
+						override fun shouldInterceptRequest(
+							view: WebView?,
+							request: WebResourceRequest?,
+						): WebResourceResponse? {
+							val reqUrl = request?.url?.toString()?.lowercase().orEmpty()
+							if (reqUrl.contains("doubleclick") || reqUrl.contains("googlesyndication") || reqUrl.contains("analytics") || reqUrl.contains("popads")) {
+								return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+							}
+							return super.shouldInterceptRequest(view, request)
+						}
+
 						override fun onPageFinished(view: WebView?, url: String?) {
+							CookieSyncHelper.flushForUrl(url ?: chapterUrl, cookieJar)
 							finish(true)
 						}
 
@@ -96,28 +115,52 @@ class ManhuarmWebViewOcrFetcher @Inject constructor(
 
 			if (!pageLoaded) return@withContext emptyMap()
 
-			val start = System.currentTimeMillis()
-			val accumulated = LinkedHashMap<String, MutableList<ManhuarmBubbleCompositor.BubbleBox>>()
+			val accumulated = LinkedHashMap<String, MutableList<BubbleOverlayBox>>()
 			val seenBubbleIds = HashSet<String>()
-			var scrollStep = 0
-			while (System.currentTimeMillis() - start < maxWaitMs) {
-				// Manhuarm lazily hydrates `.manga-ocr-button-overlay` divs as pages scroll into view.
-				val scrollY = scrollStep * 1600
-				val scrollHeight = evaluateSimpleNumber(wv, "Math.max(document.body ? document.body.scrollHeight : 0, document.documentElement ? document.documentElement.scrollHeight : 0)")
-				evaluateSimpleNumber(wv, "window.scrollTo(0, $scrollY); 1")
-				delay(320L)
+
+			// Step 1: Wait up to 4 seconds after onPageFinished for JS-injected overlays (abort on challenge).
+			val initialDeadline = System.currentTimeMillis() + INITIAL_OVERLAY_WAIT_MS
+			while (System.currentTimeMillis() < initialDeadline) {
+				val challenge = evaluateSimpleString(wv, CHALLENGE_CHECK_JS)
+				if (challenge == "CHALLENGE") return@withContext emptyMap()
 				val payload = evaluateExtractionScript(wv)
 				if (!payload.isNullOrBlank()) {
-					mergeJsExtractionPayload(payload, accumulated, seenBubbleIds)
+					mergeJsExtractionPayload(chapterUrl, payload, accumulated, seenBubbleIds)
+					if (accumulated.isNotEmpty()) break
 				}
-				if (scrollHeight > 0 && scrollY >= scrollHeight && accumulated.isNotEmpty()) {
+				delay(400L)
+			}
+
+			// Step 2: Step-scroll the full chapter so lazy overlays hydrate on every page.
+			val start = System.currentTimeMillis()
+			var scrollStep = 0
+			while (System.currentTimeMillis() - start < maxWaitMs) {
+				val scrollY = scrollStep * 1400
+				val scrollHeight = evaluateSimpleNumber(
+					wv,
+					"Math.max(document.body ? document.body.scrollHeight : 0, document.documentElement ? document.documentElement.scrollHeight : 0)",
+				)
+				evaluateSimpleNumber(wv, "window.scrollTo(0, $scrollY); 1")
+				delay(360L)
+				val payload = evaluateExtractionScript(wv)
+				if (!payload.isNullOrBlank()) {
+					mergeJsExtractionPayload(chapterUrl, payload, accumulated, seenBubbleIds)
+				}
+				if (scrollHeight > 0 && scrollY >= scrollHeight && scrollStep >= 2) {
+					// One final settle read after reaching the bottom
+					delay(450L)
+					evaluateExtractionScript(wv)?.takeIf { it.isNotBlank() }?.let {
+						mergeJsExtractionPayload(chapterUrl, it, accumulated, seenBubbleIds)
+					}
 					break
 				}
 				scrollStep++
-				if (scrollHeight > 0 && scrollY > scrollHeight + 1600 && scrollStep >= 4) {
-					break
-				}
+				if (scrollStep >= 20) break
 			}
+			if (accumulated.isNotEmpty()) {
+				ManhuarmOverlayCache.putChapterMap(chapterUrl, accumulated)
+			}
+			CookieSyncHelper.flushForUrl(wv.url ?: chapterUrl, cookieJar)
 			accumulated
 		} catch (_: Throwable) {
 			emptyMap()
@@ -130,6 +173,13 @@ class ManhuarmWebViewOcrFetcher @Inject constructor(
 			}
 		}
 	}
+
+	private suspend fun evaluateSimpleString(wv: WebView, script: String): String? =
+		suspendCancellableCoroutine { cont ->
+			wv.evaluateJavascript(script) { raw ->
+				if (cont.isActive) cont.resume(decodeJsString(raw))
+			}
+		}
 
 	private suspend fun evaluateSimpleNumber(wv: WebView, script: String): Int =
 		suspendCancellableCoroutine { cont ->
@@ -158,22 +208,27 @@ class ManhuarmWebViewOcrFetcher @Inject constructor(
 	}
 
 	private fun mergeJsExtractionPayload(
+		chapterUrl: String,
 		rawJson: String,
-		out: MutableMap<String, MutableList<ManhuarmBubbleCompositor.BubbleBox>>,
+		out: MutableMap<String, MutableList<BubbleOverlayBox>>,
 		seenIds: MutableSet<String>,
 	) {
 		val arr = runCatching { JSONArray(rawJson) }.getOrNull() ?: return
+		val pageGroups = LinkedHashMap<Triple<String, Int, String>, MutableList<BubbleOverlayBox>>()
 		for (i in 0 until arr.length()) {
 			val o = arr.optJSONObject(i) ?: continue
+			val imageUrl = o.optString("imageUrl").trim()
 			val key = o.optString("key").lowercase().trim()
+				.ifBlank { imageUrl.substringBefore('?').substringBefore('#').substringAfterLast('/').lowercase() }
+			val pageIndex = o.optInt("pageIndex", -1)
 			val text = o.optString("text").trim()
-			if (key.isEmpty() || text.isEmpty()) continue
-			val dedupId = o.optString("id").ifBlank { "$key|${o.optDouble("left", 0.0).toInt()}|${o.optDouble("top", 0.0).toInt()}|$text" }
+			if ((key.isEmpty() && imageUrl.isEmpty() && pageIndex < 0) || text.isEmpty()) continue
+			val dedupId = o.optString("id").ifBlank { "$key|$pageIndex|${o.optDouble("left", 0.0).toInt()}|${o.optDouble("top", 0.0).toInt()}|$text" }
 			if (!seenIds.add(dedupId)) continue
 			val width = o.optDouble("width", 0.0).toFloat()
 			val height = o.optDouble("height", 0.0).toFloat()
 			if (width <= 0f || height <= 0f) continue
-			val box = ManhuarmBubbleCompositor.BubbleBox(
+			val box = BubbleOverlayBox(
 				left = o.optDouble("left", 0.0).toFloat(),
 				top = o.optDouble("top", 0.0).toFloat(),
 				width = width,
@@ -187,29 +242,141 @@ class ManhuarmWebViewOcrFetcher @Inject constructor(
 				outlineColor = o.optString("outline").ifBlank { null },
 				fontSize = o.optDouble("fontSize", Double.NaN).toFloat().takeIf { !it.isNaN() && it > 0f },
 				isSign = o.optBoolean("isSign", false),
+				bgColor = o.optString("bgColor").ifBlank { null },
 			)
-			out.getOrPut(key) { ArrayList() }.add(box)
+			if (key.isNotEmpty()) out.getOrPut(key) { ArrayList() }.add(box)
+			if (imageUrl.isNotEmpty()) out.getOrPut(imageUrl) { ArrayList() }.add(box)
+			if (pageIndex >= 0) out.getOrPut("idx:$pageIndex") { ArrayList() }.add(box)
+			pageGroups.getOrPut(Triple(imageUrl, pageIndex, key)) { ArrayList() }.add(box)
+		}
+		for ((meta, boxes) in pageGroups) {
+			ManhuarmOverlayCache.putPage(
+				chapterUrl = chapterUrl,
+				imageUrl = meta.first.ifBlank { null },
+				pageIndex = meta.second.takeIf { it >= 0 },
+				boxes = boxes,
+			)
 		}
 	}
 
 	companion object {
 		private const val CANONICAL_WIDTH_PX = 940
+		private const val INITIAL_OVERLAY_WAIT_MS = 4_000L
+
+		private val CHALLENGE_CHECK_JS = """
+			(function() {
+				var t = (document.title || '').toLowerCase();
+				if (t.indexOf('just a moment') !== -1 || document.querySelector('#cf-challenge-running, .cf-turnstile, #tcaptcha_transform')) {
+					return 'CHALLENGE';
+				}
+				return 'OK';
+			})();
+		""".trimIndent()
 
 		private val EXTRACT_OCR_JS = """
 			(function() {
 				var out = [];
+				var imgEls = Array.prototype.slice.call(
+					document.querySelectorAll('div.reading-content img, div.page-break img, img.wp-manga-chapter-img, img.mrm-plain-page')
+				);
+				var imgMeta = [];
+				for (var idx = 0; idx < imgEls.length; idx++) {
+					var im = imgEls[idx];
+					var r = im.getBoundingClientRect();
+					var src = im.currentSrc || im.getAttribute('data-src') || im.getAttribute('src') || '';
+					var fnameMatch = src.match(/(\d{1,5}[._](?:webp|png|jpe?g|avif))/i);
+					imgMeta.push({
+						el: im,
+						idx: idx,
+						src: src,
+						key: fnameMatch ? fnameMatch[1].toLowerCase() : '',
+						rect: r,
+						absTop: r.top + window.scrollY,
+						absLeft: r.left + window.scrollX,
+						absBottom: r.bottom + window.scrollY,
+						absRight: r.right + window.scrollX
+					});
+				}
 				var nodes = document.querySelectorAll('.manga-ocr-button-overlay, #ocr-global-overlay-container [data-text], #ocr-global-overlay-container div[style*="top"], #ocr-global-overlay-container span[style*="top"], .ocr-overlay [style*="top"], .bubble-overlay [style*="top"], [data-ocr-text], [data-bubble-text]');
 				for (var i = 0; i < nodes.length; i++) {
 					var el = nodes[i];
-					var parentImg = el.parentElement ? el.parentElement.querySelector('img') : null;
-					var id = (el.id || '') + ' ' + (el.getAttribute('data-page') || '') + ' ' + (el.getAttribute('data-image') || '') + ' ' + (parentImg ? (parentImg.src || '') : '');
-					var m = id.match(/(\d{1,5}[._](?:webp|png|jpe?g|avif))/i);
-					if (!m) continue;
-					var key = m[1].toLowerCase();
 					var span = el.querySelector('span');
 					var txt = (el.getAttribute('data-text') || el.getAttribute('data-ocr-text') || el.getAttribute('data-bubble-text') || (span ? span.innerText : '') || el.innerText || el.textContent || '').trim();
 					if (!txt) continue;
+
+					var er = el.getBoundingClientRect();
+					var eAbsTop = er.top + window.scrollY;
+					var eAbsLeft = er.left + window.scrollX;
+					var eAbsRight = er.right + window.scrollX;
+					var eAbsBottom = er.bottom + window.scrollY;
+					var cs = window.getComputedStyle ? window.getComputedStyle(el) : {};
 					var st = el.style || {};
+
+					// Match overlay node against intersecting chapter <img> bounding rect first (handles floating sibling containers).
+					var matched = null;
+					var bestOverlap = 0;
+					for (var j = 0; j < imgMeta.length; j++) {
+						var mInfo = imgMeta[j];
+						if (mInfo.rect.width <= 0 || mInfo.rect.height <= 0 || er.width <= 0 || er.height <= 0) continue;
+						var ox = Math.max(0, Math.min(eAbsRight, mInfo.absRight) - Math.max(eAbsLeft, mInfo.absLeft));
+						var oy = Math.max(0, Math.min(eAbsBottom, mInfo.absBottom) - Math.max(eAbsTop, mInfo.absTop));
+						var area = ox * oy;
+						if (area > bestOverlap) {
+							bestOverlap = area;
+							matched = mInfo;
+						}
+					}
+					if (!matched) {
+						var parentImg = el.parentElement ? el.parentElement.querySelector('img') : null;
+						var idHint = (el.id || '') + ' ' + (el.getAttribute('data-page') || '') + ' ' + (el.getAttribute('data-image') || '') + ' ' + (parentImg ? (parentImg.currentSrc || parentImg.src || '') : '');
+						var fm = idHint.match(/(\d{1,5}[._](?:webp|png|jpe?g|avif))/i);
+						if (fm) {
+							var hintKey = fm[1].toLowerCase();
+							for (var k = 0; k < imgMeta.length; k++) {
+								if (imgMeta[k].key === hintKey) { matched = imgMeta[k]; break; }
+							}
+						}
+					}
+
+					var bgColor = (el.getAttribute('data-bg') || cs.backgroundColor || '').trim();
+					if (bgColor === 'rgba(0, 0, 0, 0)' || bgColor === 'transparent') bgColor = '';
+					var fillColor = (el.getAttribute('data-fill') || cs.color || '').trim();
+					var fs = parseFloat(el.getAttribute('data-base-font-size')) || parseFloat(st.fontSize) || parseFloat(cs.fontSize) || 0;
+
+					if (matched && matched.rect.width > 20 && matched.rect.height > 20 && er.width > 0 && er.height > 0) {
+						var relLeft = Math.max(0, Math.min(0.98, (eAbsLeft - matched.absLeft) / matched.rect.width));
+						var relTop = Math.max(0, Math.min(0.98, (eAbsTop - matched.absTop) / matched.rect.height));
+						var relW = Math.max(0.05, Math.min(0.96, er.width / matched.rect.width));
+						var relH = Math.max(0.02, Math.min(0.90, er.height / matched.rect.height));
+						out.push({
+							id: el.id || ((matched.key || matched.idx) + '-' + i),
+							key: matched.key || '',
+							imageUrl: matched.src || '',
+							pageIndex: matched.idx,
+							text: txt,
+							left: relLeft,
+							top: relTop,
+							width: relW,
+							height: relH,
+							pageWidth: matched.rect.width,
+							pageHeight: matched.rect.height,
+							normalized: true,
+							centerAligned: false,
+							fill: fillColor,
+							outline: el.getAttribute('data-outline') || '',
+							bgColor: bgColor,
+							fontSize: fs > 0 ? (fs / matched.rect.width) : null,
+							isSign: (el.getAttribute('data-kind') || '').toLowerCase() === 'sign'
+						});
+						continue;
+					}
+
+					// Fallback for explicit inline style %/px overlays when layout rect isn't ready
+					var pImg = el.parentElement ? el.parentElement.querySelector('img') : null;
+					var rawId = (el.id || '') + ' ' + (el.getAttribute('data-page') || '') + ' ' + (el.getAttribute('data-image') || '') + ' ' + (pImg ? (pImg.currentSrc || pImg.src || '') : '');
+					var km = rawId.match(/(\d{1,5}[._](?:webp|png|jpe?g|avif))/i);
+					if (!km && !matched) continue;
+					var key = km ? km[1].toLowerCase() : (matched ? matched.key : '');
 					var rawLeft = String(st.left || '');
 					var rawTop = String(st.top || '');
 					var rawW = String(st.width || '');
@@ -221,19 +388,12 @@ class ManhuarmWebViewOcrFetcher @Inject constructor(
 					var h = isPct ? ((rawH.indexOf('%') !== -1 ? parseFloat(rawH) : 10) / 100.0) : (parseFloat(el.getAttribute('data-box-height')) || parseFloat(rawH) || 0);
 					var pw = parseFloat(el.getAttribute('data-page-width')) || 940;
 					var ph = parseFloat(el.getAttribute('data-page-height')) || 0;
-					if (!isPct && (w <= 0 || h <= 0)) {
-						var r = el.getBoundingClientRect();
-						if (r && r.width > 0 && r.height > 0) {
-							w = r.width;
-							h = r.height;
-							if (!left) left = r.left + r.width / 2;
-							if (!top) top = r.top;
-						}
-					}
-					var fs = parseFloat(el.getAttribute('data-base-font-size')) || parseFloat(st.fontSize) || 0;
+					if (w <= 0 || h <= 0) continue;
 					out.push({
 						id: el.id || (key + '-' + i),
 						key: key,
+						imageUrl: matched ? matched.src : '',
+						pageIndex: matched ? matched.idx : -1,
 						text: txt,
 						left: left,
 						top: top,
@@ -243,8 +403,9 @@ class ManhuarmWebViewOcrFetcher @Inject constructor(
 						pageHeight: ph,
 						normalized: isPct,
 						centerAligned: el.classList.contains('manga-ocr-button-overlay'),
-						fill: el.getAttribute('data-fill') || '',
+						fill: fillColor,
 						outline: el.getAttribute('data-outline') || '',
+						bgColor: bgColor,
 						fontSize: fs > 0 ? fs : null,
 						isSign: (el.getAttribute('data-kind') || '').toLowerCase() === 'sign'
 					});

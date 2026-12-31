@@ -12,6 +12,7 @@ import android.webkit.WebViewClient
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.yomitsuapp.parsers.site.yomitsu.QidianChapterExtractor
 import io.github.yomitsuapp.yomitsu.core.network.cookies.CookieSyncHelper
+import io.github.yomitsuapp.yomitsu.core.network.cookies.MutableCookieJar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -34,17 +35,18 @@ import kotlin.coroutines.resume
 @Singleton
 class QidianWebViewChapterFetcher @Inject constructor(
 	@ApplicationContext private val context: Context,
+	private val cookieJar: MutableCookieJar,
 ) {
 
 	@SuppressLint("SetJavaScriptEnabled")
 	suspend fun fetchHydratedChapterHtml(
 		chapterUrl: String,
-		maxWaitMs: Long = 10_000L,
+		maxWaitMs: Long = 14_000L,
 	): String? = withContext(Dispatchers.Main) {
 		var webView: WebView? = null
 		try {
 			CookieManager.getInstance().setAcceptCookie(true)
-			CookieSyncHelper.flushForUrl(chapterUrl)
+			CookieSyncHelper.flushForUrl(chapterUrl, cookieJar)
 			val wv = WebView(context).apply {
 				setBackgroundColor(Color.TRANSPARENT)
 				settings.apply {
@@ -58,7 +60,7 @@ class QidianWebViewChapterFetcher @Inject constructor(
 			}
 			webView = wv
 
-			val loaded = withTimeoutOrNull(7_000L) {
+			val loaded = withTimeoutOrNull(8_000L) {
 				suspendCancellableCoroutine { cont ->
 					var resumed = false
 					fun finish(ok: Boolean) {
@@ -69,7 +71,7 @@ class QidianWebViewChapterFetcher @Inject constructor(
 					}
 					wv.webViewClient = object : WebViewClient() {
 						override fun onPageFinished(view: WebView?, url: String?) {
-							CookieSyncHelper.flushForUrl(url ?: chapterUrl)
+							CookieSyncHelper.flushForUrl(url ?: chapterUrl, cookieJar)
 							finish(true)
 						}
 
@@ -88,21 +90,53 @@ class QidianWebViewChapterFetcher @Inject constructor(
 			if (!loaded) return@withContext null
 
 			val start = System.currentTimeMillis()
+			var lastCount = -1
+			var stablePolls = 0
+			var scrollStep = 0
 			while (System.currentTimeMillis() - start < maxWaitMs) {
 				val state = evalString(wv, CHECK_DOM_JS).orEmpty()
 				if (state == "CHALLENGE") return@withContext null
-				if (state == "READY" || state == "VIP") {
+				if (state == "VIP") {
 					val rawHtml = evalString(wv, "document.documentElement ? document.documentElement.outerHTML : ''")
 					if (!rawHtml.isNullOrBlank()) {
 						val parsed = QidianChapterExtractor.extractFromHtml(rawHtml, chapterUrl)
-						if (parsed.html.isNotBlank() && (parsed.paragraphs.size >= 2 || parsed.isVipLocked)) {
-							CookieSyncHelper.flushForUrl(wv.url ?: chapterUrl)
+						if (parsed.html.isNotBlank() && parsed.isVipLocked) {
+							CookieSyncHelper.flushForUrl(wv.url ?: chapterUrl, cookieJar)
 							return@withContext parsed.html
 						}
 					}
-					if (state == "VIP") return@withContext null
+					return@withContext null
 				}
-				delay(400L)
+				val count = state.toIntOrNull() ?: 0
+				if (count > 0 && count == lastCount) {
+					stablePolls++
+					if (count >= 4 && stablePolls >= 2) {
+						val rawHtml = evalString(wv, "document.documentElement ? document.documentElement.outerHTML : ''")
+						if (!rawHtml.isNullOrBlank()) {
+							val parsed = QidianChapterExtractor.extractFromHtml(rawHtml, chapterUrl)
+							if (parsed.html.isNotBlank() && parsed.paragraphs.isNotEmpty()) {
+								CookieSyncHelper.flushForUrl(wv.url ?: chapterUrl, cookieJar)
+								return@withContext parsed.html
+							}
+						}
+					}
+				} else {
+					stablePolls = 0
+					lastCount = count
+				}
+				// Scroll down in steps to trigger lazy chapter hydration.
+				val scrollY = (++scrollStep) * 1200
+				evalString(wv, "window.scrollTo(0, $scrollY); 'ok'")
+				delay(450L)
+			}
+			// Timeout fallback: return whatever unlocked paragraphs finished hydrating.
+			val rawHtml = evalString(wv, "document.documentElement ? document.documentElement.outerHTML : ''")
+			if (!rawHtml.isNullOrBlank()) {
+				val parsed = QidianChapterExtractor.extractFromHtml(rawHtml, chapterUrl)
+				if (parsed.html.isNotBlank() && parsed.paragraphs.isNotEmpty()) {
+					CookieSyncHelper.flushForUrl(wv.url ?: chapterUrl, cookieJar)
+					return@withContext parsed.html
+				}
 			}
 			null
 		} catch (_: Throwable) {
@@ -137,8 +171,8 @@ class QidianWebViewChapterFetcher @Inject constructor(
 				if (document.querySelector('.vip-limit-wrap, .j_subscribeBtn, #j_buyChapterBtn')) {
 					return 'VIP';
 				}
-				var box = document.querySelector('#j_chapterBox .read-content p, .main-text-wrap .read-content p, main.content p > span.content-text, .read-content p');
-				return box ? 'READY' : 'WAIT';
+				var paras = document.querySelectorAll('#j_chapterBox .read-content p, .main-text-wrap .read-content p, #j_chapterBox p, .main-text-wrap p, main.content p > span.content-text, .read-content p');
+				return String(paras ? paras.length : 0);
 			})();
 		""".trimIndent()
 	}

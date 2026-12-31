@@ -122,7 +122,6 @@ class DesktopCustomWebsiteManager(
 		displayName: String? = null,
 		isNsfw: Boolean = false,
 	): String? {
-		ensureLoaded()
 		val normalizedUrl = UniversalSiteProfiler.normalizeBaseUrl(rawUrl) ?: return null
 		val host = normalizedUrl.removePrefix("https://").removePrefix("http://").substringBefore('/').lowercase()
 		val safeName = displayName?.trim()?.takeIf { it.isNotEmpty() }
@@ -138,67 +137,79 @@ class DesktopCustomWebsiteManager(
 			stage = ProfileStage.PROFILING,
 			statusText = "Analyzing site structure...",
 		)
-		upsert(pending)
-		runProfiler(pending)
+		scope.launch {
+			ensureLoaded()
+			upsert(pending)
+			runProfilerSuspend(pending)
+		}
 		return id
 	}
 
 	fun reprofile(entryId: String) {
-		ensureLoaded()
-		val existing = _entries.value.firstOrNull { it.id == entryId } ?: return
-		val pending = existing.copy(stage = ProfileStage.PROFILING, statusText = "Analyzing site structure...")
-		upsert(pending)
-		runProfiler(pending)
+		scope.launch {
+			ensureLoaded()
+			val existing = _entries.value.firstOrNull { it.id == entryId } ?: return@launch
+			val pending = existing.copy(stage = ProfileStage.PROFILING, statusText = "Analyzing site structure...")
+			upsert(pending)
+			runProfilerSuspend(pending)
+		}
 	}
 
 	fun updateSelectors(entryId: String, cardSelector: String, tocContainer: String, contentSelector: String) {
-		ensureLoaded()
-		val existing = _entries.value.firstOrNull { it.id == entryId } ?: return
-		val baseRule = existing.toLegadoRule() ?: LegadoSourceRule(
-			id = existing.id,
-			bookSourceUrl = existing.baseUrl,
-			bookSourceName = existing.displayName,
-			mediaDomain = existing.mediaDomain,
-			isNsfw = existing.isNsfw,
-		)
-		val patched = baseRule.copy(
-			ruleSearch = baseRule.ruleSearch.copy(itemList = cardSelector.trim().ifBlank { baseRule.ruleSearch.itemList }),
-			ruleToc = baseRule.ruleToc.copy(container = tocContainer.trim().ifBlank { baseRule.ruleToc.container }),
-			ruleContent = baseRule.ruleContent.copy(content = contentSelector.trim().ifBlank { baseRule.ruleContent.content }),
-			confidence = maxOf(baseRule.confidence, 0.8f),
-		)
-		upsert(existing.copy(stage = ProfileStage.READY, statusText = "Ready (custom selectors)", ruleJson = patched.toJson().toString()))
-		syncToRegistry(_entries.value)
+		scope.launch {
+			ensureLoaded()
+			val existing = _entries.value.firstOrNull { it.id == entryId } ?: return@launch
+			val baseRule = existing.toLegadoRule() ?: LegadoSourceRule(
+				id = existing.id,
+				bookSourceUrl = existing.baseUrl,
+				bookSourceName = existing.displayName,
+				mediaDomain = existing.mediaDomain,
+				isNsfw = existing.isNsfw,
+			)
+			val patched = baseRule.copy(
+				ruleSearch = baseRule.ruleSearch.copy(itemList = cardSelector.trim().ifBlank { baseRule.ruleSearch.itemList }),
+				ruleToc = baseRule.ruleToc.copy(container = tocContainer.trim().ifBlank { baseRule.ruleToc.container }),
+				ruleContent = baseRule.ruleContent.copy(content = contentSelector.trim().ifBlank { baseRule.ruleContent.content }),
+				confidence = maxOf(baseRule.confidence, 0.8f),
+			)
+			upsert(existing.copy(stage = ProfileStage.READY, statusText = "Ready (custom selectors)", ruleJson = patched.toJson().toString()))
+			syncToRegistry(_entries.value)
+		}
 	}
 
 	fun remove(entryId: String) {
-		ensureLoaded()
-		val next = _entries.value.filterNot { it.id == entryId }
-		_entries.value = next
-		UniversalRuleStore.remove(entryId)
-		saveToDisk(next)
-		syncToRegistry(next)
+		scope.launch {
+			ensureLoaded()
+			val next = _entries.value.filterNot { it.id == entryId }
+			_entries.value = next
+			UniversalRuleStore.remove(entryId)
+			saveToDisk(next)
+			syncToRegistry(next)
+		}
 	}
 
-	private fun runProfiler(entry: DesktopCustomWebsiteEntry) {
-		scope.launch {
-			val profiler = UniversalSiteProfiler(httpClient = DesktopParserBridge.httpClient)
-			val result = profiler.profile(
+	private suspend fun runProfilerSuspend(entry: DesktopCustomWebsiteEntry) {
+		val profiler = UniversalSiteProfiler(httpClient = DesktopParserBridge.httpClient)
+		val result = runCatching {
+			profiler.profile(
 				rawUrl = entry.baseUrl,
 				mediaDomain = entry.mediaDomain,
 				displayName = entry.displayName,
 				isNsfw = entry.isNsfw,
 				onStage = { stage, msg -> upsert(entry.copy(stage = stage, statusText = msg)) },
 			)
-			upsert(
-				entry.copy(
-					stage = result.stage,
-					statusText = result.message.ifBlank { if (result.stage == ProfileStage.READY) "Ready" else result.stage.name },
-					ruleJson = result.rule?.toJson()?.toString() ?: entry.ruleJson,
-				),
-			)
-			syncToRegistry(_entries.value)
+		}.getOrElse { err ->
+			upsert(entry.copy(stage = ProfileStage.FAILED, statusText = err.message ?: "Site analysis failed."))
+			return
 		}
+		upsert(
+			entry.copy(
+				stage = result.stage,
+				statusText = result.message.ifBlank { if (result.stage == ProfileStage.READY) "Ready" else result.stage.name },
+				ruleJson = result.rule?.toJson()?.toString() ?: entry.ruleJson,
+			),
+		)
+		syncToRegistry(_entries.value)
 	}
 
 	private fun upsert(entry: DesktopCustomWebsiteEntry) {

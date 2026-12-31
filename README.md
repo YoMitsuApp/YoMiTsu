@@ -1,11 +1,11 @@
 <div align="center">
   <img src="https://raw.githubusercontent.com/YoMitsuApp/.github/main/assets/yomitsu-app-logo.png" width="136" height="136" alt="YoMiTsu Digital Neko App Logo" />
-  <h1>YoMiTsu (ヨミツ) — <code>v5.3.4</code></h1>
+  <h1>YoMiTsu (ヨミツ) — <code>v5.3.5</code></h1>
   <h3><em>Read • Watch • Track • Discuss • Report — Pure Kotlin</em></h3>
   <p>Unified pure-Kotlin native Android platform for <b>Comics, Novels, Anime, Donghua, Dramas &amp; Tracking</b> (GPL-3.0) by <b>Amit Kushwaha</b>.</p>
 
   <p>
-    <a href="https://github.com/YoMitsuApp/YoMiTsu/releases/download/v5.3.4/YoMiTsu-android-v5.3.4.apk"><img src="https://img.shields.io/badge/download-YoMiTsu--android--v5.3.4.apk-6e56cf?style=flat&logo=android&logoColor=white&labelColor=555555" alt="Download YoMiTsu-android-v5.3.4.apk" /></a>
+    <a href="https://github.com/YoMitsuApp/YoMiTsu/releases/download/v5.3.5/YoMiTsu-android-v5.3.5.apk"><img src="https://img.shields.io/badge/download-YoMiTsu--android--v5.3.5.apk-6e56cf?style=flat&logo=android&logoColor=white&labelColor=555555" alt="Download YoMiTsu-android-v5.3.5.apk" /></a>
     <a href="https://oneshadowak.github.io"><img src="https://img.shields.io/badge/website-oneshadowak.github.io-6e56cf?style=flat&logo=googlechrome&logoColor=white&labelColor=555555" alt="Official Website" /></a>
     <a href="https://github.com/sponsors/OneShadowAK"><img src="https://img.shields.io/badge/sponsor-OneShadowAK-b85d8e?style=flat&logo=githubsponsors&logoColor=white&labelColor=555555" alt="Sponsor on GitHub" /></a>
     <a href="https://github.com/YoMitsuApp/YoMiTsu/releases"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/YoMitsuApp/.github/main/stats/live-installs.json&style=flat" alt="Live Device Installs" /></a>
@@ -14,7 +14,7 @@
     <a href="https://github.com/YoMitsuApp/yomitsu-parsers"><img src="https://img.shields.io/badge/parsers-1%2C200%2B-7c6bb8?style=flat&logo=github&logoColor=white&labelColor=555555" alt="Parsers Repo" /></a>
     <a href="https://github.com/YoMitsuApp/yomitsu-parsers/issues/new"><img src="https://img.shields.io/badge/report source-yomitsu--parsers-d97706?style=flat&logo=github&logoColor=white&labelColor=555555" alt="Report Broken Source" /></a>
     <a href="https://github.com/YoMitsuApp/YoMiTsu/issues/new"><img src="https://img.shields.io/badge/report bug-YoMiTsu-c96a2b?style=flat&logo=github&logoColor=white&labelColor=555555" alt="Report App Bug" /></a>
-    <a href="https://github.com/YoMitsuApp/YoMiTsu/releases/tag/v5.3.4"><img src="https://img.shields.io/badge/changelog-v5.3.4-3fb950?style=flat&logo=github&logoColor=white&labelColor=555555" alt="Changelog" /></a>
+    <a href="https://github.com/YoMitsuApp/YoMiTsu/releases/tag/v5.3.5"><img src="https://img.shields.io/badge/changelog-v5.3.5-3fb950?style=flat&logo=github&logoColor=white&labelColor=555555" alt="Changelog" /></a>
     <a href="https://github.com/YoMitsuApp/YoMiTsu/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-3fb950?style=flat&labelColor=555555" alt="GPL-3.0" /></a>
   </p>
 </div>
@@ -40,7 +40,12 @@
 
 ---
 
-## Highlights (`v5.3.4`)
+## Highlights (`v5.3.5`)
+- **Zero-Freeze `YoMiTsu AI` & `+ Add` Overlays (Android & Desktop):** Replaced full-screen overlay `ComposeView` + `ModalBottomSheet` hosts with clean translucent `AppCompatDialog` windows, moved client/disk initialization strictly onto `Dispatchers.IO`, added 30s timeouts + job cancellation on dismiss, and closed `+ Add` immediately on submit with a non-blocking `Analyzing…` status chip.
+- **Manhuarm Blank Speech-Bubble Fix:** Added thread-safe `ManhuarmOverlayCache` keyed by canonical image URL and `(chapterUrl, pageIndex)`, waited up to 4s post-`onPageFinished` for JS overlays, overlap-matched floating overlay nodes against rendered chapter `<img>` rects, injected `cookieJar` into `ManhuarmBubbleCompositor`, replaced permanent empty-chapter caching with a 15s TTL, and drew optional `bgColor` rounded backdrops.
+- **Full Qidian Chapter Content & SPA Custom Site Bot:** Mirrored `.qidian.com` / `vipreader.qidian.com` cookies, widened non-VIP hydration fallback to `< 600` chars / `< 4` paragraphs, step-scrolled until paragraph count stabilizes (respecting VIP paywalls), wired passive `OffscreenPageFetcher` + repeating `(<a> + <img> + title)` detection into `UniversalSiteProfiler`, exposed `ConfigurableSourceRegistryLoader.versionFlow`, and auto-enabled `CUSTOM_*` sources immediately.
+
+### Previous (`v5.3.4`)
 - **Exact Website Video Server Labels:** Preserves original site dropdown labels verbatim (e.g. `Hardsub English Dailymotion AX`, `All Sub Player Rumble AX`) across `StreamExtractor`, `EpisodeStreamResolver`, Android `VideoPlayerActivity`, and Desktop `DesktopReaderView`.
 - **Universal "Add Custom Website" Engine (Android & Linux Desktop):** Compact `+ Add` button directly above `YoMiTsu AI` on every panel's `Sources` screen with 3-stage Legado-inspired profiling (`UniversalSiteProfiler`, `UniversalMediaParser`, and `Readability4J` novel / high-res comic / stream extraction).
 - **Post-Captcha Synced Extractors:** Shared `ManhuarmOverlayParser` (`px` + `%` bubbles) across Android & Desktop (`Graphics2D`) and `QidianChapterExtractor` (`vite-plugin-ssr_pageContext`, `g_data`, `__INITIAL_STATE__`, `#j_chapterBox`) with `CookieSyncHelper` flushing while strictly respecting VIP paywalls.
@@ -74,29 +79,29 @@
 
 | Platform | Status | Standardized Release Asset |
 | :--- | :--- | :--- |
-| **Android** | Live (`v5.3.4`) | `YoMiTsu-android-v5.3.4.apk` |
-| **Linux** | Live (`v5.3.4`) | `YoMiTsu-linux-x64-v5.3.4.deb` / `.tar.gz` |
-| **Windows** | Live (`v5.3.4`) | `YoMiTsu-windows-x64-v5.3.4.msi` / `.zip` |
-| **macOS** | Live (`v5.3.4`) | `YoMiTsu-macos-arm64-v5.3.4.dmg` / `.zip` |
-| **iPadOS &amp; iOS** | Live (`v5.3.4`) | `YoMiTsu-ios-ipados-v5.3.4.ipa` / simulator `.app.zip` |
+| **Android** | Live (`v5.3.5`) | `YoMiTsu-android-v5.3.5.apk` |
+| **Linux** | Live (`v5.3.5`) | `YoMiTsu-linux-x64-v5.3.5.deb` / `.tar.gz` |
+| **Windows** | Live (`v5.3.5`) | `YoMiTsu-windows-x64-v5.3.5.msi` / `.zip` |
+| **macOS** | Live (`v5.3.5`) | `YoMiTsu-macos-arm64-v5.3.5.dmg` / `.zip` |
+| **iPadOS &amp; iOS** | Live (`v5.3.5`) | `YoMiTsu-ios-ipados-v5.3.5.ipa` / simulator `.app.zip` |
 
 ---
 
 ## How to Download &amp; Install on Every Device
 
 <p>
-  <a href="https://github.com/YoMitsuApp/YoMiTsu/releases/download/v5.3.4/YoMiTsu-android-v5.3.4.apk"><img src="https://img.shields.io/badge/android-v5.3.4_APK-6e56cf?style=flat&logo=android&logoColor=white&labelColor=555555" alt="Download Android APK" /></a>
-  <a href="https://github.com/YoMitsuApp/YoMiTsu/releases/download/v5.3.4/YoMiTsu-windows-x64-v5.3.4.msi"><img src="https://img.shields.io/badge/windows-v5.3.4_MSI-3b6ea5?style=flat&logo=windows&logoColor=white&labelColor=555555" alt="Download Windows MSI" /></a>
-  <a href="https://github.com/YoMitsuApp/YoMiTsu/releases/download/v5.3.4/YoMiTsu-macos-arm64-v5.3.4.dmg"><img src="https://img.shields.io/badge/macos-v5.3.4_DMG-475569?style=flat&logo=apple&logoColor=white&labelColor=555555" alt="Download macOS DMG" /></a>
-  <a href="https://github.com/YoMitsuApp/YoMiTsu/releases/download/v5.3.4/YoMiTsu-linux-x64-v5.3.4.deb"><img src="https://img.shields.io/badge/linux-v5.3.4_DEB-d97706?style=flat&logo=linux&logoColor=white&labelColor=555555" alt="Download Linux DEB" /></a>
-  <a href="https://github.com/YoMitsuApp/YoMiTsu/releases/download/v5.3.4/YoMiTsu-ios-ipados-v5.3.4.ipa"><img src="https://img.shields.io/badge/ios_%26_ipados-v5.3.4_IPA-6e56cf?style=flat&logo=apple&logoColor=white&labelColor=555555" alt="Download iOS/iPadOS IPA" /></a>
+  <a href="https://github.com/YoMitsuApp/YoMiTsu/releases/download/v5.3.5/YoMiTsu-android-v5.3.5.apk"><img src="https://img.shields.io/badge/android-v5.3.5_APK-6e56cf?style=flat&logo=android&logoColor=white&labelColor=555555" alt="Download Android APK" /></a>
+  <a href="https://github.com/YoMitsuApp/YoMiTsu/releases/download/v5.3.5/YoMiTsu-windows-x64-v5.3.5.msi"><img src="https://img.shields.io/badge/windows-v5.3.5_MSI-3b6ea5?style=flat&logo=windows&logoColor=white&labelColor=555555" alt="Download Windows MSI" /></a>
+  <a href="https://github.com/YoMitsuApp/YoMiTsu/releases/download/v5.3.5/YoMiTsu-macos-arm64-v5.3.5.dmg"><img src="https://img.shields.io/badge/macos-v5.3.5_DMG-475569?style=flat&logo=apple&logoColor=white&labelColor=555555" alt="Download macOS DMG" /></a>
+  <a href="https://github.com/YoMitsuApp/YoMiTsu/releases/download/v5.3.5/YoMiTsu-linux-x64-v5.3.5.deb"><img src="https://img.shields.io/badge/linux-v5.3.5_DEB-d97706?style=flat&logo=linux&logoColor=white&labelColor=555555" alt="Download Linux DEB" /></a>
+  <a href="https://github.com/YoMitsuApp/YoMiTsu/releases/download/v5.3.5/YoMiTsu-ios-ipados-v5.3.5.ipa"><img src="https://img.shields.io/badge/ios_%26_ipados-v5.3.5_IPA-6e56cf?style=flat&logo=apple&logoColor=white&labelColor=555555" alt="Download iOS/iPadOS IPA" /></a>
 </p>
 
-- **Android Phones, Tablets &amp; Foldables (`Android 8.0+`):** Download `YoMiTsu-android-v5.3.4.apk` from GitHub Releases (or track automatic updates via **Obtainium**). Tap the APK, allow *"Install unknown apps"* if prompted, and if **Google Play Protect** shows *"App scan recommended"* on first install, tap **Scan app** (~5 seconds) to verify our open-source release signature cleanly.
-- **Windows (`Windows 10 / 11 x64`):** Download `YoMiTsu-windows-x64-v5.3.4.msi` (installer) or `YoMiTsu-windows-x64-v5.3.4.zip` (portable). Run the `.msi` (click *More info → Run anyway* if SmartScreen prompts on a newly signed release) and launch **YoMiTsu**.
-- **macOS (`Apple Silicon arm64`):** Download `YoMiTsu-macos-arm64-v5.3.4.dmg` (or `.zip`), drag **YoMiTsu** into **Applications**, and on first launch Control-click → **Open** (or allow under *System Settings → Privacy &amp; Security*).
-- **Linux (`x64 Debian / Ubuntu / Universal Tarball`):** On Debian/Ubuntu, install `YoMiTsu-linux-x64-v5.3.4.deb` via `sudo apt install ./YoMiTsu-linux-x64-v5.3.4.deb`. For any other distro, extract `YoMiTsu-linux-x64-v5.3.4.tar.gz` and run `./YoMiTsu/bin/YoMiTsu`.
-- **iPadOS &amp; iOS (`iOS 16.0+ / iPadOS 16.0+`):** Download `YoMiTsu-ios-ipados-v5.3.4.ipa` (unsigned Universal binary supporting iPhone + iPad Split View &amp; Stage Manager) and sideload via **AltStore**, **SideStore**, **Sideloadly**, or **TrollStore**. (iOS/iPadOS uses `yomitsu-parsers-kmp` with all 1,443 indexed sources + live Darwin `NSURLSession` browsing for MangaDex &amp; AniList.)
+- **Android Phones, Tablets &amp; Foldables (`Android 8.0+`):** Download `YoMiTsu-android-v5.3.5.apk` from GitHub Releases (or track automatic updates via **Obtainium**). Tap the APK, allow *"Install unknown apps"* if prompted, and if **Google Play Protect** shows *"App scan recommended"* on first install, tap **Scan app** (~5 seconds) to verify our open-source release signature cleanly.
+- **Windows (`Windows 10 / 11 x64`):** Download `YoMiTsu-windows-x64-v5.3.5.msi` (installer) or `YoMiTsu-windows-x64-v5.3.5.zip` (portable). Run the `.msi` (click *More info → Run anyway* if SmartScreen prompts on a newly signed release) and launch **YoMiTsu**.
+- **macOS (`Apple Silicon arm64`):** Download `YoMiTsu-macos-arm64-v5.3.5.dmg` (or `.zip`), drag **YoMiTsu** into **Applications**, and on first launch Control-click → **Open** (or allow under *System Settings → Privacy &amp; Security*).
+- **Linux (`x64 Debian / Ubuntu / Universal Tarball`):** On Debian/Ubuntu, install `YoMiTsu-linux-x64-v5.3.5.deb` via `sudo apt install ./YoMiTsu-linux-x64-v5.3.5.deb`. For any other distro, extract `YoMiTsu-linux-x64-v5.3.5.tar.gz` and run `./YoMiTsu/bin/YoMiTsu`.
+- **iPadOS &amp; iOS (`iOS 16.0+ / iPadOS 16.0+`):** Download `YoMiTsu-ios-ipados-v5.3.5.ipa` (unsigned Universal binary supporting iPhone + iPad Split View &amp; Stage Manager) and sideload via **AltStore**, **SideStore**, **Sideloadly**, or **TrollStore**. (iOS/iPadOS uses `yomitsu-parsers-kmp` with all 1,443 indexed sources + live Darwin `NSURLSession` browsing for MangaDex &amp; AniList.)
 
 ---
 

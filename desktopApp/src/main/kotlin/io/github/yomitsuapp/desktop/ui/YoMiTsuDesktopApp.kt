@@ -58,6 +58,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -302,12 +303,13 @@ fun YoMiTsuDesktopRoot(
 	val scope = rememberCoroutineScope()
 	val accent = Color(state.activeWorld.accentHex)
 	val secondary = Color(state.activeWorld.secondaryHex)
-	val worldCounts = remember(state.registryGeneration, state.prefs.hideNsfwSources) {
+	val regVersion by ConfigurableSourceRegistryLoader.versionFlow.collectAsState()
+	val worldCounts = remember(state.registryGeneration, regVersion, state.prefs.hideNsfwSources) {
 		DesktopParserBridge.countSourcesByWorld(includeNsfw = !state.prefs.hideNsfwSources)
 	}
 	val customEntries by state.customWebsiteManager.entries.collectAsState()
 
-	LaunchedEffect(customEntries, state.preloadLiveCatalog) {
+	LaunchedEffect(regVersion, customEntries, state.preloadLiveCatalog) {
 		if (state.preloadLiveCatalog) {
 			state.registryGeneration++
 		}
@@ -1792,7 +1794,8 @@ private fun LibraryPanel(state: DesktopAppState) {
 
 @Composable
 private fun SourcesPanel(state: DesktopAppState) {
-	val sources = remember(state.activeWorld, state.registryGeneration, state.prefs.hideNsfwSources) {
+	val regVersion by ConfigurableSourceRegistryLoader.versionFlow.collectAsState()
+	val sources = remember(state.activeWorld, state.registryGeneration, regVersion, state.prefs.hideNsfwSources) {
 		DesktopParserBridge.sourcesForWorld(state.activeWorld, includeNsfw = !state.prefs.hideNsfwSources)
 	}
 	val customEntries by state.customWebsiteManager.entries.collectAsState()
@@ -1815,13 +1818,39 @@ private fun SourcesPanel(state: DesktopAppState) {
 					verticalAlignment = Alignment.CenterVertically,
 					horizontalArrangement = Arrangement.spacedBy(12.dp),
 				) {
-					Column(modifier = Modifier.weight(1f)) {
-						Text("${state.activeWorld.title} Sources (${sources.size})", fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = YoMiTsuColors.TextPrimary)
-						val activeHint = worldCustom.firstOrNull { it.stage == ProfileStage.PROFILING || it.stage == ProfileStage.AI_INFERRING }?.statusText
-							?: if (worldCustom.isNotEmpty()) "${worldCustom.size} custom website(s) • ${worldCustom.count { it.stage == ProfileStage.READY }} ready"
-							else "Add any website URL to auto-profile and browse inside ${state.activeWorld.shortLabel}."
-						Text(activeHint, fontSize = 11.5.sp, color = YoMiTsuColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-					}
+						Column(modifier = Modifier.weight(1f)) {
+							Text("${state.activeWorld.title} Sources (${sources.size})", fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = YoMiTsuColors.TextPrimary)
+							val analyzing = worldCustom.firstOrNull { it.stage == ProfileStage.PROFILING || it.stage == ProfileStage.AI_INFERRING }
+							val failed = worldCustom.firstOrNull { it.stage == ProfileStage.FAILED || it.stage == ProfileStage.NEEDS_VERIFICATION }
+							when {
+								analyzing != null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+									CircularProgressIndicator(Modifier.size(11.dp), strokeWidth = 1.6.dp, color = Color(0xFFF5C542))
+									Text("Analyzing ${analyzing.displayName}… ${analyzing.statusText}", fontSize = 11.5.sp, color = Color(0xFFF5C542), maxLines = 1, overflow = TextOverflow.Ellipsis)
+								}
+								failed != null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+									Text("${failed.displayName}: ${failed.statusText}", fontSize = 11.sp, color = Color(0xFFFF8A9B), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+									Text(
+										"Re-scan",
+										fontSize = 11.sp,
+										fontWeight = FontWeight.Bold,
+										color = Color(0xFF2CE6C8),
+										modifier = Modifier.clickable { state.customWebsiteManager.reprofile(failed.id) },
+									)
+									Text(
+										"Browser",
+										fontSize = 11.sp,
+										fontWeight = FontWeight.Bold,
+										color = Color(0xFFC4A7E7),
+										modifier = Modifier.clickable { openExternalUrl(failed.baseUrl) },
+									)
+								}
+								else -> {
+									val activeHint = if (worldCustom.isNotEmpty()) "${worldCustom.size} custom website(s) • ${worldCustom.count { it.stage == ProfileStage.READY }} ready"
+										else "Add any website URL to auto-profile and browse inside ${state.activeWorld.shortLabel}."
+									Text(activeHint, fontSize = 11.5.sp, color = YoMiTsuColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+								}
+							}
+						}
 					Button(
 						onClick = { state.showCustomWebsiteDialog = true },
 						colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2CE6C8), contentColor = YoMiTsuColors.Obsidian),
@@ -2521,8 +2550,9 @@ private fun DesktopAiChatOverlay(
 	state: DesktopAppState,
 	onDismiss: () -> Unit,
 ) {
-	val assistant = remember { YoMiTsuAiAssistant() }
+	var assistant by remember { mutableStateOf<YoMiTsuAiAssistant?>(null) }
 	val scope = rememberCoroutineScope()
+	var activeJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 	val history = remember { mutableStateListOf<AiChatMessage>() }
 	val display = remember {
 		mutableStateListOf(
@@ -2531,6 +2561,25 @@ private fun DesktopAiChatOverlay(
 	}
 	var input by remember { mutableStateOf("") }
 	var loading by remember { mutableStateOf(false) }
+
+	LaunchedEffect(Unit) {
+		assistant = withContext(Dispatchers.IO) { YoMiTsuAiAssistant() }
+	}
+	DisposableEffect(Unit) {
+		onDispose {
+			activeJob?.cancel()
+			activeJob = null
+		}
+	}
+
+	fun dismissCleanly() {
+		activeJob?.cancel()
+		activeJob = null
+		onDismiss()
+	}
+
+	suspend fun ensureAssistant(): YoMiTsuAiAssistant =
+		assistant ?: withContext(Dispatchers.IO) { YoMiTsuAiAssistant() }.also { assistant = it }
 
 	val ctx = AiScreenContext(
 		panelName = state.activeWorld.title,
@@ -2547,7 +2596,7 @@ private fun DesktopAiChatOverlay(
 		modifier = Modifier
 			.fillMaxSize()
 			.background(Color.Black.copy(alpha = 0.55f))
-			.clickable(onClick = onDismiss),
+			.clickable(onClick = ::dismissCleanly),
 		contentAlignment = Alignment.BottomEnd,
 	) {
 		Surface(
@@ -2567,7 +2616,7 @@ private fun DesktopAiChatOverlay(
 						Text("YoMiTsu AI", fontWeight = FontWeight.Black, fontSize = 16.sp, color = Color.White)
 						Text("${ctx.panelName} • ${ctx.seriesTitle ?: ctx.screenName}", fontSize = 11.sp, color = Color(0xFFC4A7E7), maxLines = 1, overflow = TextOverflow.Ellipsis)
 					}
-					OutlinedButton(onClick = onDismiss, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)) {
+					OutlinedButton(onClick = ::dismissCleanly, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)) {
 						Text("Close", fontSize = 11.sp, color = Color(0xFFC4A7E7))
 					}
 				}
@@ -2576,15 +2625,22 @@ private fun DesktopAiChatOverlay(
 					onClick = {
 						display += true to "Summarize this page"
 						loading = true
-						scope.launch {
-							val res = assistant.summarizePage(ctx)
+						activeJob?.cancel()
+						activeJob = scope.launch {
+							val res = withTimeoutOrNull(30_000L) {
+								withContext(Dispatchers.IO) { ensureAssistant().summarizePage(ctx) }
+							}
 							loading = false
-							res.onSuccess {
-								display += false to it.text
-								history += AiChatMessage("user", "Summarize this page")
-								history += AiChatMessage("assistant", it.text)
-							}.onFailure {
-								display += false to (it.message ?: "Unable to reach YoMiTsu AI right now.")
+							if (res == null) {
+								display += false to "YoMiTsu AI timed out after 30s. Please try again."
+							} else {
+								res.onSuccess {
+									display += false to it.text
+									history += AiChatMessage("user", "Summarize this page")
+									history += AiChatMessage("assistant", it.text)
+								}.onFailure {
+									display += false to (it.message ?: "Unable to reach YoMiTsu AI right now.")
+								}
 							}
 						}
 					},
@@ -2630,15 +2686,23 @@ private fun DesktopAiChatOverlay(
 							input = ""
 							display += true to q
 							loading = true
-							scope.launch {
-								val res = assistant.chat(ctx, history.toList(), q)
+							activeJob?.cancel()
+							activeJob = scope.launch {
+								val histSnapshot = history.toList()
+								val res = withTimeoutOrNull(30_000L) {
+									withContext(Dispatchers.IO) { ensureAssistant().chat(ctx, histSnapshot, q) }
+								}
 								loading = false
-								res.onSuccess {
-									display += false to it.text
-									history += AiChatMessage("user", q)
-									history += AiChatMessage("assistant", it.text)
-								}.onFailure {
-									display += false to (it.message ?: "Unable to reach YoMiTsu AI right now.")
+								if (res == null) {
+									display += false to "YoMiTsu AI timed out after 30s. Please try again."
+								} else {
+									res.onSuccess {
+										display += false to it.text
+										history += AiChatMessage("user", q)
+										history += AiChatMessage("assistant", it.text)
+									}.onFailure {
+										display += false to (it.message ?: "Unable to reach YoMiTsu AI right now.")
+									}
 								}
 							}
 						},
@@ -2757,10 +2821,7 @@ private fun DesktopCustomWebsiteOverlay(
 						if (id == null) {
 							errorMsg = "Enter a valid http(s) website URL."
 						} else {
-							urlInput = ""
-							nameInput = ""
-							isNsfw = false
-							state.registryGeneration++
+							onDismiss()
 						}
 					},
 					colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B5CF6), contentColor = Color.White),
@@ -2812,7 +2873,7 @@ private fun DesktopCustomWebsiteOverlay(
 									Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
 										OutlinedButton(onClick = { openExternalUrl(item.baseUrl) }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) { Text("Browser", fontSize = 10.5.sp) }
 										OutlinedButton(onClick = { editingEntry = item }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) { Text("Fix Selectors", fontSize = 10.5.sp) }
-										OutlinedButton(onClick = { state.customWebsiteManager.reprofile(item.id) }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) { Text("Retry", fontSize = 10.5.sp) }
+										OutlinedButton(onClick = { state.customWebsiteManager.reprofile(item.id) }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) { Text("Re-scan", fontSize = 10.5.sp) }
 										OutlinedButton(onClick = { state.customWebsiteManager.remove(item.id); state.registryGeneration++ }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) { Text("Remove", fontSize = 10.5.sp, color = YoMiTsuColors.Sakura) }
 									}
 								}

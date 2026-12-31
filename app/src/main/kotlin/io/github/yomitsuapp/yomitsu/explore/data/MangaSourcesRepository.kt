@@ -37,6 +37,7 @@ import io.github.yomitsuapp.parsers.model.ContentType
 import io.github.yomitsuapp.parsers.model.ParserMangaSource
 import io.github.yomitsuapp.parsers.model.MangaSource
 import io.github.yomitsuapp.parsers.network.CloudFlareHelper
+import io.github.yomitsuapp.parsers.registry.ConfigurableSourceRegistryLoader
 import io.github.yomitsuapp.parsers.util.mapNotNullToSet
 import io.github.yomitsuapp.parsers.util.runCatchingCancellable
 import io.github.yomitsuapp.parsers.util.mapToSet
@@ -60,6 +61,7 @@ class MangaSourcesRepository @Inject constructor(
 
 	/** The [ActiveParsers.generation] whose sources the table has been brought up to. */
 	private val assimilatedGeneration = AtomicInteger(-1)
+	private val assimilatedRegistryVersion = java.util.concurrent.atomic.AtomicLong(-1L)
 	private val dao: MangaSourcesDao
 		get() = db.getSourcesDao()
 
@@ -282,15 +284,20 @@ class MangaSourcesRepository @Inject constructor(
 	 * sources, so that it is listed again when newer parsers are downloaded, with what they add and without what they
 	 * drop.
 	 */
-	private fun observeParsers(): Flow<Int> = ActiveParsers.observe().onEach { assimilateNewSources() }
+	private fun observeParsers(): Flow<Int> = combine(
+		ActiveParsers.observe(),
+		ConfigurableSourceRegistryLoader.versionFlow,
+	) { gen, _ -> gen }.onEach { assimilateNewSources() }
 
 	/**
-	 * Gives a row of the table to every source that has none yet. Once for each set of parsers that comes into use:
-	 * the one the app starts with, and any it downloads while running.
+	 * Gives a row of the table to every source that has none yet. Once for each set of parsers or
+	 * dynamic registry version that comes into use: the one the app starts with, downloaded bundles,
+	 * and user-added custom websites.
 	 */
 	private suspend fun assimilateNewSources(): Boolean {
 		val generation = ActiveParsers.generation
-		if (assimilatedGeneration.get() == generation) {
+		val regVersion = ConfigurableSourceRegistryLoader.versionFlow.value
+		if (assimilatedGeneration.get() == generation && assimilatedRegistryVersion.get() == regVersion) {
 			return false
 		}
 		// Nothing is held while this is done, some callers being inside a transaction of the database: two of them
@@ -298,6 +305,7 @@ class MangaSourcesRepository @Inject constructor(
 		val isChanged = insertNewSources()
 		// Only now: a failure above, or the caller going away, leaves it to be done by whoever asks next
 		assimilatedGeneration.set(generation)
+		assimilatedRegistryVersion.set(regVersion)
 		return isChanged
 	}
 
@@ -313,9 +321,10 @@ class MangaSourcesRepository @Inject constructor(
 		var maxSortKey = dao.getMaxSortKey()
 		val isAllEnabled = settings.isAllSourcesEnabled
 		val entities = new.map { x ->
+			val isCustom = x.name.startsWith("CUSTOM_", ignoreCase = true)
 			MangaSourceEntity(
 				source = x.name,
-				isEnabled = isAllEnabled,
+				isEnabled = isAllEnabled || isCustom,
 				sortKey = ++maxSortKey,
 				addedIn = BuildConfig.VERSION_CODE,
 				lastUsedAt = 0,

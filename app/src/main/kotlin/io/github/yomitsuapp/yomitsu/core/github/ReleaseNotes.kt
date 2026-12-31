@@ -193,6 +193,40 @@ object ReleaseNotesHelper {
 
 	val bundledReleases: List<ReleaseNotesEntry> = listOf(
 		ReleaseNotesEntry(
+			version = "v5.3.5",
+			tagName = "v5.3.5",
+			codename = "Zero-Freeze Overlays, Manhuarm Bubble Fix, Full Qidian Chapters & SPA Site Bot",
+			publishedDate = "2026-12-31",
+			htmlUrl = "${REPO_RELEASE_BASE}v5.3.5",
+			iconRes = R.drawable.ic_emblem_main,
+			sections = listOf(
+				ReleaseSection(
+					title = "Bug Fixes & Responsiveness",
+					kind = ReleaseSectionKind.BUG_FIXES,
+					items = listOf(
+						"Eliminated UI freezes when opening or dismissing `YoMiTsu AI` and `+ Add` custom source dialogs on Android and Desktop by replacing full-screen overlay `ComposeView` + `ModalBottomSheet` hosts with clean `AppCompatDialog` windows, moving `OkHttpClient` and disk/registry init strictly onto `Dispatchers.IO`, adding 30s timeouts, and cancelling in-flight jobs on dismiss.",
+						"Updated `+ Add` to validate and close immediately on submit while displaying a non-blocking `Analyzing…` status chip until background profiling completes.",
+					),
+				),
+				ReleaseSection(
+					title = "Source & Parser Fixes",
+					kind = ReleaseSectionKind.SOURCE_FIXES,
+					items = listOf(
+						"Fixed Manhuarm blank speech bubbles end-to-end: added thread-safe `ManhuarmOverlayCache` keyed by canonical image URL (host/query stripped) and `(chapterUrl, pageIndex)`, waited up to 4s post-`onPageFinished` for JS overlays, overlap-matched floating overlay nodes against rendered chapter `<img>` rects, injected `cookieJar` into `ManhuarmBubbleCompositor`, replaced permanent empty-chapter caching with a 15s TTL, and rendered optional `bgColor` rounded backdrops.",
+						"Fixed truncated Qidian chapters: added `vipreader.qidian.com` and `.qidian.com` cookie mirroring in `CookieSyncHelper` (plus `onPause`/`finish` flushes), widened non-VIP WebView hydration fallback to `< 600` chars or `< 4` paragraphs, compared extracted text length, and step-scrolled until paragraph count stabilizes while strictly respecting VIP paywalls.",
+					),
+				),
+				ReleaseSection(
+					title = "Custom Website Bot & Reactivity",
+					kind = ReleaseSectionKind.NEW_FEATURES,
+					items = listOf(
+						"Wired passive Android `OffscreenPageFetcher` into `UniversalSiteProfiler`, triggering JS rendering when static HTML returns `< 3` valid cards, added generic repeating `(<a> + <img> + title)` structural card detection, and improved relative URL / `data-lazy-src` / `srcset` extraction in `UniversalMediaParser`.",
+						"Added `ConfigurableSourceRegistryLoader.versionFlow` and combined it inside `MangaSourcesRepository` while auto-enabling `CUSTOM_*` sources so new custom websites appear immediately inside every panel's Sources list without restarting.",
+					),
+				),
+			),
+		),
+		ReleaseNotesEntry(
 			version = "v5.3.4",
 			tagName = "v5.3.4",
 			codename = "Exact Server Labels, Post-Captcha Extractors & Universal Custom Websites",

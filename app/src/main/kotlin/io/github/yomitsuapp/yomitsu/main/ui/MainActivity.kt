@@ -306,6 +306,20 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 					activePanelLabel = activeWorld.shortLabel,
 				)
 			}
+			io.github.yomitsuapp.yomitsu.customsource.CustomWebsiteSheetHost.attachStatusChip(
+				activity = this@MainActivity,
+				manager = customWebsiteManager,
+				onTap = {
+					val activeWorld = mediaPanelStore.activeWorld.value ?: io.github.yomitsuapp.yomitsu.core.model.MediaWorld.fromDomain(mediaPanelStore.activeDomain.value)
+					io.github.yomitsuapp.yomitsu.customsource.CustomWebsiteSheetHost.show(
+						activity = this@MainActivity,
+						manager = customWebsiteManager,
+						activeDomain = activeWorld.mediaDomain,
+						activePanelId = activeWorld.id,
+						activePanelLabel = activeWorld.shortLabel,
+					)
+				},
+			)
 			setOnAnchorBoundsChangedListener { pill, circle, portalX ->
 				viewBinding.navAmbientOverlay?.updateAnchorWindowBounds(pill, circle, portalX)
 			}

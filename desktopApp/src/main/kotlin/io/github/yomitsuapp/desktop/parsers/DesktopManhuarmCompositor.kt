@@ -1,6 +1,7 @@
 package io.github.yomitsuapp.desktop.parsers
 
 import io.github.yomitsuapp.parsers.site.madara.en.BubbleOverlayBox
+import io.github.yomitsuapp.parsers.site.madara.en.ManhuarmOverlayCache
 import io.github.yomitsuapp.parsers.site.madara.en.ManhuarmOverlayParser
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
@@ -28,7 +29,8 @@ import kotlin.math.roundToInt
  */
 object DesktopManhuarmCompositor {
 
-	private val chapterCache = ConcurrentHashMap<String, Map<String, List<BubbleOverlayBox>>>()
+	private val emptyChaptersCooldownMs = ConcurrentHashMap<String, Long>()
+	private const val EMPTY_RETRY_TTL_MS = 15_000L
 
 	/**
 	 * Composites wrapped speech-bubble dialogue directly onto raw image bytes when [boxes] is non-empty.
@@ -76,6 +78,22 @@ object DesktopManhuarmCompositor {
 				val fm = g.fontMetrics
 				val totalH = lines.size * lineHeight
 				var y = drawTop + ((rectH - totalH) * 0.5f).coerceAtLeast(0f) + fm.ascent
+				if (!box.bgColor.isNullOrBlank()) {
+					val bgParsed = runCatching { Color.decode(box.bgColor!!.trim()) }.getOrNull()
+					if (bgParsed != null) {
+						val padX = 8
+						val padY = 5
+						g.color = bgParsed
+						g.fillRoundRect(
+							(drawLeft - padX).roundToInt().coerceAtLeast(2),
+							(drawTop + ((rectH - totalH) * 0.5f).coerceAtLeast(0f) - padY).roundToInt().coerceAtLeast(2),
+							(rectW + padX * 2).roundToInt().coerceAtMost((bw - 4f).roundToInt()),
+							(totalH + padY * 2).roundToInt().coerceAtMost((bh - 4f).roundToInt()),
+							12,
+							12,
+						)
+					}
+				}
 				val strokeW = max(2f, fontSize * if (box.isSign) 0.16f else 0.12f)
 				for (line in lines) {
 					val x = drawLeft + (rectW - fm.stringWidth(line)) * 0.5f
@@ -106,22 +124,35 @@ object DesktopManhuarmCompositor {
 		val fragment = pageUrl.substringAfter('#', "")
 		val params = ManhuarmOverlayParser.parseFragmentParams(fragment)
 		val chapterUrl = params["ym_ocr_ch"]?.takeIf { it.startsWith("http") } ?: return rawImageBytes
+		val cleanImageUrl = pageUrl.substringBefore('#')
 		val fileName = params["ym_ocr_p"]?.takeIf { it.isNotBlank() }
-			?: pageUrl.substringBefore('#').substringBefore('?').substringAfterLast('/')
-		val overlayMap = chapterCache.getOrPut(chapterUrl) {
-			runCatching {
-				val req = Request.Builder()
-					.url(chapterUrl)
-					.header("Referer", "https://manhuarm.com/")
-					.header("Accept", "text/html,application/xhtml+xml")
-					.build()
-				client.newCall(req).execute().use { resp ->
-					if (!resp.isSuccessful) emptyMap()
-					else ManhuarmOverlayParser.parseChapterOcrMap(resp.body.string())
+			?: cleanImageUrl.substringBefore('?').substringAfterLast('/')
+		val pageIndex = params["ym_ocr_idx"]?.toIntOrNull()
+		var boxes = ManhuarmOverlayCache.get(chapterUrl, cleanImageUrl, pageIndex, fileName)
+		if (boxes.isEmpty()) {
+			val chKey = ManhuarmOverlayCache.canonicalChapterKey(chapterUrl)
+			val lastEmptyAt = emptyChaptersCooldownMs[chKey] ?: 0L
+			if (lastEmptyAt == 0L || System.currentTimeMillis() - lastEmptyAt >= EMPTY_RETRY_TTL_MS) {
+				val parsedMap = runCatching {
+					val req = Request.Builder()
+						.url(chapterUrl)
+						.header("Referer", "https://manhuarm.com/")
+						.header("Accept", "text/html,application/xhtml+xml")
+						.build()
+					client.newCall(req).execute().use { resp ->
+						if (!resp.isSuccessful) emptyMap()
+						else ManhuarmOverlayParser.parseChapterOcrMap(resp.body.string())
+					}
+				}.getOrDefault(emptyMap())
+				if (parsedMap.isNotEmpty()) {
+					emptyChaptersCooldownMs.remove(chKey)
+					ManhuarmOverlayCache.putChapterMap(chapterUrl, parsedMap)
+				} else {
+					emptyChaptersCooldownMs[chKey] = System.currentTimeMillis()
 				}
-			}.getOrDefault(emptyMap())
+				boxes = ManhuarmOverlayCache.get(chapterUrl, cleanImageUrl, pageIndex, fileName)
+			}
 		}
-		val boxes = ManhuarmOverlayParser.resolveBoxesForPage(overlayMap, fileName)
 		if (boxes.isEmpty()) return rawImageBytes
 		return compositeBytes(rawImageBytes, boxes)
 	}

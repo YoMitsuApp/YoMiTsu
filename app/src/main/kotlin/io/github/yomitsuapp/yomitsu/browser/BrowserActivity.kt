@@ -60,6 +60,11 @@ class BrowserActivity : BaseBrowserActivity() {
 		return true
 	}
 
+	override fun onPause() {
+		CookieSyncHelper.flushForUrl(viewBinding.webView.url ?: intent?.dataString, cookieJar)
+		super.onPause()
+	}
+
 	override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
 		android.R.id.home -> {
 			CookieSyncHelper.flushForUrl(viewBinding.webView.url, cookieJar)

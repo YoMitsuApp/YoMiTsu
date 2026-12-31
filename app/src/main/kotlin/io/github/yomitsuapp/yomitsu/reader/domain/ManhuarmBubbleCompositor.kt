@@ -5,17 +5,20 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
-import android.util.LruCache
 import android.webkit.CookieManager
 import io.github.yomitsuapp.parsers.model.MangaPage
-import io.github.yomitsuapp.parsers.util.await
+import io.github.yomitsuapp.parsers.site.madara.en.BubbleOverlayBox
+import io.github.yomitsuapp.parsers.site.madara.en.ManhuarmOverlayCache
 import io.github.yomitsuapp.parsers.site.madara.en.ManhuarmOverlayParser
+import io.github.yomitsuapp.parsers.util.await
 import io.github.yomitsuapp.yomitsu.core.network.CommonHeaders
 import io.github.yomitsuapp.yomitsu.core.network.cookies.CookieSyncHelper
+import io.github.yomitsuapp.yomitsu.core.network.cookies.MutableCookieJar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -24,6 +27,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.max
@@ -34,34 +38,17 @@ import kotlin.math.roundToInt
  * Composites translated speech-bubble text back onto OCR-cleaned blank bubbles served by
  * `cdn.manhuarmtl.com` for `MANHUARM` chapters.
  *
- * `Manhuarm.kt` encodes the chapter URL and image file name in URL fragment params:
- * `#ym_ocr_ch=<urlencoded_chapter_url>&ym_ocr_p=<urlencoded_filename>`.
- * Fragments are stripped automatically on the wire by OkHttp per RFC 3986.
+ * Uses shared [ManhuarmOverlayCache] keyed by canonical image URL (query/CDN host stripped) AND
+ * `(chapterUrl, pageIndex)` / filename fallbacks, and caches composited PNG bytes with `.ocr_done`.
  */
 @Singleton
 class ManhuarmBubbleCompositor @Inject constructor(
 	private val webViewOcrFetcher: ManhuarmWebViewOcrFetcher,
+	private val cookieJar: MutableCookieJar,
 ) {
 
-	private val chapterCache = LruCache<String, Map<String, List<BubbleBox>>>(8)
 	private val fetchMutex = Mutex()
-	private val emptyChaptersAttempted = LruCache<String, Boolean>(12)
-
-	data class BubbleBox(
-		val left: Float,
-		val top: Float,
-		val width: Float,
-		val height: Float,
-		val pageWidth: Float,
-		val pageHeight: Float,
-		val text: String,
-		val normalized: Boolean,
-		val centerAligned: Boolean,
-		val fillColor: String?,
-		val outlineColor: String?,
-		val fontSize: Float?,
-		val isSign: Boolean,
-	)
+	private val emptyChaptersCooldownMs = ConcurrentHashMap<String, Long>()
 
 	fun isComposited(file: File): Boolean =
 		File(file.parentFile, "${file.name}.ocr_done").exists()
@@ -82,9 +69,10 @@ class ManhuarmBubbleCompositor @Inject constructor(
 		val chapterUrl = params["ym_ocr_ch"]?.takeIf { it.startsWith("http") } ?: return@withContext false
 		val fileName = params["ym_ocr_p"]?.takeIf { it.isNotBlank() }
 			?: pageUrl.substringBefore('#').substringBefore('?').substringAfterLast('/')
-		if (fileName.isBlank()) return@withContext false
+		val pageIndex = params["ym_ocr_idx"]?.toIntOrNull()
+		val cleanImageUrl = pageUrl.substringBefore('#')
 
-		val pageBoxes = resolveBoxesForPage(chapterUrl, fileName, okHttp)
+		val pageBoxes = resolveBoxesForPage(chapterUrl, cleanImageUrl, pageIndex, fileName, okHttp)
 		if (pageBoxes.isEmpty()) return@withContext false
 
 		val sourceBitmap = BitmapFactory.decodeFile(downloadedFile.absolutePath) ?: return@withContext false
@@ -114,44 +102,41 @@ class ManhuarmBubbleCompositor @Inject constructor(
 
 	private suspend fun resolveBoxesForPage(
 		chapterUrl: String,
+		imageUrl: String,
+		pageIndex: Int?,
 		fileName: String,
 		okHttp: OkHttpClient,
-	): List<BubbleBox> {
-		val map = fetchMutex.withLock {
-			synchronized(chapterCache) { chapterCache.get(chapterUrl) }
-				?: run {
-					if (synchronized(emptyChaptersAttempted) { emptyChaptersAttempted.get(chapterUrl) == true }) {
-						return@run emptyMap()
-					}
-					val httpMap = fetchChapterOcrMap(chapterUrl, okHttp)
-					val resolved = httpMap.ifEmpty {
-						webViewOcrFetcher.fetchRenderedOcrMap(chapterUrl)
-					}
-					if (resolved.isNotEmpty()) {
-						synchronized(chapterCache) { chapterCache.put(chapterUrl, resolved) }
-					} else {
-						synchronized(emptyChaptersAttempted) { emptyChaptersAttempted.put(chapterUrl, true) }
-					}
-					resolved
-				}
-		}
-		val normalizedKey = fileName.lowercase()
-		val underscoreKey = normalizedKey.replace('.', '_')
-		val stemKey = normalizedKey.substringBeforeLast('.')
-		return map[normalizedKey]
-			?: map[underscoreKey]
-			?: map[stemKey]
-			?: map.entries.firstOrNull { (k, _) ->
-				val lk = k.lowercase()
-				lk.endsWith("/$normalizedKey") || lk == stemKey.trimStart('0').ifEmpty { "0" }
-			}?.value
-			.orEmpty()
+	): List<BubbleOverlayBox> {
+		ManhuarmOverlayCache.get(chapterUrl, imageUrl, pageIndex, fileName)
+			.takeIf { it.isNotEmpty() }?.let { return it }
+
+		fetchMutex.withLock {
+			ManhuarmOverlayCache.get(chapterUrl, imageUrl, pageIndex, fileName)
+				.takeIf { it.isNotEmpty() }?.let { return@withLock it }
+
+			val chKey = ManhuarmOverlayCache.canonicalChapterKey(chapterUrl)
+			val lastEmptyAt = emptyChaptersCooldownMs[chKey] ?: 0L
+			if (lastEmptyAt > 0L && System.currentTimeMillis() - lastEmptyAt < EMPTY_RETRY_TTL_MS) {
+				return@withLock emptyList()
+			}
+			val httpMap = fetchChapterOcrMap(chapterUrl, okHttp)
+			val resolved = httpMap.ifEmpty {
+				webViewOcrFetcher.fetchRenderedOcrMap(chapterUrl)
+			}
+			if (resolved.isNotEmpty()) {
+				emptyChaptersCooldownMs.remove(chKey)
+				ManhuarmOverlayCache.putChapterMap(chapterUrl, resolved)
+			} else {
+				emptyChaptersCooldownMs[chKey] = System.currentTimeMillis()
+			}
+			ManhuarmOverlayCache.get(chapterUrl, imageUrl, pageIndex, fileName)
+		}.let { return it }
 	}
 
 	private suspend fun fetchChapterOcrMap(
 		chapterUrl: String,
 		okHttp: OkHttpClient,
-	): Map<String, List<BubbleBox>> = runCatching {
+	): Map<String, List<BubbleOverlayBox>> = runCatching {
 		val webViewCookie = runCatching { CookieManager.getInstance().getCookie(chapterUrl) }.getOrNull()
 		val reqBuilder = Request.Builder()
 			.url(chapterUrl)
@@ -165,11 +150,11 @@ class ManhuarmBubbleCompositor @Inject constructor(
 			if (!resp.isSuccessful) return@runCatching emptyMap()
 			resp.body.string()
 		}
-		CookieSyncHelper.flushForUrl(chapterUrl)
-		parseChapterOcrMap(html)
+		CookieSyncHelper.flushForUrl(chapterUrl, cookieJar)
+		ManhuarmOverlayParser.parseChapterOcrMap(html)
 	}.getOrDefault(emptyMap())
 
-	private fun drawBubbles(bitmap: Bitmap, boxes: List<BubbleBox>) {
+	private fun drawBubbles(bitmap: Bitmap, boxes: List<BubbleOverlayBox>) {
 		val canvas = Canvas(bitmap)
 		val bw = bitmap.width.toFloat()
 		val bh = bitmap.height.toFloat()
@@ -209,6 +194,24 @@ class ManhuarmBubbleCompositor @Inject constructor(
 			val strokeLayout = buildLayout(text, strokePaint, targetWidthPx)
 
 			val offsetY = drawTop + ((rectHeight - layout.height) * 0.5f).coerceAtLeast(0f)
+			if (!box.bgColor.isNullOrBlank()) {
+				val bgParsed = runCatching { Color.parseColor(box.bgColor!!.trim()) }.getOrNull()
+				if (bgParsed != null && Color.alpha(bgParsed) > 0) {
+					val padX = 8f
+					val padY = 5f
+					val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+						color = bgParsed
+						style = Paint.Style.FILL
+					}
+					val bgRect = RectF(
+						(drawLeft - padX).coerceAtLeast(2f),
+						(offsetY - padY).coerceAtLeast(2f),
+						(drawLeft + rectWidth + padX).coerceAtMost(bw - 2f),
+						(offsetY + layout.height + padY).coerceAtMost(bh - 2f),
+					)
+					canvas.drawRoundRect(bgRect, 12f, 12f, bgPaint)
+				}
+			}
 			canvas.save()
 			canvas.translate(drawLeft, offsetY)
 			strokeLayout.draw(canvas)
@@ -252,6 +255,7 @@ class ManhuarmBubbleCompositor @Inject constructor(
 
 	companion object {
 		const val MANHUARM_SOURCE = "MANHUARM"
+		private const val EMPTY_RETRY_TTL_MS = 15_000L
 
 		internal fun parseFragmentParams(fragment: String): Map<String, String> =
 			ManhuarmOverlayParser.parseFragmentParams(fragment)
@@ -260,25 +264,7 @@ class ManhuarmBubbleCompositor @Inject constructor(
 		 * Delegates to pure-JVM [ManhuarmOverlayParser] so Android and Desktop share identical
 		 * DOM/CSS/%/JSON overlay parsing rules.
 		 */
-		fun parseChapterOcrMap(html: String): Map<String, List<BubbleBox>> =
-			ManhuarmOverlayParser.parseChapterOcrMap(html).mapValues { (_, list) ->
-				list.map { b ->
-					BubbleBox(
-						left = b.left,
-						top = b.top,
-						width = b.width,
-						height = b.height,
-						pageWidth = b.pageWidth,
-						pageHeight = b.pageHeight,
-						text = b.text,
-						normalized = b.normalized,
-						centerAligned = b.centerAligned,
-						fillColor = b.fillColor,
-						outlineColor = b.outlineColor,
-						fontSize = b.fontSize,
-						isSign = b.isSign,
-					)
-				}
-			}
+		fun parseChapterOcrMap(html: String): Map<String, List<BubbleOverlayBox>> =
+			ManhuarmOverlayParser.parseChapterOcrMap(html)
 	}
 }

@@ -1,37 +1,44 @@
 package io.github.yomitsuapp.yomitsu.ai
 
+import android.content.Context
+import android.graphics.drawable.ColorDrawable
+import android.view.Gravity
+import android.view.ViewGroup
+import android.view.Window
+import android.view.WindowManager
+import androidx.appcompat.app.AppCompatDialog
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -54,11 +61,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import io.github.yomitsuapp.ai.AiChatMessage
 import io.github.yomitsuapp.ai.AiScreenContext
 import io.github.yomitsuapp.ai.YoMiTsuAiAssistant
 import io.github.yomitsuapp.yomitsu.core.prefs.AppSettings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Compact rounded-square floating button labeled `YoMiTsu`, placed directly above the Discussion
@@ -119,15 +132,14 @@ private data class AiDisplayEntry(
 	val meta: String? = null,
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun YoMiTsuAiChatModal(
 	screenContext: AiScreenContext,
 	onDismiss: () -> Unit,
 ) {
-	val assistant = remember { YoMiTsuAiAssistant() }
-	val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+	var assistant by remember { mutableStateOf<YoMiTsuAiAssistant?>(null) }
 	val scope = rememberCoroutineScope()
+	var activeJob by remember { mutableStateOf<Job?>(null) }
 	val listState = rememberLazyListState()
 	val chatHistory = remember { mutableStateListOf<AiChatMessage>() }
 	val messages = remember {
@@ -152,34 +164,68 @@ fun YoMiTsuAiChatModal(
 	var input by remember { mutableStateOf("") }
 	var loading by remember { mutableStateOf(false) }
 
+	// Build OkHttp clients strictly off the Main thread so opening the sheet never stutters or ANRs.
+	LaunchedEffect(Unit) {
+		assistant = withContext(Dispatchers.IO) { YoMiTsuAiAssistant() }
+	}
+
+	DisposableEffect(Unit) {
+		onDispose {
+			activeJob?.cancel()
+			activeJob = null
+		}
+	}
+
 	LaunchedEffect(messages.size) {
 		if (messages.isNotEmpty()) {
 			listState.animateScrollToItem(messages.lastIndex)
 		}
 	}
 
+	fun dismissCleanly() {
+		activeJob?.cancel()
+		activeJob = null
+		onDismiss()
+	}
+
+	suspend fun ensureAssistant(): YoMiTsuAiAssistant =
+		assistant ?: withContext(Dispatchers.IO) { YoMiTsuAiAssistant() }.also { assistant = it }
+
 	fun triggerSummarize() {
 		if (loading) return
 		messages += AiDisplayEntry(isUser = true, text = "Summarize this page")
 		loading = true
-		scope.launch {
-			val res = assistant.summarizePage(screenContext)
-			loading = false
-			res.onSuccess { reply ->
-				val webNote = if (reply.webSources.isNotEmpty()) {
-					" • Grounded with ${reply.webSources.size} web source(s)"
-				} else {
-					""
+		activeJob?.cancel()
+		activeJob = scope.launch {
+			val res = withTimeoutOrNull(30_000L) {
+				withContext(Dispatchers.IO) {
+					ensureAssistant().summarizePage(screenContext)
 				}
-				messages += AiDisplayEntry(isUser = false, text = reply.text, meta = "${reply.providerUsed}$webNote")
-				chatHistory += AiChatMessage("user", "Summarize this page")
-				chatHistory += AiChatMessage("assistant", reply.text)
-			}.onFailure { err ->
+			}
+			loading = false
+			if (res == null) {
 				messages += AiDisplayEntry(
 					isUser = false,
-					text = err.message ?: "Unable to reach YoMiTsu AI right now. Please try again.",
-					meta = "offline",
+					text = "YoMiTsu AI timed out after 30s. Please check your connection and try again.",
+					meta = "timeout",
 				)
+			} else {
+				res.onSuccess { reply ->
+					val webNote = if (reply.webSources.isNotEmpty()) {
+						" • Grounded with ${reply.webSources.size} web source(s)"
+					} else {
+						""
+					}
+					messages += AiDisplayEntry(isUser = false, text = reply.text, meta = "${reply.providerUsed}$webNote")
+					chatHistory += AiChatMessage("user", "Summarize this page")
+					chatHistory += AiChatMessage("assistant", reply.text)
+				}.onFailure { err ->
+					messages += AiDisplayEntry(
+						isUser = false,
+						text = err.message ?: "Unable to reach YoMiTsu AI right now. Please try again.",
+						meta = "offline",
+					)
+				}
 			}
 		}
 	}
@@ -190,193 +236,226 @@ fun YoMiTsuAiChatModal(
 		input = ""
 		messages += AiDisplayEntry(isUser = true, text = text)
 		loading = true
-		scope.launch {
-			val res = assistant.chat(screenContext, chatHistory.toList(), text)
+		activeJob?.cancel()
+		activeJob = scope.launch {
+			val historySnapshot = chatHistory.toList()
+			val res = withTimeoutOrNull(30_000L) {
+				withContext(Dispatchers.IO) {
+					ensureAssistant().chat(screenContext, historySnapshot, text)
+				}
+			}
 			loading = false
-			res.onSuccess { reply ->
-				messages += AiDisplayEntry(isUser = false, text = reply.text, meta = reply.providerUsed)
-				chatHistory += AiChatMessage("user", text)
-				chatHistory += AiChatMessage("assistant", reply.text)
-			}.onFailure { err ->
+			if (res == null) {
 				messages += AiDisplayEntry(
 					isUser = false,
-					text = err.message ?: "Unable to reach YoMiTsu AI right now. Please try again.",
-					meta = "offline",
+					text = "YoMiTsu AI timed out after 30s. Please check your connection and try again.",
+					meta = "timeout",
 				)
+			} else {
+				res.onSuccess { reply ->
+					messages += AiDisplayEntry(isUser = false, text = reply.text, meta = reply.providerUsed)
+					chatHistory += AiChatMessage("user", text)
+					chatHistory += AiChatMessage("assistant", reply.text)
+				}.onFailure { err ->
+					messages += AiDisplayEntry(
+						isUser = false,
+						text = err.message ?: "Unable to reach YoMiTsu AI right now. Please try again.",
+						meta = "offline",
+					)
+				}
 			}
 		}
 	}
 
-	ModalBottomSheet(
-		onDismissRequest = onDismiss,
-		sheetState = sheetState,
-		containerColor = Color(0xFF12101E),
-		contentColor = Color(0xFFF3EFFA),
+	Box(
+		modifier = Modifier
+			.fillMaxSize()
+			.background(Color.Black.copy(alpha = 0.56f))
+			.clickable(
+				interactionSource = remember { MutableInteractionSource() },
+				indication = null,
+				onClick = ::dismissCleanly,
+			),
+		contentAlignment = Alignment.BottomCenter,
 	) {
-		Column(
+		Surface(
+			shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+			color = Color(0xFF12101E),
+			contentColor = Color(0xFFF3EFFA),
+			border = BorderStroke(1.dp, Color(0x33C4A7E7)),
 			modifier = Modifier
 				.fillMaxWidth()
-				.heightIn(min = 340.dp, max = 560.dp)
-				.imePadding()
-				.padding(horizontal = 16.dp)
-				.padding(bottom = 16.dp),
+				.clickable(
+					interactionSource = remember { MutableInteractionSource() },
+					indication = null,
+					onClick = {},
+				),
 		) {
-			Row(
-				modifier = Modifier.fillMaxWidth(),
-				verticalAlignment = Alignment.CenterVertically,
-				horizontalArrangement = Arrangement.SpaceBetween,
-			) {
-				Column(modifier = Modifier.weight(1f)) {
-					Text(
-						text = "YoMiTsu AI",
-						fontWeight = FontWeight.Bold,
-						fontSize = 18.sp,
-						color = Color.White,
-					)
-					Text(
-						text = listOfNotNull(
-							screenContext.panelName,
-							screenContext.screenName,
-							screenContext.seriesTitle?.take(36),
-						).joinToString(" • "),
-						fontSize = 12.sp,
-						color = Color(0xFFC4A7E7),
-						maxLines = 1,
-						overflow = TextOverflow.Ellipsis,
-					)
-				}
-				Text(
-					text = "Close",
-					color = Color(0xFFC4A7E7),
-					fontSize = 13.sp,
-					fontWeight = FontWeight.SemiBold,
-					modifier = Modifier
-						.clickable(onClick = onDismiss)
-						.padding(8.dp),
-				)
-			}
-
-			Spacer(Modifier.height(10.dp))
-
-			// One-tap Summarize chip
-			Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-				Surface(
-					onClick = ::triggerSummarize,
-					shape = RoundedCornerShape(10.dp),
-					color = Color(0xFF8B5CF6).copy(alpha = 0.22f),
-					border = BorderStroke(1.dp, Color(0xFF8B5CF6).copy(alpha = 0.72f)),
-				) {
-					Text(
-						text = "✦ Summarize this page",
-						color = Color(0xFFEDE9FE),
-						fontSize = 12.5.sp,
-						fontWeight = FontWeight.SemiBold,
-						modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-					)
-				}
-			}
-
-			Spacer(Modifier.height(10.dp))
-
-			LazyColumn(
-				state = listState,
+			Column(
 				modifier = Modifier
-					.weight(1f)
-					.fillMaxWidth(),
-				verticalArrangement = Arrangement.spacedBy(8.dp),
-				contentPadding = PaddingValues(vertical = 4.dp),
+					.fillMaxWidth()
+					.heightIn(min = 340.dp, max = 560.dp)
+					.navigationBarsPadding()
+					.imePadding()
+					.padding(horizontal = 16.dp, vertical = 14.dp),
 			) {
-				items(messages) { entry ->
-					Row(
-						modifier = Modifier.fillMaxWidth(),
-						horizontalArrangement = if (entry.isUser) Arrangement.End else Arrangement.Start,
+				Row(
+					modifier = Modifier.fillMaxWidth(),
+					verticalAlignment = Alignment.CenterVertically,
+					horizontalArrangement = Arrangement.SpaceBetween,
+				) {
+					Column(modifier = Modifier.weight(1f)) {
+						Text(
+							text = "YoMiTsu AI",
+							fontWeight = FontWeight.Bold,
+							fontSize = 18.sp,
+							color = Color.White,
+						)
+						Text(
+							text = listOfNotNull(
+								screenContext.panelName,
+								screenContext.screenName,
+								screenContext.seriesTitle?.take(36),
+							).joinToString(" • "),
+							fontSize = 12.sp,
+							color = Color(0xFFC4A7E7),
+							maxLines = 1,
+							overflow = TextOverflow.Ellipsis,
+						)
+					}
+					Text(
+						text = "Close",
+						color = Color(0xFFC4A7E7),
+						fontSize = 13.sp,
+						fontWeight = FontWeight.SemiBold,
+						modifier = Modifier
+							.clickable(onClick = ::dismissCleanly)
+							.padding(8.dp),
+					)
+				}
+
+				Spacer(Modifier.height(10.dp))
+
+				// One-tap Summarize chip
+				Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+					Surface(
+						onClick = ::triggerSummarize,
+						shape = RoundedCornerShape(10.dp),
+						color = Color(0xFF8B5CF6).copy(alpha = 0.22f),
+						border = BorderStroke(1.dp, Color(0xFF8B5CF6).copy(alpha = 0.72f)),
 					) {
-						Column(
-							modifier = Modifier
-								.widthIn(max = 310.dp)
-								.background(
-									color = if (entry.isUser) Color(0xFF8B5CF6) else Color(0xFF1F1A33),
-									shape = RoundedCornerShape(14.dp),
-								)
-								.border(
-									width = 1.dp,
-									color = if (entry.isUser) Color.Transparent else Color(0x33C4A7E7),
-									shape = RoundedCornerShape(14.dp),
-								)
-								.padding(horizontal = 12.dp, vertical = 9.dp),
+						Text(
+							text = "✦ Summarize this page",
+							color = Color(0xFFEDE9FE),
+							fontSize = 12.5.sp,
+							fontWeight = FontWeight.SemiBold,
+							modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+						)
+					}
+				}
+
+				Spacer(Modifier.height(10.dp))
+
+				LazyColumn(
+					state = listState,
+					modifier = Modifier
+						.weight(1f)
+						.fillMaxWidth(),
+					verticalArrangement = Arrangement.spacedBy(8.dp),
+					contentPadding = PaddingValues(vertical = 4.dp),
+				) {
+					items(messages) { entry ->
+						Row(
+							modifier = Modifier.fillMaxWidth(),
+							horizontalArrangement = if (entry.isUser) Arrangement.End else Arrangement.Start,
 						) {
-							Text(
-								text = entry.text,
-								color = Color.White,
-								fontSize = 13.5.sp,
-								lineHeight = 19.sp,
-							)
-							if (!entry.meta.isNullOrBlank()) {
-								Spacer(Modifier.height(4.dp))
+							Column(
+								modifier = Modifier
+									.widthIn(max = 310.dp)
+									.background(
+										color = if (entry.isUser) Color(0xFF8B5CF6) else Color(0xFF1F1A33),
+										shape = RoundedCornerShape(14.dp),
+									)
+									.border(
+										width = 1.dp,
+										color = if (entry.isUser) Color.Transparent else Color(0x33C4A7E7),
+										shape = RoundedCornerShape(14.dp),
+									)
+									.padding(horizontal = 12.dp, vertical = 9.dp),
+							) {
 								Text(
-									text = entry.meta,
+									text = entry.text,
+									color = Color.White,
+									fontSize = 13.5.sp,
+									lineHeight = 19.sp,
+								)
+								if (!entry.meta.isNullOrBlank()) {
+									Spacer(Modifier.height(4.dp))
+									Text(
+										text = entry.meta,
+										color = Color(0xFFC4A7E7),
+										fontSize = 10.sp,
+									)
+								}
+							}
+						}
+					}
+					if (loading) {
+						item {
+							Row(
+								verticalAlignment = Alignment.CenterVertically,
+								horizontalArrangement = Arrangement.spacedBy(8.dp),
+								modifier = Modifier.padding(vertical = 6.dp),
+							) {
+								CircularProgressIndicator(
+									modifier = Modifier.size(16.dp),
+									strokeWidth = 2.dp,
 									color = Color(0xFFC4A7E7),
-									fontSize = 10.sp,
+								)
+								Text(
+									text = "Thinking with live context...",
+									color = Color(0xFFC4A7E7),
+									fontSize = 12.sp,
 								)
 							}
 						}
 					}
 				}
-				if (loading) {
-					item {
-						Row(
-							verticalAlignment = Alignment.CenterVertically,
-							horizontalArrangement = Arrangement.spacedBy(8.dp),
-							modifier = Modifier.padding(vertical = 6.dp),
-						) {
-							CircularProgressIndicator(
-								modifier = Modifier.size(16.dp),
-								strokeWidth = 2.dp,
-								color = Color(0xFFC4A7E7),
-							)
-							Text(
-								text = "Thinking with live context...",
-								color = Color(0xFFC4A7E7),
-								fontSize = 12.sp,
-							)
-						}
-					}
-				}
-			}
 
-			Spacer(Modifier.height(8.dp))
+				Spacer(Modifier.height(8.dp))
 
-			Row(
-				modifier = Modifier.fillMaxWidth(),
-				verticalAlignment = Alignment.CenterVertically,
-				horizontalArrangement = Arrangement.spacedBy(8.dp),
-			) {
-				OutlinedTextField(
-					value = input,
-					onValueChange = { input = it },
-					placeholder = { Text("Ask about this page, lore, or recommendations...", fontSize = 12.5.sp) },
-					singleLine = true,
-					modifier = Modifier.weight(1f),
-					colors = OutlinedTextFieldDefaults.colors(
-						focusedBorderColor = Color(0xFF8B5CF6),
-						unfocusedBorderColor = Color(0x44C4A7E7),
-						focusedTextColor = Color.White,
-						unfocusedTextColor = Color.White,
-						focusedPlaceholderColor = Color(0x99C4A7E7),
-						unfocusedPlaceholderColor = Color(0x88C4A7E7),
-					),
-				)
-				Surface(
-					onClick = ::sendMessage,
-					shape = RoundedCornerShape(12.dp),
-					color = Color(0xFF8B5CF6),
-					modifier = Modifier.height(48.dp),
+				Row(
+					modifier = Modifier.fillMaxWidth(),
+					verticalAlignment = Alignment.CenterVertically,
+					horizontalArrangement = Arrangement.spacedBy(8.dp),
 				) {
-					Box(
-						contentAlignment = Alignment.Center,
-						modifier = Modifier.padding(horizontal = 16.dp),
+					OutlinedTextField(
+						value = input,
+						onValueChange = { input = it },
+						placeholder = { Text("Ask about this page, lore, or recommendations...", fontSize = 12.5.sp) },
+						singleLine = true,
+						modifier = Modifier.weight(1f),
+						colors = OutlinedTextFieldDefaults.colors(
+							focusedBorderColor = Color(0xFF8B5CF6),
+							unfocusedBorderColor = Color(0x44C4A7E7),
+							focusedTextColor = Color.White,
+							unfocusedTextColor = Color.White,
+							focusedPlaceholderColor = Color(0x99C4A7E7),
+							unfocusedPlaceholderColor = Color(0x88C4A7E7),
+						),
+					)
+					Surface(
+						onClick = ::sendMessage,
+						shape = RoundedCornerShape(12.dp),
+						color = Color(0xFF8B5CF6),
+						modifier = Modifier.height(48.dp),
 					) {
-						Text("Send", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+						Box(
+							contentAlignment = Alignment.Center,
+							modifier = Modifier.padding(horizontal = 16.dp),
+						) {
+							Text("Send", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+						}
 					}
 				}
 			}
@@ -385,43 +464,62 @@ fun YoMiTsuAiChatModal(
 }
 
 /**
- * Helper to attach the YoMiTsu AI chat modal cleanly to any Android [FragmentActivity] (Details,
- * Reader, TextReader, VideoPlayer, or MainActivity) without adding extra Activity declarations.
+ * Helper to present the YoMiTsu AI chat modal inside a dedicated translucent [AppCompatDialog]
+ * so closing, pressing Back, or tapping outside cleanly destroys the overlay window and never
+ * leaves an invisible touch-trapping view attached to `android.R.id.content`.
  */
 object YoMiTsuAiSheetHost {
+
+	private var activeDialog: AppCompatDialog? = null
 
 	fun show(
 		activity: FragmentActivity,
 		contextProvider: () -> AiScreenContext,
 	) {
-		val root = activity.findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
-		val tag = "yomitsu_ai_modal_compose"
-		root.findViewWithTag<ComposeView>(tag)?.let { root.removeView(it) }
+		if (activity.isFinishing || activity.isDestroyed) return
+		runCatching { activeDialog?.dismiss() }
+		val dialog = AppCompatDialog(activity, android.R.style.Theme_Translucent_NoTitleBar).apply {
+			requestWindowFeature(Window.FEATURE_NO_TITLE)
+			setCanceledOnTouchOutside(true)
+			setCancelable(true)
+		}
+		val capturedContext = runCatching { contextProvider() }.getOrDefault(AiScreenContext())
 		val composeView = ComposeView(activity).apply {
-			this.tag = tag
-			setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+			setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+			setViewTreeLifecycleOwner(activity)
+			setViewTreeSavedStateRegistryOwner(activity)
 			setContent {
 				MaterialTheme {
-					var open by remember { mutableStateOf(true) }
-					if (open) {
-						YoMiTsuAiChatModal(
-							screenContext = remember { contextProvider() },
-							onDismiss = {
-								open = false
-								post { root.removeView(this@apply) }
-							},
-						)
-					}
+					YoMiTsuAiChatModal(
+						screenContext = capturedContext,
+						onDismiss = {
+							runCatching { dialog.dismiss() }
+						},
+					)
 				}
 			}
 		}
-		root.addView(
+		dialog.setContentView(
 			composeView,
-			android.view.ViewGroup.LayoutParams(
-				android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-				android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+			ViewGroup.LayoutParams(
+				ViewGroup.LayoutParams.MATCH_PARENT,
+				ViewGroup.LayoutParams.MATCH_PARENT,
 			),
 		)
+		dialog.window?.apply {
+			setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
+			setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+			setGravity(Gravity.BOTTOM)
+			@Suppress("DEPRECATION")
+			setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+			decorView.setViewTreeLifecycleOwner(activity)
+			decorView.setViewTreeSavedStateRegistryOwner(activity)
+		}
+		dialog.setOnDismissListener {
+			if (activeDialog === dialog) activeDialog = null
+		}
+		activeDialog = dialog
+		dialog.show()
 	}
 
 	/**

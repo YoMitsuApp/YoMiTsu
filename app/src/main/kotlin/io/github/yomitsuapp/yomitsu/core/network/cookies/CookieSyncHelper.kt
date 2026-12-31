@@ -23,6 +23,7 @@ object CookieSyncHelper {
 			targets += "https://qidian.com/"
 			targets += "https://www.qidian.com/"
 			targets += "https://m.qidian.com/"
+			targets += "https://vipreader.qidian.com/"
 		} else if (host.endsWith("manhuarm.com") || host.endsWith("manhuarmmtl.com")) {
 			targets += "https://manhuarm.com/"
 			targets += "https://manhuarmmtl.com/"
@@ -36,7 +37,23 @@ object CookieSyncHelper {
 				raw.split(';').forEach { part ->
 					val trimmed = part.trim()
 					if (trimmed.isNotEmpty()) {
-						Cookie.parse(httpUrl, trimmed)?.let { c -> collected[c.name] = c }
+						Cookie.parse(httpUrl, trimmed)?.let { c ->
+							val mirrored = if (host.endsWith("qidian.com")) {
+								Cookie.Builder()
+									.name(c.name)
+									.value(c.value)
+									.domain("qidian.com")
+									.path(c.path)
+									.apply {
+										if (c.secure) secure()
+										if (c.httpOnly) httpOnly()
+									}
+									.build()
+							} else {
+								c
+							}
+							collected[mirrored.name] = mirrored
+						}
 					}
 				}
 			}

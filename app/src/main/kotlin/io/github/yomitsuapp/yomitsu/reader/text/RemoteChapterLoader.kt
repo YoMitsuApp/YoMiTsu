@@ -139,15 +139,19 @@ class RemoteChapterLoader @Inject constructor(
 		var html = RemoteText.decodeDataUrl(address)
 			?: throw NotTextChapterException("Chapter ${chapter.url} is not text: ${address.take(80)}")
 		val publicUrl = ChapterAddress.publicUrl(manga, repository, page, chapter)
-		// Post-captcha hydrated WebView fallback ONLY for non-VIP truncated Qidian SSR snippets
+		// Post-captcha hydrated WebView fallback ONLY for non-VIP truncated Qidian previews (< 600 chars or < 4 paragraphs).
 		if (manga.source.name.equals("QIDIAN", ignoreCase = true) && !html.contains(QidianChapterExtractor.VIP_NOTICE_MARKER)) {
-			val textLen = org.jsoup.Jsoup.parseBodyFragment(html).text().trim().length
-			val pCount = org.jsoup.Jsoup.parseBodyFragment(html).select("p").size
-			if (pCount < 2 && textLen < 120) {
+			val doc = org.jsoup.Jsoup.parseBodyFragment(html)
+			val textLen = doc.text().trim().length
+			val pCount = doc.select("p").size
+			if (textLen < 600 || pCount < 4) {
 				val chapterUrl = if (publicUrl.startsWith("http")) publicUrl else chapter.url.toAbsoluteUrl("m.qidian.com")
 				val hydrated = qidianWebViewChapterFetcher.fetchHydratedChapterHtml(chapterUrl)
-				if (!hydrated.isNullOrBlank() && hydrated.length > html.length) {
-					html = hydrated
+				if (!hydrated.isNullOrBlank()) {
+					val hydratedTextLen = org.jsoup.Jsoup.parseBodyFragment(hydrated).text().trim().length
+					if (hydratedTextLen > textLen) {
+						html = hydrated
+					}
 				}
 			}
 		}

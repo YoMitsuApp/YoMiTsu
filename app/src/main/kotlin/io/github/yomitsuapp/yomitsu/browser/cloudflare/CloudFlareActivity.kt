@@ -165,7 +165,13 @@ open class CloudFlareActivity : BaseBrowserActivity(), CloudFlareCallback {
 		else -> super.onOptionsItemSelected(item)
 	}
 
+	override fun onPause() {
+		CookieSyncHelper.flushForUrl(viewBinding.webView.url ?: intent?.dataString, cookieJar)
+		super.onPause()
+	}
+
 	override fun finish() {
+		CookieSyncHelper.flushForUrl(viewBinding.webView.url ?: intent?.dataString, cookieJar)
 		setResult(pendingResult)
 		// In auto-resolve mode the originating Fragment / Activity may already be dead, so its
 		// ActivityResultLauncher won't deliver the result. Notify the singleton coordinator instead so
