@@ -418,6 +418,7 @@ class TextReaderActivity : BaseFullscreenActivity<ActivityTextReaderBinding>(), 
 		R.id.action_translation_mode -> {
 			val nextMode = translationService.readerMode.next()
 			translationService.readerMode = nextMode
+			translationService.isReaderTranslateEnabled = nextMode != NovelTranslationMode.ORIGINAL
 			invalidateOptionsMenu()
 			Toast.makeText(
 				this,
@@ -430,6 +431,24 @@ class TextReaderActivity : BaseFullscreenActivity<ActivityTextReaderBinding>(), 
 			if (req != null && raw != null && st != null) {
 				bindChapterWithTranslation(req, raw, st, targetBlock = 0, targetOffset = 0, toEnd = false, mark = activeMark)
 			}
+			true
+		}
+
+		R.id.action_translation_settings -> {
+			io.github.yomitsuapp.yomitsu.onenovel.translation.NovelTranslatorSettingsDialog.show(
+				context = this,
+				scope = lifecycleScope,
+				service = translationService,
+				onApplied = {
+					invalidateOptionsMenu()
+					val req = shown
+					val raw = rawShownChapter
+					val st = currentStyle
+					if (req != null && raw != null && st != null) {
+						bindChapterWithTranslation(req, raw, st, targetBlock = 0, targetOffset = 0, toEnd = false, mark = activeMark)
+					}
+				},
+			)
 			true
 		}
 

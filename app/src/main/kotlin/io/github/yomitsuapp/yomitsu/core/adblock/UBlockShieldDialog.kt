@@ -202,6 +202,50 @@ object UBlockShieldDialog {
 		}
 		card.addView(redirectSwitch)
 
+		val cosmeticSwitch = MaterialSwitch(context).apply {
+			text = "Cosmetic Filtering & Defusers"
+			setTextColor(Color.parseColor("#E5E7EB"))
+			isChecked = UBlockAdBlockEngine.state.value.cosmeticFiltering
+		}
+		card.addView(cosmeticSwitch)
+
+		val thirdPartySwitch = MaterialSwitch(context).apply {
+			text = "Block 3rd-Party Scripts"
+			setTextColor(Color.parseColor("#E5E7EB"))
+			isChecked = UBlockAdBlockEngine.state.value.blockThirdPartyScripts
+		}
+		card.addView(thirdPartySwitch)
+
+		val rulesInfoTv = TextView(context).apply {
+			text = "${UBlockAdBlockEngine.loadedRuleCount.let { "%,d".format(it) }} rules active (EasyList + Privacy + uBlock)"
+			textSize = 10.5f
+			setTextColor(Color.parseColor("#9CA3AF"))
+			setPadding(0, dp(4), 0, dp(4))
+		}
+		card.addView(rulesInfoTv)
+
+		val logBtn = TextView(context).apply {
+			text = "View Blocked Request Log"
+			textSize = 11.5f
+			setTypeface(typeface, Typeface.BOLD)
+			setTextColor(Color.parseColor("#F59E0B"))
+			setPadding(0, dp(4), 0, dp(4))
+			setOnClickListener {
+				val entries = UBlockAdBlockEngine.getRecentBlockedLog()
+				val msg = if (entries.isEmpty()) {
+					"No blocked requests recorded yet on this session."
+				} else {
+					entries.take(25).joinToString("\n\n") { "[${it.reason}] ${it.host}\n${it.url}" }
+				}
+				androidx.appcompat.app.AlertDialog.Builder(context)
+					.setTitle("Blocked Requests (${entries.size})")
+					.setMessage(msg)
+					.setPositiveButton(android.R.string.ok, null)
+					.show()
+			}
+		}
+		card.addView(logBtn)
+
 		val footerRow = LinearLayout(context).apply {
 			orientation = LinearLayout.HORIZONTAL
 			gravity = Gravity.CENTER
@@ -271,6 +315,14 @@ object UBlockShieldDialog {
 		}
 		redirectSwitch.setOnCheckedChangeListener { _, checked ->
 			UBlockAdBlockEngine.setRedirectGuard(checked)
+			onStateChanged()
+		}
+		cosmeticSwitch.setOnCheckedChangeListener { _, checked ->
+			UBlockAdBlockEngine.setCosmeticFiltering(checked)
+			onStateChanged()
+		}
+		thirdPartySwitch.setOnCheckedChangeListener { _, checked ->
+			UBlockAdBlockEngine.setBlockThirdPartyScripts(checked)
 			onStateChanged()
 		}
 		whitelistBtn.setOnClickListener {

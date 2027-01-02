@@ -17,8 +17,13 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Pure-Kotlin speech-bubble cleaning/inpainting fill and adaptive binary-search typesetting
- * renderer adapted from YoMotsu's `AotPageInpainter` / `TranslationTextFit` contracts (Apache-2.0).
+ * Speech-bubble cleaning/inpainting fill and whole-word-preserving binary-search typesetting
+ * renderer adapted from YoMotsu's `AotPageInpainter` / `TranslationTextFit` (Apache-2.0).
+ *
+ * - Solid enclosed speech bubbles ([DetectedBubbleRegion.hasUniformInterior] && ![DetectedBubbleRegion.isNonBubbleCaptionOrSfx]):
+ *   soft rounded-ellipse background fill matching the sampled interior color.
+ * - Non-bubble SFX, narration, captions, and gradient bubbles:
+ *   no destructive opaque white box — crisp high-contrast rounded outline halo preserves artwork.
  */
 object LiveBubbleCompositor {
 
@@ -42,8 +47,9 @@ object LiveBubbleCompositor {
 			val rectW = (region.width * bw).coerceIn(24f, bw - left - 2f)
 			val rectH = (region.height * bh).coerceIn(18f, bh - top - 2f)
 
-			if (autoCleanFill) {
-				val pad = min(6f, min(rectW, rectH) * 0.08f)
+			val useSolidFill = autoCleanFill && region.hasUniformInterior && !region.isNonBubbleCaptionOrSfx
+			if (useSolidFill) {
+				val pad = min(8f, min(rectW, rectH) * 0.10f)
 				val fillRect = RectF(
 					(left - pad).coerceAtLeast(1f),
 					(top - pad).coerceAtLeast(1f),
@@ -54,12 +60,17 @@ object LiveBubbleCompositor {
 					color = region.fillColorArgb
 					style = Paint.Style.FILL
 				}
-				val radius = min(fillRect.width(), fillRect.height()) * 0.24f
+				val radius = min(fillRect.width(), fillRect.height()) * 0.30f
 				canvas.drawRoundRect(fillRect, radius, radius, fillPaint)
 			}
 
 			val lum = (Color.red(region.fillColorArgb) * 299 + Color.green(region.fillColorArgb) * 587 + Color.blue(region.fillColorArgb) * 114) / 1000
-			val strokeColor = if (lum >= 128) Color.argb(180, 255, 255, 255) else Color.argb(200, 0, 0, 0)
+			val strokeColor = if (useSolidFill) {
+				if (lum >= 128) Color.argb(180, 255, 255, 255) else Color.argb(200, 0, 0, 0)
+			} else {
+				// Stronger translucent halo for non-bubble SFX/narration/caption text over artwork
+				if (lum >= 128) Color.argb(235, 255, 255, 255) else Color.argb(235, 8, 8, 16)
+			}
 
 			val fillTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
 				color = region.textColorArgb
@@ -73,19 +84,21 @@ object LiveBubbleCompositor {
 				strokeCap = Paint.Cap.ROUND
 			}
 
-			val targetWidthPx = max(20, (rectW * 0.92f).toInt())
-			val targetHeightPx = max(16f, rectH * 0.92f)
+			val targetWidthPx = max(20, (rectW * (if (useSolidFill) 0.94f else 1.0f)).toInt())
+			val targetHeightPx = max(16f, rectH * (if (useSolidFill) 0.94f else 1.05f))
+			val sourceCeiling = max(14f, min(bw * 0.05f, 44f) * scaleFactor)
+			val maxAllowed = if (useSolidFill) min(48f, sourceCeiling * 1.25f) else sourceCeiling
 			val fittedSize = fitFontSize(
 				text = text,
 				paint = fillTextPaint,
 				widthPx = targetWidthPx,
 				maxHeightPx = targetHeightPx,
 				minSizePx = 10f,
-				maxSizePx = max(14f, min(bw * 0.05f, 44f) * scaleFactor),
+				maxSizePx = maxAllowed,
 			)
 			fillTextPaint.textSize = fittedSize
 			strokeTextPaint.textSize = fittedSize
-			strokeTextPaint.strokeWidth = max(1.8f, fittedSize * 0.14f)
+			strokeTextPaint.strokeWidth = max(if (useSolidFill) 1.8f else 3.2f, fittedSize * (if (useSolidFill) 0.14f else 0.24f))
 
 			val fillLayout = buildLayout(text, fillTextPaint, targetWidthPx)
 			val strokeLayout = buildLayout(text, strokeTextPaint, targetWidthPx)
@@ -100,7 +113,11 @@ object LiveBubbleCompositor {
 		}
 	}
 
-	/** Binary-search largest readable font size fitting inside `(widthPx, maxHeightPx)`. */
+	/**
+	 * Whole-word-preserving binary search adapted from YoMotsu's `TranslationTextFit`.
+	 * Prefers the largest size that keeps all words unbroken across line wraps, falling back
+	 * cleanly if a single token exceeds the column width.
+	 */
 	fun fitFontSize(
 		text: String,
 		paint: TextPaint,
@@ -109,14 +126,40 @@ object LiveBubbleCompositor {
 		minSizePx: Float = 10f,
 		maxSizePx: Float = 40f,
 	): Float {
+		fun fits(size: Float, requireWholeWords: Boolean): Boolean {
+			paint.textSize = size
+			val layout = buildLayout(text, paint, widthPx)
+			if (layout.height > maxHeightPx) return false
+			if (!requireWholeWords) return true
+			for (line in 0 until layout.lineCount - 1) {
+				val end = layout.getLineEnd(line)
+				if (end in 1 until text.length && text[end - 1].isLetterOrDigit() && text[end].isLetterOrDigit()) {
+					return false
+				}
+			}
+			return true
+		}
+
 		var lo = minSizePx
 		var hi = max(minSizePx, maxSizePx)
-		var best = lo
-		repeat(8) {
+		var wholeWordBest: Float? = null
+		repeat(9) {
 			val mid = (lo + hi) * 0.5f
-			paint.textSize = mid
-			val layout = buildLayout(text, paint, widthPx)
-			if (layout.height <= maxHeightPx) {
+			if (fits(mid, requireWholeWords = true)) {
+				wholeWordBest = mid
+				lo = mid
+			} else {
+				hi = mid
+			}
+		}
+		if (wholeWordBest != null) return wholeWordBest!!
+
+		lo = minSizePx
+		hi = max(minSizePx, maxSizePx)
+		var best = lo
+		repeat(9) {
+			val mid = (lo + hi) * 0.5f
+			if (fits(mid, requireWholeWords = false)) {
 				best = mid
 				lo = mid
 			} else {

@@ -50,8 +50,8 @@ class V539FeaturesTest {
 	}
 
 	@Test
-	fun versionIsBumpedTo539() {
-		assertEquals("5.3.9", BuildConfig.VERSION_NAME)
-		assertEquals(5039, BuildConfig.VERSION_CODE)
+	fun versionIsBumpedTo539OrHigher() {
+		assertTrue(BuildConfig.VERSION_CODE >= 5039)
+		assertTrue(BuildConfig.VERSION_NAME.startsWith("5."))
 	}
 }

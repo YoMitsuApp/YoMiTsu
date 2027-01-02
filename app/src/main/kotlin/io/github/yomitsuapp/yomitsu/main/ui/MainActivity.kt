@@ -208,6 +208,7 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 	@Inject
 	lateinit var customWebsiteManager: io.github.yomitsuapp.yomitsu.customsource.CustomWebsiteManager
 
+	private var pendingAppIconSplash: Boolean = false
 	private var pendingStartupAnim: StartupAnimationEntry? = null
 	private var pendingUpdateModal: AppVersion? = null
 	private val mainPanelReadinessGate = MainPanelReadinessGate()
@@ -256,11 +257,11 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 	override fun onCreate(savedInstanceState: Bundle?) {
 		val splashScreen = installSplashScreen()
 		splashScreen.setKeepOnScreenCondition {
-			pendingStartupAnim != null && !isFirstSplashFrameDrawn
+			(pendingAppIconSplash || pendingStartupAnim != null) && !isFirstSplashFrameDrawn
 		}
 		splashScreen.setOnExitAnimationListener { splashViewProvider ->
-			// Exit OS splash immediately so our pure-Kotlin StartupAnimationOverlay plays cleanly
-			// and guard against ViewImpl31.getIconView() NPE on recreated/warm launches.
+			// Exit OS splash immediately so our decoupled overlays (App Icon / 3D Cyber-Cat) run independently.
+			runCatching { splashViewProvider.iconView.alpha = 0f }
 			runCatching { splashViewProvider.remove() }
 		}
 		super.onCreate(savedInstanceState)
@@ -405,29 +406,28 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 			}
 		}
 
-		// Re-enable non-blocking, tap-to-skip startup animation; then one-time onboarding; then auto-update modal
+		// Decoupled cold-start splashes: (1) App Icon Splash (enable_app_icon_splash), (2) 3D Cyber-Cat Splash (enable_cyber_cat_splash)
+		pendingAppIconSplash = savedInstanceState == null && startupAnimationPrefs.shouldShowAppIconSplash(isFreshCreate = true)
 		pendingStartupAnim = if (savedInstanceState == null) {
 			startupAnimationPrefs.resolveForLaunch(
 				isFreshCreate = true,
 				pairedIconAnimationId = appIconManager.activeIcon.value.id,
 			)?.also { active ->
-				// Decode only the active first frame synchronously so Android's system splash hands off
-				// to a painted 3D cyber-cat at 0ms with zero empty dark-backdrop gap.
 				io.github.yomitsuapp.yomitsu.core.startup.SplashBitmapCache.preloadSync(this, active)
 			}
 		} else null
-		if (pendingStartupAnim != null) {
+		if (pendingAppIconSplash || pendingStartupAnim != null) {
 			mainPanelReadinessGate.onSplashShown()
 		} else {
 			mainPanelReadinessGate.onSplashCompletelyDismissed()
 		}
 		renderMainOverlays()
-		if (pendingStartupAnim != null) {
-			window.decorView.postDelayed({ isFirstSplashFrameDrawn = true }, 1200L)
+		if (pendingAppIconSplash || pendingStartupAnim != null) {
+			window.decorView.postDelayed({ isFirstSplashFrameDrawn = true }, 600L)
 		}
 		// Defer non-critical cold-start network work after first rendered frame via Choreographer
 		android.view.Choreographer.getInstance().postFrameCallback {
-			if (pendingStartupAnim == null) {
+			if (!pendingAppIconSplash && pendingStartupAnim == null) {
 				isFirstSplashFrameDrawn = true
 			}
 			lifecycleScope.launch {
@@ -664,10 +664,11 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 
 	private fun renderMainOverlays() {
 		val host = viewBinding.overlayHostCompose ?: return
-		val anim = pendingStartupAnim
-		val showGlobalOnboarding = anim == null && !onboardingManager.globalCompleted.value
-		val update = if (anim == null && !showGlobalOnboarding) pendingUpdateModal else null
-		if (anim == null && !showGlobalOnboarding && update == null) {
+		val showIconSplash = pendingAppIconSplash
+		val anim = if (!showIconSplash) pendingStartupAnim else null
+		val showGlobalOnboarding = !showIconSplash && anim == null && !onboardingManager.globalCompleted.value
+		val update = if (!showIconSplash && anim == null && !showGlobalOnboarding) pendingUpdateModal else null
+		if (!showIconSplash && anim == null && !showGlobalOnboarding && update == null) {
 			host.visibility = View.GONE
 			host.setContent {}
 			return
@@ -676,6 +677,20 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 		host.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
 		host.setContent {
 			when {
+				showIconSplash -> io.github.yomitsuapp.yomitsu.core.startup.AppIconSplashOverlay(
+					icon = appIconManager.activeIcon.value,
+					reduceMotion = startupAnimationPrefs.config.value.reduceMotion,
+					onFirstFrameDrawn = { isFirstSplashFrameDrawn = true },
+					onFinished = {
+						isFirstSplashFrameDrawn = true
+						pendingAppIconSplash = false
+						renderMainOverlays()
+						if (pendingStartupAnim == null) {
+							mainPanelReadinessGate.onSplashCompletelyDismissed()
+							scheduleNotificationPromptIfReady()
+						}
+					},
+				)
 				anim != null -> StartupAnimationOverlay(
 					animation = anim,
 					config = startupAnimationPrefs.config.value,

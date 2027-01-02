@@ -6,8 +6,8 @@ options:
   createIntermediateGroups: true
 settings:
   base:
-    MARKETING_VERSION: "5.3.9"
-    CURRENT_PROJECT_VERSION: "5039"
+    MARKETING_VERSION: "5.4.0"
+    CURRENT_PROJECT_VERSION: "5040"
     SWIFT_VERSION: "5.9"
     TARGETED_DEVICE_FAMILY: "1,2"
     ENABLE_BITCODE: "NO"

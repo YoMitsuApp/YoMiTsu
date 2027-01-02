@@ -267,7 +267,7 @@ class ReleaseAlertWorker @AssistedInject constructor(
 				false,
 			)
 			val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-				.setSmallIcon(R.drawable.ic_stat_yomitsu)
+				.setSmallIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.smallIconRes(context))
 				.setLargeIcon(largeIcon ?: io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.largeIcon(context))
 				.setContentTitle(title)
 				.setContentText(body)

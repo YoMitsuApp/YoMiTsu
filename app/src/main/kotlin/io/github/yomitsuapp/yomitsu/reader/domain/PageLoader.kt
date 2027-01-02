@@ -521,7 +521,12 @@ class PageLoader @Inject constructor(
 				if (pageUrl.contains("ym_ocr_ch=") && !manhuarmBubbleCompositor.isComposited(cachedFile)) {
 					manhuarmBubbleCompositor.compositeIfNeeded(page, pageUrl, cachedFile, okHttp)
 				}
-				liveBubbleTranslatorManager.compositeIfNeeded(page, cachedFile, okHttp, page.source.name)
+				// Never block initial comic page display on OCR/translation — run strictly in background if user enabled it.
+				if (liveBubbleTranslatorManager.isEnabled()) {
+					loaderScope.launch {
+						liveBubbleTranslatorManager.compositeIfNeeded(page, cachedFile, okHttp, page.source.name)
+					}
+				}
 				return decodeIfAvif(cachedFile.toUri())
 			}
 		}
@@ -556,7 +561,11 @@ class PageLoader @Inject constructor(
 				}
 				parallelOverlay?.await()
 				manhuarmBubbleCompositor.compositeIfNeeded(page, pageUrl, file, okHttp)
-				liveBubbleTranslatorManager.compositeIfNeeded(page, file, okHttp, page.source.name)
+				if (liveBubbleTranslatorManager.isEnabled()) {
+					loaderScope.launch {
+						liveBubbleTranslatorManager.compositeIfNeeded(page, file, okHttp, page.source.name)
+					}
+				}
 				decodeIfAvif(file.toUri())
 			}
 		}

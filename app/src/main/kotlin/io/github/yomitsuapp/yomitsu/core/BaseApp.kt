@@ -135,7 +135,7 @@ open class BaseApp : Application(), Configuration.Provider {
 			ACRA.errorReporter.putCustomData("isMiui", RomCompat.isMiui.getOrNull().toString())
 		}
 		processLifecycleScope.launch(Dispatchers.Default) {
-			if (startupAnimationPrefs.config.value.splashEnabled) {
+			if (startupAnimationPrefs.config.value.cyberCatSplashEnabled) {
 				val entry = StartupAnimationCatalog.resolvePlayable(
 					this@BaseApp,
 					startupAnimationPrefs.config.value.selectedAnimationId,

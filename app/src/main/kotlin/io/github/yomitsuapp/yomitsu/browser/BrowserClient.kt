@@ -58,6 +58,10 @@ open class BrowserClient(
 		if (url != null) {
 			UBlockAdBlockEngine.resetCountForPage(url)
 			view?.post { onBlockedCountUpdated?.invoke(0, url) }
+			val defuser = UBlockAdBlockEngine.buildEarlyDefuserScript()
+			if (defuser.isNotEmpty() && !UBlockAdBlockEngine.isSiteWhitelisted(url)) {
+				runCatching { view?.evaluateJavascript(defuser, null) }
+			}
 		}
 		callback.onLoadingStateChanged(isLoading = true)
 	}

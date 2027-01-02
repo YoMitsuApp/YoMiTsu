@@ -122,7 +122,7 @@ class AppearanceSettingsFragment :
         findPreference<Preference>(AppSettings.KEY_STARTUP_ANIM_STUDIO)?.let { pref ->
             val cfg = startupAnimationPrefs.config.value
             val anim = StartupAnimationCatalog.findById(cfg.selectedAnimationId)
-            pref.summary = if (cfg.splashEnabled) "${anim.title} • ${cfg.durationSeconds}s" else "Disabled"
+            pref.summary = if (cfg.cyberCatSplashEnabled) "${anim.title} • ${cfg.durationSeconds}s" else "Disabled"
         }
         findPreference<Preference>("brand_customizer_studio")?.let { pref ->
             pref.summary = "Portal: ${brandThemeManager.portalShape.value.label} • Custom logo colors"
@@ -174,7 +174,7 @@ class AppearanceSettingsFragment :
         findPreference<Preference>(AppSettings.KEY_STARTUP_ANIM_STUDIO)?.let { pref ->
             val cfg = startupAnimationPrefs.config.value
             val anim = StartupAnimationCatalog.findById(cfg.selectedAnimationId)
-            pref.summary = if (cfg.splashEnabled) "${anim.title} • ${cfg.durationSeconds}s" else "Disabled"
+            pref.summary = if (cfg.cyberCatSplashEnabled) "${anim.title} • ${cfg.durationSeconds}s" else "Disabled"
         }
         findPreference<Preference>("brand_customizer_studio")?.let { pref ->
             pref.summary = "Portal: ${brandThemeManager.portalShape.value.label} • Custom logo colors"
@@ -205,7 +205,7 @@ class AppearanceSettingsFragment :
         findPreference<Preference>(AppSettings.KEY_STARTUP_ANIM_STUDIO)?.let { pref ->
             val cfg = startupAnimationPrefs.config.value
             val anim = StartupAnimationCatalog.findById(cfg.selectedAnimationId)
-            pref.summary = if (cfg.splashEnabled) "${anim.title} • ${cfg.durationSeconds}s" else "Disabled"
+            pref.summary = if (cfg.cyberCatSplashEnabled) "${anim.title} • ${cfg.durationSeconds}s" else "Disabled"
         }
         findPreference<Preference>("brand_customizer_studio")?.summary =
             "Portal: ${brandThemeManager.portalShape.value.label} • Custom logo colors"

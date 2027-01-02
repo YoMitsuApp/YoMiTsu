@@ -107,6 +107,8 @@ data class DetectedBubbleRegion(
 	val fillColorArgb: Int = 0xFFFFFFFF.toInt(),
 	val textColorArgb: Int = 0xFF101018.toInt(),
 	val isVertical: Boolean = false,
+	val hasUniformInterior: Boolean = true,
+	val isNonBubbleCaptionOrSfx: Boolean = false,
 )
 
 enum class BubbleSourceLanguage(
@@ -211,7 +213,8 @@ class LiveBubblePrefs @Inject constructor(
 	}
 
 	private fun loadSettings(): LiveBubbleSettings = LiveBubbleSettings(
-		enabled = prefs.getBoolean(KEY_ENABLED, false),
+		// Always start OFF on cold launch so comic chapters open instantly without stalling on OCR.
+		enabled = false,
 		sourceLangCode = prefs.getString(KEY_SOURCE_LANG, BubbleSourceLanguage.AUTO.code)
 			?: BubbleSourceLanguage.AUTO.code,
 		targetLangCode = prefs.getString(KEY_TARGET_LANG, BubbleTargetLanguage.ENGLISH.code)

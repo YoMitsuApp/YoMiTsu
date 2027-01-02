@@ -75,9 +75,10 @@ class TrackerNotificationHelper @Inject constructor(
 						.data(manga.coverUrl)
 						.mangaSourceExtra(manga.source)
 						.build(),
-				).toBitmapOrNull(),
+				).toBitmapOrNull()
+					?: io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.largeIcon(applicationContext),
 			)
-			setSmallIcon(R.drawable.ic_stat_yomitsu)
+			setSmallIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.smallIconRes(applicationContext))
 			setGroup(GROUP_NEW_CHAPTERS)
 			val style = NotificationCompat.InboxStyle(this)
 			for (chapter in newChapters) {
@@ -119,7 +120,8 @@ class TrackerNotificationHelper @Inject constructor(
 			)
 			setContentTitle(title)
 			setContentText(notifications.joinToString { it.manga.title })
-			setSmallIcon(R.drawable.ic_stat_yomitsu)
+			setSmallIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.smallIconRes(applicationContext))
+			setLargeIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.largeIcon(applicationContext))
 			val style = NotificationCompat.InboxStyle(this)
 			for (item in notifications) {
 				style.addLine(
@@ -178,7 +180,8 @@ class TrackerNotificationHelper @Inject constructor(
 				),
 			)
 			setNumber(manga.size)
-			setSmallIcon(R.drawable.ic_stat_yomitsu)
+			setSmallIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.smallIconRes(applicationContext))
+			setLargeIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.largeIcon(applicationContext))
 			val style = NotificationCompat.InboxStyle(this)
 			for (item in manga.take(STALE_INBOX_LINES)) {
 				style.addLine(

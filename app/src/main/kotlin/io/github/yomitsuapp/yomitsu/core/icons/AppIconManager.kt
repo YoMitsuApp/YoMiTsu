@@ -68,6 +68,7 @@ class AppIconManager @Inject constructor(
 			}
 			_activeIcon.value = entry
 			_recentIds.value = recents
+			io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.invalidateCacheAndNotify()
 			true
 		}.getOrDefault(false)
 	}

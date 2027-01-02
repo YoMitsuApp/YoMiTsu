@@ -215,7 +215,7 @@ class CaptchaHandler @Inject constructor(
 				.setPriority(NotificationCompat.PRIORITY_LOW)
 				.setDefaults(0)
 				.setOnlyAlertOnce(true)
-				.setSmallIcon(R.drawable.ic_stat_yomitsu)
+				.setSmallIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.smallIconRes(context))
 				.setLargeIcon(YoMiTsuNotificationIcon.largeIcon(context))
 				.setGroup(GROUP_CAPTCHA)
 				.setContentIntent(
@@ -254,7 +254,7 @@ class CaptchaHandler @Inject constructor(
 			.setContentTitle(context.getString(R.string.captcha_required))
 			.setPriority(NotificationCompat.PRIORITY_LOW)
 			.setDefaults(0)
-			.setSmallIcon(R.drawable.ic_stat_yomitsu)
+			.setSmallIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.smallIconRes(context))
 			.setGroup(GROUP_CAPTCHA)
 			.setOnlyAlertOnce(true)
 			.setAutoCancel(true)

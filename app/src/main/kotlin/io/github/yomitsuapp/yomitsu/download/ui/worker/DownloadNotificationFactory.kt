@@ -128,10 +128,13 @@ class DownloadNotificationFactory @AssistedInject constructor(
 			builder.setContentText(context.getString(R.string.manga_downloading_))
 		}
 		builder.setProgress(1, 0, true)
-		builder.setSmallIcon(R.drawable.ic_stat_yomitsu)
+		builder.setSmallIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.smallIconRes(context))
 		builder.setContentIntent(queueIntent)
 		builder.setStyle(null)
-		builder.setLargeIcon(if (state != null) getCover(state.manga)?.toBitmap() else null)
+		builder.setLargeIcon(
+			(if (state != null) getCover(state.manga)?.toBitmap() else null)
+				?: io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.largeIcon(context),
+		)
 		builder.clearActions()
 		builder.setSubText(null)
 		builder.setShowWhen(false)
@@ -149,7 +152,7 @@ class DownloadNotificationFactory @AssistedInject constructor(
 				builder.setContentText(context.getString(R.string.download_complete))
 				builder.setContentIntent(createMangaIntent(context, state.localManga.manga))
 				builder.setAutoCancel(true)
-				builder.setSmallIcon(R.drawable.ic_stat_yomitsu)
+				builder.setSmallIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.smallIconRes(context))
 				builder.setCategory(null)
 				builder.setStyle(null)
 				builder.setOngoing(false)
@@ -163,7 +166,7 @@ class DownloadNotificationFactory @AssistedInject constructor(
 				builder.setCategory(NotificationCompat.CATEGORY_PROGRESS)
 				builder.setStyle(null)
 				builder.setOngoing(true)
-				builder.setSmallIcon(R.drawable.ic_stat_yomitsu)
+				builder.setSmallIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.smallIconRes(context))
 				builder.addAction(actionCancel)
 			}
 
@@ -188,7 +191,7 @@ class DownloadNotificationFactory @AssistedInject constructor(
 				builder.setCategory(NotificationCompat.CATEGORY_PROGRESS)
 				builder.setStyle(null)
 				builder.setOngoing(true)
-				builder.setSmallIcon(R.drawable.ic_stat_yomitsu)
+				builder.setSmallIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.smallIconRes(context))
 				builder.addAction(actionCancel)
 				if (state.errorMessage != null) {
 					builder.addAction(actionRetry)
@@ -200,7 +203,7 @@ class DownloadNotificationFactory @AssistedInject constructor(
 
 			state.error != null -> { // error, final state
 				builder.setProgress(0, 0, false)
-				builder.setSmallIcon(R.drawable.ic_stat_yomitsu)
+				builder.setSmallIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.smallIconRes(context))
 				builder.setSubText(context.getString(R.string.error))
 				builder.setContentText(state.errorMessage)
 				builder.setAutoCancel(true)

@@ -398,6 +398,10 @@ class ReaderActivity :
                 },
             ),
         )
+        // Ensure Live Bubble Translate starts OFF on every fresh chapter open (zero auto-OCR black screen).
+        if (savedInstanceState == null) {
+            liveBubblePrefs.setEnabled(false)
+        }
         attachLiveBubbleHudOverlay()
 
         observeWindowLayout()
@@ -1047,6 +1051,11 @@ class ReaderActivity :
                     io.github.yomitsuapp.yomitsu.reader.translate.LiveBubbleHudOverlay(
                         cfg = cfg,
                         isTranslating = translating,
+                        onToggleOff = {
+                            liveBubblePrefs.setEnabled(false)
+                            liveBubbleTranslatorManager.clearCompositedCache()
+                            runCatching { viewModel.reload() }
+                        },
                         onOpenSettings = {
                             val active = viewModel.getMangaOrNull()
                             io.github.yomitsuapp.yomitsu.reader.translate.LiveBubbleTranslateDialog.show(

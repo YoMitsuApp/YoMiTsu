@@ -62,10 +62,14 @@ class AutoTranslateBannerController(
 			val enabled = !translationService.isAlwaysTranslateSource(currentSourceKey)
 			translationService.setAlwaysTranslateSource(currentSourceKey, enabled)
 			updateAlwaysChip(enabled)
-			if (enabled && !isTranslatedState) {
-				isTranslatedState = true
-				updateButtonLabels()
-				onTranslateRequested(currentSourceKey, currentDetectedLang, translationService.preferredLanguage.code)
+			if (enabled) {
+				// Collapse banner immediately once enabled so it never interrupts browsing again.
+				root.isVisible = false
+				if (!isTranslatedState) {
+					isTranslatedState = true
+					updateButtonLabels()
+					onTranslateRequested(currentSourceKey, currentDetectedLang, translationService.preferredLanguage.code)
+				}
 			}
 		}
 		dismissButton.setOnClickListener {
@@ -82,7 +86,7 @@ class AutoTranslateBannerController(
 		sourceKey: String,
 		sourceLocale: String?,
 		sampleText: String? = null,
-		forceKeepVisibleWhenTranslated: Boolean = true,
+		forceKeepVisibleWhenTranslated: Boolean = false,
 	) {
 		val targetCode = translationService.preferredLanguage.code
 		val detected = ZeroConfigTranslator.needsTranslationBanner(sourceLocale, targetCode, sampleText)
@@ -94,12 +98,16 @@ class AutoTranslateBannerController(
 		currentDetectedLang = detected
 
 		val alwaysOn = translationService.isAlwaysTranslateSource(sourceKey)
-		if (alwaysOn && !isTranslatedState) {
+		if (alwaysOn) {
+			// Once user enables auto-translate, hide/collapse the banner permanently and translate silently.
+			val shouldTrigger = !isTranslatedState
 			isTranslatedState = true
 			updateButtonLabels()
 			updateAlwaysChip(true)
 			root.isVisible = forceKeepVisibleWhenTranslated
-			onTranslateRequested(sourceKey, detected, targetCode)
+			if (shouldTrigger) {
+				onTranslateRequested(sourceKey, detected, targetCode)
+			}
 			return
 		}
 

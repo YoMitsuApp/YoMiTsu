@@ -93,7 +93,8 @@ class AutoFixService : CoroutineIntentService() {
 			.setSilent(true)
 			.setOngoing(true)
 			.setProgress(0, 0, true)
-			.setSmallIcon(R.drawable.ic_stat_yomitsu)
+			.setSmallIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.smallIconRes(this))
+			.setLargeIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.largeIcon(this))
 			.setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
 			.setCategory(NotificationCompat.CATEGORY_PROGRESS)
 			.addAction(
@@ -124,7 +125,8 @@ class AutoFixService : CoroutineIntentService() {
 							.data(replacement.coverUrl)
 							.mangaSourceExtra(replacement.source)
 							.build(),
-					).toBitmapOrNull(),
+					).toBitmapOrNull()
+						?: io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.largeIcon(this),
 				)
 				notification.setSubText(replacement.title)
 				val intent = AppRouter.detailsIntent(this, replacement)
@@ -154,12 +156,13 @@ class AutoFixService : CoroutineIntentService() {
 							replacement.source.getTitle(this),
 						),
 					)
-					.setSmallIcon(R.drawable.ic_stat_yomitsu)
+					.setSmallIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.smallIconRes(this))
 			} else {
 				notification
 					.setContentTitle(getString(R.string.fixing_manga))
 					.setContentText(getString(R.string.no_fix_required, seed.title))
-					.setSmallIcon(R.drawable.ic_stat_yomitsu)
+					.setSmallIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.smallIconRes(this))
+					.setLargeIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.largeIcon(this))
 			}
 		}.onFailure { error ->
 			notification
@@ -170,7 +173,7 @@ class AutoFixService : CoroutineIntentService() {
 					} else {
 						error.getDisplayMessage(resources)
 					},
-				).setSmallIcon(R.drawable.ic_stat_yomitsu)
+				).setSmallIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.smallIconRes(this))
 			ErrorReporterReceiver.getNotificationAction(
 				context = this,
 				e = error,

@@ -61,7 +61,8 @@ abstract class BaseBackupRestoreService : CoroutineIntentService() {
 						.setSubText(null)
 
 				}
-				notification.setSmallIcon(R.drawable.ic_stat_yomitsu)
+				notification.setSmallIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.smallIconRes(applicationContext))
+				notification.setLargeIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.largeIcon(applicationContext))
 			}
 
 			result.isAllFailed || !isRestoreService -> {
@@ -72,7 +73,8 @@ abstract class BaseBackupRestoreService : CoroutineIntentService() {
 				notification
 					.setContentText(if (isRestoreService) getString(R.string.data_not_restored_text) else message)
 					.setBigText(title, message)
-					.setSmallIcon(R.drawable.ic_stat_yomitsu)
+					.setSmallIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.smallIconRes(applicationContext))
+					.setLargeIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.largeIcon(applicationContext))
 				result.failures.firstNotNullOfOrNull { error ->
 					ErrorReporterReceiver.getNotificationAction(applicationContext, error, startId, notificationTag)
 				}?.let { action ->
@@ -84,7 +86,8 @@ abstract class BaseBackupRestoreService : CoroutineIntentService() {
 				notification
 					.setContentTitle(getString(R.string.restoring_backup))
 					.setContentText(getString(R.string.data_restored_with_errors))
-					.setSmallIcon(R.drawable.ic_stat_yomitsu)
+					.setSmallIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.smallIconRes(applicationContext))
+					.setLargeIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.largeIcon(applicationContext))
 			}
 		}
 		notification.setContentIntent(

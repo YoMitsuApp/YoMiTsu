@@ -162,8 +162,8 @@ private fun AppIconPickerScreen(
 			item(span = { GridItemSpan(3) }) {
 				ActiveIconPreviewCard(
 					entry = activeIcon,
-					pairWithAnimation = animConfig.splashEnabled,
-					onTogglePair = { startupAnimationPrefs.setSplashEnabled(it) },
+					appIconSplashEnabled = animConfig.appIconSplashEnabled,
+					onToggleAppIconSplash = { startupAnimationPrefs.setAppIconSplashEnabled(it) },
 				)
 			}
 
@@ -261,12 +261,9 @@ private fun AppIconPickerScreen(
 @Composable
 private fun ActiveIconPreviewCard(
 	entry: AppIconEntry,
-	pairWithAnimation: Boolean,
-	onTogglePair: (Boolean) -> Unit,
+	appIconSplashEnabled: Boolean,
+	onToggleAppIconSplash: (Boolean) -> Unit,
 ) {
-	val pairedAnim = remember(entry.pairedAnimationId) {
-		StartupAnimationCatalog.findById(entry.pairedAnimationId)
-	}
 	Column(
 		modifier = Modifier
 			.fillMaxWidth()
@@ -332,22 +329,22 @@ private fun ActiveIconPreviewCard(
 		) {
 			Column(modifier = Modifier.weight(1f)) {
 				Text(
-					text = "Enable Cyber-Cat Splash Screen",
+					text = "Enable App Icon Splash",
 					color = Color.White,
 					fontSize = 13.sp,
 					fontWeight = FontWeight.Medium,
 				)
 				Text(
-					text = "Default: \"${pairedAnim.title}\" • Configure 10 presets in Splash Screen Studio",
+					text = "Show centered active icon on cold start (independent of 3D Splash)",
 					color = NekoTextMuted,
 					fontSize = 11.sp,
-					maxLines = 1,
+					maxLines = 2,
 					overflow = TextOverflow.Ellipsis,
 				)
 			}
 			Switch(
-				checked = pairWithAnimation,
-				onCheckedChange = onTogglePair,
+				checked = appIconSplashEnabled,
+				onCheckedChange = onToggleAppIconSplash,
 				colors = SwitchDefaults.colors(
 					checkedThumbColor = Color.White,
 					checkedTrackColor = NekoPurple,

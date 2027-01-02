@@ -193,6 +193,45 @@ object ReleaseNotesHelper {
 
 	val bundledReleases: List<ReleaseNotesEntry> = listOf(
 		ReleaseNotesEntry(
+			version = "v5.4.0",
+			tagName = "v5.4.0",
+			codename = "uBlock Origin Engine, Decoupled Splash & Dynamic Icons, Instant Comic Reader & 18 Chinese Novel Sources",
+			publishedDate = "2027-01-02",
+			htmlUrl = "${REPO_RELEASE_BASE}v5.4.0",
+			iconRes = R.drawable.ic_emblem_main,
+			sections = listOf(
+				ReleaseSection(
+					title = "New Features",
+					kind = ReleaseSectionKind.NEW_FEATURES,
+					items = listOf(
+						"Upgraded Ad Blocker to full uBlock Origin strength: 107,146 compiled EasyList, EasyPrivacy, Peter Lowe & uBlock domains + 2,000 exceptions + 2,000 path rules + 1,500 cosmetic selectors in assets/ublock_lists.txt.gz (862 KB), loaded off-main-thread with VAST/VMAP/IMA blocking, tracking-param stripping, early defusers, cosmetic CSS, Element Zapper, 3rd-party script toggle & blocked log.",
+						"Added 18 new charset-aware (UTF-8 / GB18030 / GBK / GB2312) Chinese & Traditional novel parsers in yomitsu-parsers: 17K, JJWXC, UUReadTW, 85Novel, UUKanshu.cc, 1QXS, CZBooks, TTKS, Shuqi, XiaoshuoTW, ReadNovel, XSW.tw, SJKS88, Kadxyiliao, FanqieNovel, XSZJ, Zongheng & TWKan.",
+						"Added full Novel Chapter Translator (NovelTranslatorSettingsDialog) with Free Google clients5 batching (default < 1s), Gemini, DeepSeek, ChatGPT/OpenAI, Groq, Custom OpenAI-compatible endpoints, cultivation/xianxia glossary prompting, bilingual mode, and downloadable/removable ML Kit offline packs.",
+						"Expanded Qidian full catalog filters (17 genres, rankings, free books, word-count buckets, ongoing/finished) and collapsed Auto-Translate banner automatically once enabled.",
+					),
+				),
+				ReleaseSection(
+					title = "Bug Fixes",
+					kind = ReleaseSectionKind.BUG_FIXES,
+					items = listOf(
+						"Fixed Comic Reader black-screen stall: Live Bubble Translate now starts OFF on every chapter open, PageLoader returns decoded images immediately without blocking on OCR, top HUD pill sits cleanly below Chapter subtitle with an explicit OFF toggle, and yomotsu's vertical tiling, multi-lobe clustering, clients5 batching, whole-word font fit & SFX halo guard were ported.",
+						"Decoupled enable_app_icon_splash and enable_cyber_cat_splash independently, swapped themes_splash.xml to a transparent OS icon so disabling App Icon Splash skips the centered launch icon completely, fixed durationSeconds saving (1..10s) & slider steps, and updated preset header dynamically to 21 presets.",
+						"Updated YoMiTsuNotificationIcon and all 17 notification builders to dynamically sync the active launcher icon (rounded full-color largeIcon + 7 monochrome cat silhouette vectors) and refresh live media notifications on icon change.",
+						"Deferred OkHttpClient/SSLContext initialization inside ScrobblingModule.provideKitsuRepository() off the main thread to eliminate StrictMode startup lag.",
+					),
+				),
+				ReleaseSection(
+					title = "Security & Performance",
+					kind = ReleaseSectionKind.SECURITY_PERF,
+					items = listOf(
+						"Fixed yomitsu-parsers Sync Upstream Parsers workflow to prune stale moved duplicate @MangaSourceParser files (Rawkuma, Komiku, Luvyaar) before syncing upstream.",
+						"Resolved both high Dependabot alerts (#31, #32) by overriding ws to 8.23.4 in web/package.json (0 npm audit vulnerabilities).",
+						"Fixed single-quote versionName regex in auto-sync-metadata.yml, removed release-note posting from DISCORD_COMMITS_WEBHOOK (#commit), and rewrote new-commit-discord.yml for compact multi-commit push summaries.",
+					),
+				),
+			),
+		),
+		ReleaseNotesEntry(
 			version = "v5.3.9",
 			tagName = "v5.3.9",
 			codename = "uBlock Shield, ML Kit Multi-Script OCR, Mythical Beast Portals & Turbo Splash",

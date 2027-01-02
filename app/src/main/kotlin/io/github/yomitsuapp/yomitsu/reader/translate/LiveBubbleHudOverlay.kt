@@ -1,3 +1,7 @@
+/*
+ * Adapted in part from https://github.com/kiritsuguxs/yomotsu (Apache License 2.0).
+ * See NOTICE in the repository root for attribution details.
+ */
 package io.github.yomitsuapp.yomitsu.reader.translate
 
 import androidx.compose.foundation.BorderStroke
@@ -10,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,78 +31,96 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Floating top pill bar + active OCR processing spinner matching the v5.3.9 Live Bubble Translate
- * reference (`🌐 Japanese → English ▾  •  ● Auto OCR Active  ⚙`).
+ * Floating top pill HUD positioned cleanly below the Reader toolbar & chapter subtitle
+ * (`statusBarsPadding() + 76.dp`), with explicit **ON/OFF** toggle and settings trigger.
  */
 @Composable
 fun LiveBubbleHudOverlay(
 	cfg: LiveBubbleSettings,
 	isTranslating: Boolean,
+	onToggleOff: () -> Unit = {},
 	onOpenSettings: () -> Unit,
 ) {
-	Box(modifier = Modifier.fillMaxSize()) {
+	Box(
+		modifier = Modifier
+			.fillMaxSize()
+			.statusBarsPadding(),
+	) {
 		Surface(
 			shape = RoundedCornerShape(999.dp),
-			color = Color(0xE8161523),
-			border = BorderStroke(1.dp, Color(0x558B5CF6)),
+			color = Color(0xEE161523),
+			border = BorderStroke(1.dp, Color(0x668B5CF6)),
 			shadowElevation = 10.dp,
 			modifier = Modifier
 				.align(Alignment.TopCenter)
-				.padding(top = 64.dp, start = 16.dp, end = 16.dp)
+				.padding(top = 74.dp, start = 16.dp, end = 16.dp)
 				.clickable(onClick = onOpenSettings),
 		) {
 			Row(
-				modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+				modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
 				verticalAlignment = Alignment.CenterVertically,
 				horizontalArrangement = Arrangement.spacedBy(8.dp),
 			) {
-				Text("🌐", fontSize = 13.sp)
+				Text("🌐", fontSize = 12.sp)
 				Text(
-					text = "${cfg.sourceLanguage.displayName.substringBefore(' ')} → ${cfg.targetLanguage.displayName.substringBefore(' ')} ▾",
+					text = "${cfg.sourceLanguage.displayName.substringBefore(' ')} → ${cfg.targetLanguage.displayName.substringBefore(' ')}",
 					color = Color.White,
-					fontSize = 12.sp,
+					fontSize = 11.5.sp,
 					fontWeight = FontWeight.SemiBold,
 				)
 				Box(
 					modifier = Modifier
-						.size(8.dp)
+						.size(7.dp)
 						.clip(CircleShape)
 						.background(if (isTranslating) Color(0xFF38BDF8) else Color(0xFF2ECC71)),
 				)
 				Text(
-					text = if (isTranslating) "Translating..." else "Auto OCR Active",
+					text = if (isTranslating) "Translating…" else "Active",
 					color = if (isTranslating) Color(0xFF7DD3FC) else Color(0xFF86EFAC),
-					fontSize = 11.5.sp,
+					fontSize = 11.sp,
 					fontWeight = FontWeight.Medium,
 				)
-				Text("⚙", color = Color(0xFFC4B5FD), fontSize = 13.sp)
+				Surface(
+					shape = RoundedCornerShape(999.dp),
+					color = Color(0x44EF4444),
+					modifier = Modifier.clickable(onClick = onToggleOff),
+				) {
+					Text(
+						text = "OFF",
+						color = Color(0xFFFCA5A5),
+						fontSize = 10.sp,
+						fontWeight = FontWeight.Bold,
+						modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+					)
+				}
+				Text("⚙", color = Color(0xFFC4B5FD), fontSize = 12.5.sp)
 			}
 		}
 
 		if (isTranslating) {
 			Surface(
-				shape = RoundedCornerShape(14.dp),
-				color = Color(0xE611101C),
-				border = BorderStroke(1.dp, Color(0x6638BDF8)),
-				shadowElevation = 14.dp,
+				shape = RoundedCornerShape(12.dp),
+				color = Color(0xE011101C),
+				border = BorderStroke(1.dp, Color(0x5538BDF8)),
+				shadowElevation = 8.dp,
 				modifier = Modifier
-					.align(Alignment.Center)
-					.padding(16.dp),
+					.align(Alignment.BottomCenter)
+					.padding(bottom = 84.dp),
 			) {
 				Row(
-					modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+					modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
 					verticalAlignment = Alignment.CenterVertically,
 				) {
 					CircularProgressIndicator(
 						color = Color(0xFF38BDF8),
-						strokeWidth = 2.5.dp,
-						modifier = Modifier.size(18.dp),
+						strokeWidth = 2.dp,
+						modifier = Modifier.size(14.dp),
 					)
-					Spacer(Modifier.width(10.dp))
+					Spacer(Modifier.width(8.dp))
 					Text(
-						text = "Translating speech bubbles…",
+						text = "Translating speech bubbles in background…",
 						color = Color.White,
-						fontSize = 12.5.sp,
+						fontSize = 11.5.sp,
 						fontWeight = FontWeight.Medium,
 					)
 				}

@@ -27,6 +27,11 @@
 		android:title="@string/translation_mode_translated"
 		app:showAsAction="ifRoom" />
 
+	<item
+		android:id="@+id/action_translation_settings"
+		android:title="Novel Translator Settings"
+		app:showAsAction="never" />
+
 	<!-- In the overflow: the format button of the bottom bar opens the same sheet -->
 	<item
 		android:id="@+id/action_text_settings"

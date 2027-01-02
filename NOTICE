@@ -22,9 +22,13 @@ YoMiTsu Third-Party Notices & Attributions
 2. Kotatsu-Redo & kotatsu-parsers-redo
    License: GNU General Public License v3.0 (GPL-3.0). See LICENSE in repository root.
 
-3. uBlock Origin (https://github.com/gorhill/uBlock)
+3. uBlock Origin (https://github.com/gorhill/uBlock), EasyList, EasyPrivacy, and Peter Lowe's Adserver List
    License: GNU General Public License v3.0 (GPL-3.0).
-   Curated compact network/popup/redirect blocking rules bundled under
-   `app/src/main/assets/ublock_rules.txt` and evaluated by `UBlockAdBlockEngine`
-   in YoMiTsu's embedded watch player and in-app browser.
+   Compiled network/popup/redirect/cosmetic blocking rules bundled under
+   `app/src/main/assets/ublock_lists.txt.gz` and `app/src/main/assets/ublock_rules.txt`
+   and evaluated off-main-thread by `UBlockAdBlockEngine` in YoMiTsu's embedded watch
+   player and in-app browser.
+   - EasyList / EasyPrivacy: https://easylist.to/
+   - Peter Lowe's Adserver List: https://pgl.yoyo.org/adservers/
+   - uBlock Origin Filters / Unbreak / Quick-Fixes: https://github.com/uBlockOrigin/uAssets
 

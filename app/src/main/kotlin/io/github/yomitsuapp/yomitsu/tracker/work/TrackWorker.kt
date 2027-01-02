@@ -286,7 +286,7 @@ class TrackWorker @AssistedInject constructor(
 			workManager.createCancelPendingIntent(id),
 		)
 		setProgress(max, progress, max == 0)
-		setSmallIcon(R.drawable.ic_stat_yomitsu)
+		setSmallIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.smallIconRes(applicationContext))
 		setLargeIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.largeIcon(applicationContext))
 		setForegroundServiceBehavior(
 			if (TAG_ONESHOT in tags) {

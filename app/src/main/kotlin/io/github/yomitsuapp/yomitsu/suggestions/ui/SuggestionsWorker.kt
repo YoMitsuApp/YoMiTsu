@@ -193,7 +193,7 @@ class SuggestionsWorker @AssistedInject constructor(
 			.setOngoing(false)
 			.setSilent(true)
 			.setProgress(0, 0, true)
-			.setSmallIcon(R.drawable.ic_stat_yomitsu)
+			.setSmallIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.smallIconRes(applicationContext))
 			.setLargeIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.largeIcon(applicationContext))
 			.setForegroundServiceBehavior(
 				if (TAG_ONESHOT in tags) {
@@ -525,7 +525,7 @@ class SuggestionsWorker @AssistedInject constructor(
 						.build(),
 				).toBitmapOrNull(),
 			)
-			setSmallIcon(R.drawable.ic_stat_yomitsu)
+			setSmallIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.smallIconRes(applicationContext))
 			val description = manga.description?.parseAsHtml(HtmlCompat.FROM_HTML_MODE_COMPACT)?.sanitize()
 			if (!description.isNullOrBlank()) {
 				val style = NotificationCompat.BigTextStyle()

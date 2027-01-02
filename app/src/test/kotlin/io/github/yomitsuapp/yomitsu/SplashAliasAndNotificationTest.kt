@@ -20,31 +20,31 @@ class SplashAliasAndNotificationTest {
 	}
 
 	@Test
-	fun `default splash theme uses Digital Neko drawable in both day and night themes`() {
+	fun `themes_splash uses transparent OS icon so enable_app_icon_splash can skip centered icon`() {
 		val root = locateProjectRoot()
 		for (folder in listOf("values", "values-night")) {
 			val file = File(root, "app/src/main/res/$folder/themes_splash.xml")
 			assertTrue("Missing $file", file.exists())
 			val text = file.readText()
 			assertTrue(
-				"$folder/themes_splash.xml must default Theme.YoMiTsu.Splash to @drawable/ic_splash_digital_neko",
-				text.contains("<item name=\"windowSplashScreenAnimatedIcon\">@drawable/ic_splash_digital_neko</item>"),
+				"$folder/themes_splash.xml must use @drawable/ic_splash_transparent so OS splash respects enable_app_icon_splash",
+				text.contains("<item name=\"windowSplashScreenAnimatedIcon\">@drawable/ic_splash_transparent</item>"),
 			)
 			assertFalse(
 				"$folder/themes_splash.xml must no longer default to ic_splash_cybercat_os",
 				text.contains("ic_splash_cybercat_os"),
 			)
 		}
+		assertTrue(File(root, "app/src/main/res/drawable/ic_splash_transparent.xml").exists())
 		assertTrue(File(root, "app/src/main/res/drawable-nodpi/ic_splash_digital_neko.png").exists())
 	}
 
 	@Test
-	fun `every launcher activity-alias binds a matching splash style and safe-zone drawable`() {
+	fun `every launcher activity-alias binds a matching splash style and keeps its icon asset`() {
 		val root = locateProjectRoot()
 		val manifestFile = File(root, "app/src/main/AndroidManifest.xml")
 		val themesFile = File(root, "app/src/main/res/values/themes_splash.xml")
 		val themesNightFile = File(root, "app/src/main/res/values-night/themes_splash.xml")
-		val nodpiDir = File(root, "app/src/main/res/drawable-nodpi")
 
 		val doc = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
 			.newDocumentBuilder().parse(manifestFile)
@@ -91,11 +91,7 @@ class SplashAliasAndNotificationTest {
 			val nightIcon = nightStyles[styleKey]
 			assertNotNull("Missing day style $styleKey", dayIcon)
 			assertEquals("Day/night splash icon mismatch for $styleKey", dayIcon, nightIcon)
-
-			val drawableName = dayIcon!!.removePrefix("@drawable/")
-			val drawableFile = File(nodpiDir, "$drawableName.png")
-			assertTrue("Missing splash icon drawable $drawableFile", drawableFile.exists())
-			assertTrue("Splash drawable $drawableFile must be non-empty", drawableFile.length() > 1000L)
+			assertEquals("@drawable/ic_splash_transparent", dayIcon)
 		}
 		assertEquals("Expected all 37 launcher activity-aliases", 37, launcherAliasCount)
 	}

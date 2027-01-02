@@ -245,6 +245,14 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 					return false
 				}
 
+				override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+					super.onPageStarted(view, url, favicon)
+					val defuser = io.github.yomitsuapp.yomitsu.core.adblock.UBlockAdBlockEngine.buildEarlyDefuserScript()
+					if (defuser.isNotEmpty() && !io.github.yomitsuapp.yomitsu.core.adblock.UBlockAdBlockEngine.isSiteWhitelisted(url)) {
+						view?.evaluateJavascript(defuser, null)
+					}
+				}
+
 				override fun onPageFinished(view: WebView?, url: String?) {
 					viewBinding.progressLoading.isVisible = false
 					val cosmetic = io.github.yomitsuapp.yomitsu.core.adblock.UBlockAdBlockEngine.buildCosmeticScript()

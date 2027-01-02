@@ -90,7 +90,8 @@ class ImportService : CoroutineIntentService() {
 			.setSilent(true)
 			.setOngoing(true)
 			.setProgress(0, 0, true)
-			.setSmallIcon(R.drawable.ic_stat_yomitsu)
+			.setSmallIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.smallIconRes(applicationContext))
+			.setLargeIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.largeIcon(applicationContext))
 			.setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
 			.setCategory(NotificationCompat.CATEGORY_PROGRESS)
 			.build()
@@ -115,7 +116,8 @@ class ImportService : CoroutineIntentService() {
 						.data(manga.coverUrl)
 						.mangaSourceExtra(manga.source)
 						.build(),
-				).toBitmapOrNull(),
+				).toBitmapOrNull()
+					?: io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.largeIcon(applicationContext),
 			)
 			notification.setSubText(manga.title)
 			val intent = AppRouter.detailsIntent(applicationContext, manga)
@@ -132,13 +134,14 @@ class ImportService : CoroutineIntentService() {
 			)
 			notification.setContentTitle(applicationContext.getString(R.string.import_completed))
 				.setContentText(applicationContext.getString(R.string.import_completed_hint))
-				.setSmallIcon(R.drawable.ic_stat_yomitsu)
+				.setSmallIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.smallIconRes(applicationContext))
 			NotificationCompat.BigTextStyle(notification)
 				.bigText(applicationContext.getString(R.string.import_completed_hint))
 		}.onFailure { error ->
 			notification.setContentTitle(applicationContext.getString(R.string.error_occurred))
 				.setContentText(error.getDisplayMessage(applicationContext.resources))
-				.setSmallIcon(R.drawable.ic_stat_yomitsu)
+				.setSmallIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.smallIconRes(applicationContext))
+				.setLargeIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.largeIcon(applicationContext))
 			ErrorReporterReceiver.getNotificationAction(
 				context = applicationContext,
 				e = error,

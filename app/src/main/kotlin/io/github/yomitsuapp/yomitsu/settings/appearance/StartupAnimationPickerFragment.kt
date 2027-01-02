@@ -145,7 +145,7 @@ private fun SplashScreenStudioScreen(prefs: StartupAnimationPrefs) {
 							Spacer(Modifier.width(12.dp))
 							Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
 								Text(
-									text = if (config.splashEnabled) "ACTIVE • ${config.durationSeconds}S 3D/4D SPLASH" else "DISABLED",
+									text = if (config.cyberCatSplashEnabled) "ACTIVE • ${config.durationSeconds}S 3D/4D SPLASH" else "DISABLED",
 									color = StudioViolet,
 									fontSize = 10.sp,
 									fontWeight = FontWeight.ExtraBold,
@@ -195,10 +195,10 @@ private fun SplashScreenStudioScreen(prefs: StartupAnimationPrefs) {
 						verticalArrangement = Arrangement.spacedBy(10.dp),
 					) {
 						StudioToggle(
-							title = "Enable 3D Splash Screen",
-							subtitle = "Zero-black-screen launch while app initializes in parallel",
-							checked = config.splashEnabled,
-							onCheckedChange = { prefs.setSplashEnabled(it) },
+							title = "Enable 3D Cyber-Cat Splash Screen",
+							subtitle = "Independent of App Icon cold-start splash",
+							checked = config.cyberCatSplashEnabled,
+							onCheckedChange = { prefs.setCyberCatSplashEnabled(it) },
 						)
 						Column {
 							Row(
@@ -208,7 +208,7 @@ private fun SplashScreenStudioScreen(prefs: StartupAnimationPrefs) {
 							) {
 								Text("Splash Duration", color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
 								Text(
-									text = "${config.durationSeconds} seconds • Tap to skip",
+									text = "${config.durationSeconds} second${if (config.durationSeconds == 1) "" else "s"} • Tap to skip",
 									color = StudioViolet,
 									fontSize = 11.5.sp,
 									fontWeight = FontWeight.SemiBold,
@@ -218,7 +218,7 @@ private fun SplashScreenStudioScreen(prefs: StartupAnimationPrefs) {
 								value = config.durationSeconds.toFloat(),
 								onValueChange = { prefs.setDurationSeconds(it.roundToInt()) },
 								valueRange = StartupAnimationConfig.MIN_DURATION_SECONDS.toFloat()..StartupAnimationConfig.MAX_DURATION_SECONDS.toFloat(),
-								steps = 3,
+								steps = StartupAnimationConfig.MAX_DURATION_SECONDS - StartupAnimationConfig.MIN_DURATION_SECONDS - 1,
 								colors = SliderDefaults.colors(
 									thumbColor = StudioViolet,
 									activeTrackColor = StudioPurple,
@@ -230,19 +230,21 @@ private fun SplashScreenStudioScreen(prefs: StartupAnimationPrefs) {
 				}
 
 				item(span = { GridItemSpan(2) }) {
+					val totalPresets = StartupAnimationCatalog.entries.size
+					val sponsorCount = StartupAnimationCatalog.entries.count { it.isSponsorExclusive }
 					Row(
 						modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
 						horizontalArrangement = Arrangement.SpaceBetween,
 						verticalAlignment = Alignment.CenterVertically,
 					) {
 						Text(
-							text = "15 3D/4D Cyber-Cat Presets",
+							text = "$totalPresets 3D/4D Cyber-Cat Presets",
 							color = Color.White,
 							fontSize = 14.5.sp,
 							fontWeight = FontWeight.Bold,
 						)
 						Text(
-							text = if (sponsorStatus.isVerified) "★ Sponsor Unlocked" else "2 Sponsor Exclusive",
+							text = if (sponsorStatus.isVerified) "★ Sponsor Unlocked" else "$sponsorCount Sponsor Exclusive",
 							color = StudioGold,
 							fontSize = 10.5.sp,
 							fontWeight = FontWeight.Bold,

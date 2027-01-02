@@ -96,12 +96,22 @@ class TextSpeechService : Service() {
 
 	override fun onBind(intent: Intent?): IBinder? = null
 
+	private val iconChangeListener: () -> Unit = {
+		if (bookTitle.isNotBlank() || chapterTitle.isNotBlank()) {
+			runCatching {
+				val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+				nm.notify(NOTIFICATION_ID, buildNotification())
+			}
+		}
+	}
+
 	override fun onCreate() {
 		super.onCreate()
 		instance = this
 		audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
 		createNotificationChannel()
 		initMediaSession()
+		io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.registerIconChangeListener(iconChangeListener)
 	}
 
 	override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -115,6 +125,7 @@ class TextSpeechService : Service() {
 	}
 
 	override fun onDestroy() {
+		io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.unregisterIconChangeListener(iconChangeListener)
 		prepareJob?.cancel()
 		prepareJob = null
 		serviceScope.cancel()
@@ -491,7 +502,8 @@ class TextSpeechService : Service() {
 		val toggleIcon = if (paused) R.drawable.ic_play else R.drawable.ic_text_pause
 		val toggleLabel = if (paused) getString(R.string.resume) else getString(R.string.text_reader_speech_paused)
 		builder
-			.setSmallIcon(R.drawable.ic_stat_yomitsu)
+			.setSmallIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.smallIconRes(this))
+			.setLargeIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.largeIcon(this))
 			.setContentTitle(bookTitle.ifBlank { getString(R.string.text_reader_read_aloud) })
 			.setContentText(chapterTitle.ifBlank { if (paused) getString(R.string.text_reader_speech_paused) else "" })
 			.setContentIntent(openIntent)

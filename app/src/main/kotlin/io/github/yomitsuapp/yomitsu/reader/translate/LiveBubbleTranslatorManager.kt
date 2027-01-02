@@ -204,20 +204,78 @@ class LiveBubbleTranslatorManager @Inject constructor(
 		source: BubbleSourceLanguage,
 		target: BubbleTargetLanguage,
 		okHttp: OkHttpClient,
-	): List<String>? = withTimeoutOrNull(8_000L) {
-		val out = ArrayList<String>(texts.size)
-		for (line in texts) {
-			val q = URLEncoder.encode(line, "UTF-8")
-			val url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=${source.googleCode}&tl=${target.googleCode}&dt=t&q=$q"
-			val translated = runCatching {
-				okHttp.newCall(Request.Builder().url(url).get().build()).execute().use { resp ->
-					if (!resp.isSuccessful) return@use null
-					parseGoogleGtxResponse(resp.body.string())
-				}
-			}.getOrNull() ?: line
-			out += translated
+	): List<String>? = withTimeoutOrNull(10_000L) {
+		// Ported from yomotsu GoogleClients5BatchTranslator (Apache-2.0): GET batch with repeated q=
+		val unique = ArrayList<String>()
+		val indexMap = LinkedHashMap<String, Int>()
+		val textToUnique = IntArray(texts.size)
+		for (i in texts.indices) {
+			val s = texts[i].trim()
+			val existing = indexMap[s]
+			if (existing != null) {
+				textToUnique[i] = existing
+			} else {
+				val u = unique.size
+				indexMap[s] = u
+				unique += s
+				textToUnique[i] = u
+			}
 		}
-		out
+		if (unique.isEmpty()) return@withTimeoutOrNull texts
+		val translatedUnique = MutableList(unique.size) { unique[it] }
+
+		var chunkStart = 0
+		while (chunkStart < unique.size) {
+			var chunkEnd = chunkStart
+			var estLen = 96
+			while (chunkEnd < unique.size && (chunkEnd - chunkStart) < 12) {
+				val itemEst = unique[chunkEnd].length * 3 + 4
+				if (chunkEnd > chunkStart && estLen + itemEst > 3_400) break
+				estLen += itemEst
+				chunkEnd++
+			}
+			val batch = unique.subList(chunkStart, chunkEnd)
+			val sb = StringBuilder("https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=")
+				.append(URLEncoder.encode(source.googleCode, "UTF-8"))
+				.append("&tl=").append(URLEncoder.encode(target.googleCode, "UTF-8"))
+			for (item in batch) {
+				sb.append("&q=").append(URLEncoder.encode(item, "UTF-8"))
+			}
+			val batchOut = runCatching {
+				okHttp.newCall(
+					Request.Builder()
+						.url(sb.toString())
+						.header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
+						.header("Accept", "application/json,text/plain,*/*")
+						.get()
+						.build(),
+				).execute().use { resp ->
+					if (!resp.isSuccessful) return@use null
+					parseClients5BatchJson(resp.body.string(), batch.size)
+				}
+			}.getOrNull()
+			if (batchOut != null && batchOut.size == batch.size) {
+				for (k in batch.indices) {
+					translatedUnique[chunkStart + k] = batchOut[k].ifBlank { batch[k] }
+				}
+			} else {
+				// Fallback to single gtx calls per line
+				for (k in batch.indices) {
+					val line = batch[k]
+					val q = URLEncoder.encode(line, "UTF-8")
+					val url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=${source.googleCode}&tl=${target.googleCode}&dt=t&q=$q"
+					val single = runCatching {
+						okHttp.newCall(Request.Builder().url(url).get().build()).execute().use { resp ->
+							if (!resp.isSuccessful) return@use null
+							parseGoogleGtxResponse(resp.body.string())
+						}
+					}.getOrNull()
+					translatedUnique[chunkStart + k] = single?.ifBlank { line } ?: line
+				}
+			}
+			chunkStart = chunkEnd
+		}
+		List(texts.size) { translatedUnique[textToUnique[it]] }
 	}
 
 	private suspend fun translateViaGemini(
@@ -317,6 +375,18 @@ class LiveBubbleTranslatorManager @Inject constructor(
 				sb.append(seg)
 			}
 			sb.toString().trim().takeIf { it.isNotEmpty() }
+		}.getOrNull()
+
+		fun parseClients5BatchJson(body: String, expectedCount: Int): List<String>? = runCatching {
+			val arr = JSONArray(body.trim())
+			if (expectedCount == 1 && arr.length() == 1 && arr.optJSONArray(0) == null) {
+				return@runCatching listOf(arr.optString(0, "").trim())
+			}
+			if (arr.length() != expectedCount) return@runCatching null
+			List(expectedCount) { i ->
+				val nested = arr.optJSONArray(i)
+				(if (nested != null) nested.optString(0, "") else arr.optString(i, "")).trim()
+			}
 		}.getOrNull()
 
 		fun parseJsonStringArray(raw: String, expectedSize: Int): List<String>? = runCatching {

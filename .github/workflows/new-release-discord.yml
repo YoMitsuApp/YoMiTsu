@@ -31,7 +31,8 @@ jobs:
           BODY="${RELEASE_BODY:-No release notes provided.}"
           BODY=$(printf '%s' "$BODY" | awk '{lines[NR]=$0} END{while(NR>0 && lines[NR]~/^[[:space:]]*$/) NR--; for(i=1;i<=NR;i++) print lines[i]}')
           ASSETS=$(echo "$ASSETS_JSON" | jq -r '.[] | "- [\(.name)](\(.browser_download_url))"')
-          DESC="${BODY}"$'\n\n'"**Downloads**"$'\n'"${ASSETS}"
+          TAG="${{ github.event.release.tag_name }}"
+          DESC="Release **${{ github.event.repository.name }} ${TAG}** is now live.\n\n**Downloads**\n${ASSETS}"
           {
             echo "description<<EOF"
             echo "$DESC"
@@ -77,7 +78,8 @@ jobs:
           BODY="${RELEASE_BODY:-No release notes provided.}"
           BODY=$(printf '%s' "$BODY" | awk '{lines[NR]=$0} END{while(NR>0 && lines[NR]~/^[[:space:]]*$/) NR--; for(i=1;i<=NR;i++) print lines[i]}')
           ASSETS=$(echo "$ASSETS_JSON" | jq -r '.[] | "- [\(.name)](\(.browser_download_url))"')
-          DESC="${BODY}"$'\n\n'"**Downloads**"$'\n'"${ASSETS}"
+          TAG="${{ github.event.release.tag_name }}"
+          DESC="Release **${{ github.event.repository.name }} ${TAG}** is now live.\n\n**Downloads**\n${ASSETS}"
           {
             echo "description<<EOF"
             echo "$DESC"

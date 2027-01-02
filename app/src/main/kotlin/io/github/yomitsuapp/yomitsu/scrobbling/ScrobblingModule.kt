@@ -94,14 +94,22 @@ object ScrobblingModule {
 		authenticator: KitsuAuthenticator,
 		settings: AppSettings,
 	): KitsuRepository {
-		val okHttp = OkHttpClient.Builder().apply {
-			authenticator(authenticator)
-			addInterceptor(KitsuInterceptor(storage))
-			if (BuildConfig.DEBUG) {
-				addInterceptor(CurlLoggingInterceptor())
-			}
-		}.build()
-		return KitsuRepository(context, okHttp, storage, database, settings)
+		// Defer OkHttpClient/SSLContext construction off the main thread until the first Kitsu API call.
+		return KitsuRepository(
+			context = context,
+			okHttpProvider = {
+				OkHttpClient.Builder().apply {
+					authenticator(authenticator)
+					addInterceptor(KitsuInterceptor(storage))
+					if (BuildConfig.DEBUG) {
+						addInterceptor(CurlLoggingInterceptor())
+					}
+				}.build()
+			},
+			storage = storage,
+			db = database,
+			settings = settings,
+		)
 	}
 
 	@Provides

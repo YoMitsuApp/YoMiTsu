@@ -75,7 +75,8 @@ class PeriodicalBackupService : CoroutineIntentService() {
 		)
 		notification
 			.setContentText(message)
-			.setSmallIcon(R.drawable.ic_stat_yomitsu)
+			.setSmallIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.smallIconRes(applicationContext))
+			.setLargeIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.largeIcon(applicationContext))
 			.setStyle(
 				NotificationCompat.BigTextStyle()
 					.bigText(message)

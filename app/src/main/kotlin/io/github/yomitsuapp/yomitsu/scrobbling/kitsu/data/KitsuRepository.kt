@@ -36,11 +36,15 @@ private const val MAX_LIST_PAGES = 20
 
 class KitsuRepository(
 	@ApplicationContext context: Context,
-	private val okHttp: OkHttpClient,
+	private val okHttpProvider: () -> OkHttpClient,
 	private val storage: ScrobblerStorage,
 	private val db: MangaDatabase,
 	private val settings: AppSettings,
 ) : ScrobblerRepository {
+
+	private val okHttp: OkHttpClient by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+		okHttpProvider()
+	}
 
 	// not in use yet
 	private val clientId = context.getString(R.string.kitsu_clientId)

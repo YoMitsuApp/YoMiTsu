@@ -11,7 +11,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 data class StartupAnimationConfig(
-	val splashEnabled: Boolean = true,
+	val appIconSplashEnabled: Boolean = true,
+	val cyberCatSplashEnabled: Boolean = true,
 	val selectedAnimationId: String = StartupAnimationCatalog.defaultAnimation.id,
 	val durationSeconds: Int = DEFAULT_DURATION_SECONDS,
 	val showTitleTagline: Boolean = true,
@@ -21,6 +22,9 @@ data class StartupAnimationConfig(
 	val reduceMotion: Boolean = false,
 	val autoDisableBatterySaver: Boolean = true,
 ) {
+	/** Compatibility alias referring strictly to the 3D Cyber-Cat splash toggle. */
+	val splashEnabled: Boolean get() = cyberCatSplashEnabled
+
 	companion object {
 		const val MIN_DURATION_SECONDS = 1
 		const val MAX_DURATION_SECONDS = 10
@@ -38,13 +42,21 @@ class StartupAnimationPrefs @Inject constructor(
 	val config: StateFlow<StartupAnimationConfig> = _config.asStateFlow()
 
 	private var playedThisProcess = false
+	private var iconSplashPlayedThisProcess = false
 
 	private fun readConfig(): StartupAnimationConfig {
 		val savedId = prefs.getString(KEY_SELECTED_ID, StartupAnimationCatalog.defaultAnimation.id)
 		val duration = prefs.getInt(KEY_DURATION_SECONDS, StartupAnimationConfig.DEFAULT_DURATION_SECONDS)
 			.coerceIn(StartupAnimationConfig.MIN_DURATION_SECONDS, StartupAnimationConfig.MAX_DURATION_SECONDS)
+		val cyberCatEnabled = if (prefs.contains(KEY_CYBER_CAT_SPLASH_ENABLED)) {
+			prefs.getBoolean(KEY_CYBER_CAT_SPLASH_ENABLED, true)
+		} else {
+			prefs.getBoolean(KEY_LEGACY_SPLASH_ENABLED, true)
+		}
+		val appIconEnabled = prefs.getBoolean(KEY_APP_ICON_SPLASH_ENABLED, true)
 		return StartupAnimationConfig(
-			splashEnabled = prefs.getBoolean(KEY_SPLASH_ENABLED, true),
+			appIconSplashEnabled = appIconEnabled,
+			cyberCatSplashEnabled = cyberCatEnabled,
 			selectedAnimationId = StartupAnimationCatalog.findById(savedId).id,
 			durationSeconds = duration,
 			showTitleTagline = prefs.getBoolean(KEY_SHOW_TITLE, true),
@@ -59,9 +71,16 @@ class StartupAnimationPrefs @Inject constructor(
 	private fun update(block: StartupAnimationConfig.() -> StartupAnimationConfig) {
 		val next = _config.value.block()
 		prefs.edit {
-			putBoolean(KEY_SPLASH_ENABLED, next.splashEnabled)
+			putBoolean(KEY_APP_ICON_SPLASH_ENABLED, next.appIconSplashEnabled)
+			putBoolean(KEY_CYBER_CAT_SPLASH_ENABLED, next.cyberCatSplashEnabled)
 			putString(KEY_SELECTED_ID, next.selectedAnimationId)
-			putInt(KEY_DURATION_SECONDS, next.durationSeconds.coerceIn(6, 10))
+			putInt(
+				KEY_DURATION_SECONDS,
+				next.durationSeconds.coerceIn(
+					StartupAnimationConfig.MIN_DURATION_SECONDS,
+					StartupAnimationConfig.MAX_DURATION_SECONDS,
+				),
+			)
 			putBoolean(KEY_SHOW_TITLE, next.showTitleTagline)
 			putBoolean(KEY_SHOW_GLOW, next.showPurpleGlow)
 			putBoolean(KEY_SHOW_PARTICLES, next.showParticles)
@@ -72,7 +91,9 @@ class StartupAnimationPrefs @Inject constructor(
 		_config.value = next
 	}
 
-	fun setSplashEnabled(enabled: Boolean) = update { copy(splashEnabled = enabled) }
+	fun setAppIconSplashEnabled(enabled: Boolean) = update { copy(appIconSplashEnabled = enabled) }
+	fun setCyberCatSplashEnabled(enabled: Boolean) = update { copy(cyberCatSplashEnabled = enabled) }
+	fun setSplashEnabled(enabled: Boolean) = setCyberCatSplashEnabled(enabled)
 	fun setSelectedAnimation(id: String) = update { copy(selectedAnimationId = StartupAnimationCatalog.findById(id).id) }
 	fun setDurationSeconds(seconds: Int) = update {
 		copy(durationSeconds = seconds.coerceIn(StartupAnimationConfig.MIN_DURATION_SECONDS, StartupAnimationConfig.MAX_DURATION_SECONDS))
@@ -84,9 +105,17 @@ class StartupAnimationPrefs @Inject constructor(
 	fun setReduceMotion(reduce: Boolean) = update { copy(reduceMotion = reduce) }
 	fun setAutoDisableBatterySaver(disable: Boolean) = update { copy(autoDisableBatterySaver = disable) }
 
+	fun shouldShowAppIconSplash(isFreshCreate: Boolean): Boolean {
+		val cfg = _config.value
+		if (!cfg.appIconSplashEnabled) return false
+		if (cfg.coldStartOnly && (!isFreshCreate || iconSplashPlayedThisProcess)) return false
+		iconSplashPlayedThisProcess = true
+		return true
+	}
+
 	fun resolveForLaunch(isFreshCreate: Boolean, @Suppress("UNUSED_PARAMETER") pairedIconAnimationId: String = ""): StartupAnimationEntry? {
 		val cfg = _config.value
-		if (!cfg.splashEnabled) return null
+		if (!cfg.cyberCatSplashEnabled) return null
 		if (cfg.coldStartOnly && (!isFreshCreate || playedThisProcess)) return null
 		if (cfg.autoDisableBatterySaver) {
 			val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
@@ -98,7 +127,9 @@ class StartupAnimationPrefs @Inject constructor(
 
 	companion object {
 		const val PREFS_NAME = "yomitsu_startup_anim_prefs"
-		private const val KEY_SPLASH_ENABLED = "splash_enabled_v506"
+		const val KEY_APP_ICON_SPLASH_ENABLED = "enable_app_icon_splash"
+		const val KEY_CYBER_CAT_SPLASH_ENABLED = "enable_cyber_cat_splash"
+		private const val KEY_LEGACY_SPLASH_ENABLED = "splash_enabled_v506"
 		private const val KEY_SELECTED_ID = "selected_cyber_cat_splash_id"
 		private const val KEY_DURATION_SECONDS = "splash_duration_seconds"
 		private const val KEY_SHOW_TITLE = "show_title_tagline"

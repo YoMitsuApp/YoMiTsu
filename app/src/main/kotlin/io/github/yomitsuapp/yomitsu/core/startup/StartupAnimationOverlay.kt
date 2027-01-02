@@ -115,8 +115,10 @@ fun StartupAnimationOverlay(
 ) {
 	val scope = rememberCoroutineScope()
 	val totalMs = remember(config.durationSeconds, config.reduceMotion) {
-		// v5.3.9 instant entry target: always <= 1500ms so the main dashboard launches immediately.
-		if (config.reduceMotion) 850 else minOf(1400, (config.durationSeconds.coerceAtLeast(1) * 1000).coerceAtMost(1400))
+		if (config.reduceMotion) 850 else (config.durationSeconds.coerceIn(
+			StartupAnimationConfig.MIN_DURATION_SECONDS,
+			StartupAnimationConfig.MAX_DURATION_SECONDS,
+		) * 1000)
 	}
 	val elapsedMs = remember(animation.id, totalMs) { Animatable(0f) }
 	val exitAlpha = remember(animation.id) { Animatable(1f) }

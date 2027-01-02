@@ -118,7 +118,7 @@ class AuthorReleaseCheckWorker @AssistedInject constructor(
 		)
 		val body = if (chapterTitle.isNotBlank()) "$bookTitle — $chapterTitle" else "New release: $bookTitle"
 		val notif = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
-			.setSmallIcon(R.drawable.ic_stat_yomitsu)
+			.setSmallIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.smallIconRes(applicationContext))
 			.setLargeIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.largeIcon(applicationContext))
 			.setContentTitle("New drop from $authorName")
 			.setContentText(body)
