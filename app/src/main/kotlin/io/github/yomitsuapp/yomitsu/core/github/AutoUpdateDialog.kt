@@ -364,15 +364,79 @@ suspend fun downloadApkToCache(
 	}
 }
 
+/**
+ * Receives `PackageInstaller.Session` commit status updates for YoMiTsu in-app APK upgrades.
+ * Launches the system confirmation UI when [android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION]
+ * is returned, and surfaces a concise Toast on failures.
+ */
+class UpdateInstallStatusReceiver : android.content.BroadcastReceiver() {
+	override fun onReceive(context: android.content.Context, intent: Intent) {
+		when (intent.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS, android.content.pm.PackageInstaller.STATUS_FAILURE)) {
+			android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+				val confirmIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+					intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+				} else {
+					@Suppress("DEPRECATION")
+					intent.getParcelableExtra(Intent.EXTRA_INTENT)
+				}
+				if (confirmIntent != null) {
+					confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+					runCatching { context.startActivity(confirmIntent) }
+				}
+			}
+			android.content.pm.PackageInstaller.STATUS_SUCCESS -> Unit
+			else -> {
+				val msg = intent.getStringExtra(android.content.pm.PackageInstaller.EXTRA_STATUS_MESSAGE)
+				if (!msg.isNullOrBlank()) {
+					Toast.makeText(context, "Update install: $msg", Toast.LENGTH_SHORT).show()
+				}
+			}
+		}
+	}
+}
+
 fun launchApkInstaller(context: android.content.Context, apkFile: File) {
+	val appCtx = context.applicationContext
+	val sessionResult = runCatching {
+		val installer = appCtx.packageManager.packageInstaller
+		val params = android.content.pm.PackageInstaller.SessionParams(
+			android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL,
+		).apply {
+			setAppPackageName(appCtx.packageName)
+			setSize(apkFile.length())
+			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+				setInstallReason(android.content.pm.PackageManager.INSTALL_REASON_USER)
+			}
+			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+				setRequireUserAction(android.content.pm.PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+			}
+		}
+		val sessionId = installer.createSession(params)
+		installer.openSession(sessionId).use { session ->
+			apkFile.inputStream().use { input ->
+				session.openWrite("yomitsu_update", 0, apkFile.length()).use { out ->
+					input.copyTo(out, bufferSize = 64 * 1024)
+					session.fsync(out)
+				}
+			}
+			val callbackIntent = Intent(appCtx, UpdateInstallStatusReceiver::class.java)
+			val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+				android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_MUTABLE
+			} else {
+				android.app.PendingIntent.FLAG_UPDATE_CURRENT
+			}
+			val pi = android.app.PendingIntent.getBroadcast(appCtx, sessionId, callbackIntent, flags)
+			session.commit(pi.intentSender)
+		}
+	}
+	if (sessionResult.isSuccess) return
+
+	// Graceful fallback to FileProvider ACTION_VIEW if PackageInstaller session fails on restricted OEM ROMs.
 	val authority = "${context.packageName}.files"
 	val uri = FileProvider.getUriForFile(context, authority, apkFile)
 	val installIntent = Intent(Intent.ACTION_VIEW).apply {
 		setDataAndType(uri, "application/vnd.android.package-archive")
 		addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-	}
-	if (context !is Activity) {
-		installIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 	}
 	context.startActivity(installIntent)
 }

@@ -65,6 +65,7 @@ class ReleaseNotesAndSplashTest {
 			),
 		)
 		val versions = merged.map { it.version }
+		assertTrue("v5.4.1" in versions)
 		assertTrue("v5.4.0" in versions)
 		assertTrue("v5.3.9" in versions)
 		assertTrue("v5.3.8" in versions)
@@ -83,7 +84,7 @@ class ReleaseNotesAndSplashTest {
 		assertTrue("v5.0.5" in versions)
 		assertTrue("v5.0.4" in versions)
 		assertTrue("v5.0.3" in versions)
-		assertEquals("v5.4.0", merged.first().version)
+		assertEquals("v5.4.1", merged.first().version)
 		assertTrue(merged.first().sections.sumOf { it.items.size } >= 4)
 	}
 

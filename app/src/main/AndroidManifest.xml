@@ -29,9 +29,6 @@
 		tools:ignore="RequestInstallPackagesPolicy" />
 	<uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 	<uses-permission
-		android:name="android.permission.QUERY_ALL_PACKAGES"
-		tools:ignore="PackageVisibilityPolicy,QueryAllPackagesPermission" />
-	<uses-permission
 		android:name="android.permission.WRITE_EXTERNAL_STORAGE"
 		android:maxSdkVersion="29" />
 	<uses-permission
@@ -2357,6 +2354,10 @@
 			</intent-filter>
 
 		</activity-alias>
+
+		<receiver
+			android:name="io.github.yomitsuapp.yomitsu.core.github.UpdateInstallStatusReceiver"
+			android:exported="false" />
 
 	</application>
 

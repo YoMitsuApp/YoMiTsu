@@ -32,7 +32,7 @@ private const val CONTENT_TYPE_APK = "application/vnd.android.package-archive"
 class AppUpdateRepository @Inject constructor(
 	private val appValidator: AppValidator,
 	private val settings: AppSettings,
-	@BaseHttpClient private val okHttp: OkHttpClient,
+	@BaseHttpClient private val okHttpProvider: dagger.Lazy<OkHttpClient>,
 	@ApplicationContext context: Context,
 ) {
 
@@ -91,7 +91,7 @@ class AppUpdateRepository @Inject constructor(
 				.header("Accept", "application/vnd.github+json")
 				.url(latestReleaseUrl)
 				.build()
-			val json = okHttp.newCall(request).await().parseJson()
+			val json = okHttpProvider.get().newCall(request).await().parseJson()
 			parseAppVersionFromRelease(json)
 		}.getOrNull()
 	}
@@ -102,7 +102,7 @@ class AppUpdateRepository @Inject constructor(
 			.header("Accept", "application/vnd.github+json")
 			.url(releasesUrl)
 			.build()
-		val jsonArray = okHttp.newCall(request).await().parseJsonArray()
+		val jsonArray = okHttpProvider.get().newCall(request).await().parseJsonArray()
 		return jsonArray.mapJSONNotNull { json ->
 			parseAppVersionFromRelease(json)
 		}
@@ -120,7 +120,7 @@ class AppUpdateRepository @Inject constructor(
 				.header("Accept", "application/vnd.github+json")
 				.url(releasesUrl)
 				.build()
-			val jsonArray = okHttp.newCall(request).await().parseJsonArray()
+			val jsonArray = okHttpProvider.get().newCall(request).await().parseJsonArray()
 			jsonArray.mapJSONNotNull { json ->
 				val tag = json.optString("tag_name")
 				if (tag.isBlank()) return@mapJSONNotNull null

@@ -1,20 +1,20 @@
 <div align="center">
   <img src="https://raw.githubusercontent.com/YoMitsuApp/.github/main/assets/yomitsu-app-logo.png" width="136" height="136" alt="YoMiTsu Digital Neko App Logo" />
-  <h1>YoMiTsu (ヨミツ) — <code>v5.3.9</code></h1>
+  <h1>YoMiTsu (ヨミツ) — <code>v5.4.1</code></h1>
   <h3><em>Read • Watch • Track • Discuss • Report — Pure Kotlin</em></h3>
-  <p>Unified pure-Kotlin native Android platform for <b>Comics, Novels, Anime, Donghua, Dramas &amp; Tracking</b> (GPL-3.0) by <b>Amit Kushwaha</b>.</p>
+  <p>Cross-platform multi-world app for <b>Comics, Novels, Anime, Donghua &amp; Dramas</b> (GPL-3.0) by <b>Amit Kushwaha</b>.</p>
 
   <p>
-    <a href="https://github.com/YoMitsuApp/YoMiTsu/releases/download/v5.3.9/YoMiTsu-android-v5.3.9.apk"><img src="https://img.shields.io/badge/download-YoMiTsu--android--v5.3.9.apk-6e56cf?style=flat&logo=android&logoColor=white&labelColor=555555" alt="Download YoMiTsu-android-v5.3.9.apk" /></a>
-    <a href="https://oneshadowak.github.io"><img src="https://img.shields.io/badge/website-oneshadowak.github.io-6e56cf?style=flat&logo=googlechrome&logoColor=white&labelColor=555555" alt="Official Website" /></a>
+    <a href="https://github.com/YoMitsuApp/YoMiTsu/releases/download/v5.4.1/YoMiTsu-android-v5.4.1.apk"><img src="https://img.shields.io/badge/download-YoMiTsu--android--v5.4.1.apk-6e56cf?style=flat&logo=android&logoColor=white&labelColor=555555" alt="Download YoMiTsu-android-v5.4.1.apk" /></a>
+    <a href="https://yomitsuapp.github.io"><img src="https://img.shields.io/badge/website-yomitsuapp.github.io-6e56cf?style=flat&logo=googlechrome&logoColor=white&labelColor=555555" alt="Official Website" /></a>
     <a href="https://github.com/sponsors/OneShadowAK"><img src="https://img.shields.io/badge/sponsor-OneShadowAK-b85d8e?style=flat&logo=githubsponsors&logoColor=white&labelColor=555555" alt="Sponsor on GitHub" /></a>
     <a href="https://github.com/YoMitsuApp/YoMiTsu/releases"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/YoMitsuApp/.github/main/stats/live-installs.json&style=flat" alt="Live Device Installs" /></a>
   </p>
   <p>
-    <a href="https://github.com/YoMitsuApp/yomitsu-parsers"><img src="https://img.shields.io/badge/parsers-1%2C200%2B-7c6bb8?style=flat&logo=github&logoColor=white&labelColor=555555" alt="Parsers Repo" /></a>
+    <a href="https://github.com/YoMitsuApp/yomitsu-parsers"><img src="https://img.shields.io/badge/parsers-1%2C500%2B-7c6bb8?style=flat&logo=github&logoColor=white&labelColor=555555" alt="Parsers Repo" /></a>
     <a href="https://github.com/YoMitsuApp/yomitsu-parsers/issues/new"><img src="https://img.shields.io/badge/report source-yomitsu--parsers-d97706?style=flat&logo=github&logoColor=white&labelColor=555555" alt="Report Broken Source" /></a>
     <a href="https://github.com/YoMitsuApp/YoMiTsu/issues/new"><img src="https://img.shields.io/badge/report bug-YoMiTsu-c96a2b?style=flat&logo=github&logoColor=white&labelColor=555555" alt="Report App Bug" /></a>
-    <a href="https://github.com/YoMitsuApp/YoMiTsu/releases/tag/v5.3.9"><img src="https://img.shields.io/badge/changelog-v5.3.9-3fb950?style=flat&logo=github&logoColor=white&labelColor=555555" alt="Changelog" /></a>
+    <a href="https://github.com/YoMitsuApp/YoMiTsu/releases/tag/v5.4.1"><img src="https://img.shields.io/badge/changelog-v5.4.1-3fb950?style=flat&logo=github&logoColor=white&labelColor=555555" alt="Changelog" /></a>
     <a href="https://github.com/YoMitsuApp/YoMiTsu/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-3fb950?style=flat&labelColor=555555" alt="GPL-3.0" /></a>
   </p>
 </div>
@@ -40,7 +40,13 @@
 
 ---
 
-## Highlights (`v5.3.9`)
+## Highlights (`v5.4.1`)
+- **Instant Cold-Start Launch (< 400ms):** Converted heavy `BaseApp` and `MainActivity` singletons to `dagger.Lazy<T>`, deferred background workers/observers/registry sync past frame 1, and added a zero-black-screen native splash backdrop handing off seamlessly to the decoupled App Icon or 3D Cyber-Cat overlay.
+- **Fast Progressive Free Google Novel Translator:** Multi-endpoint failover (`clients5` primary, `gtx`, `translate.google.com/m`), `Semaphore(4)` ~1,800-char chunking, strict `6s`/`8s` timeouts, visible-paragraphs-first streaming with scroll preservation, chapter-level JSON cache, and zero ML Kit download wait when Free Google Translate is selected.
+- **Real-Time Multi-Bot Novel Crawlers & Full TOCs:** Added `NovelMultiBotCrawler` (`Semaphore(4)`) across 19 active Chinese & Traditional novel parsers (`17K`, `JJWXC`, `UURead`, `85Novel`, `UUKanshu`, `1QXS`, `CZBooks`, `TTKS`, `Shuqi`, `XiaoshuoTW`, `ReadNovel`, `XSW`, `SJKS88`, `Kadxyiliao`, `Fanqie`, `XSZJ`, `Zongheng`, `Twkan`, `GongziCP`) with dedicated/paginated TOC extraction and chronological deduplication.
+- **Play Protect & Manifest Hardening:** Removed unused `QUERY_ALL_PACKAGES`, scoped `network_security_config.xml` cleartext solely to legacy HTTP mirror domains, enforced persistent v1/v2/v3 release signing (`REQUIRE_RELEASE_SIGNING=true` on tags + cert SHA-256 in `SHA256SUMS.txt`), and upgraded the in-app updater to `PackageInstaller.Session` with `USER_ACTION_NOT_REQUIRED`.
+
+### Previous (`v5.3.9`)
 - **Integrated uBlock Ad Blocker & Chrome-Style Red Shield (`🛡️ X`):** Bundled curated EasyList/EasyPrivacy/uBlock video-ad, popup, tracker & redirect rules inside `VideoPlayerActivity` and `BrowserActivity`/`BrowserClient` with live count badge, `ON/OFF` toggle, `Block Popups`, `Redirect Guard`, site whitelist & `Refresh Page`.
 - **`APP | BROWSER` Sliding Toggle & Full Episode Lists:** Top toggle on Anime, Donghua & Drama Series Details and Video Player; removed 180-episode cap with 100-episode Range Tabs (`1-100`..`501-671`), 4-column Grid default, `Oldest`/`Newest` sort, and concurrent `Semaphore(4)` fastest-server auto-connect banner.
 - **ML Kit Multi-Script Live Bubble Translate & Instant Manhuarm Fonts:** Real bundled ML Kit Text Recognition (`JA/ZH/KO/Latin`) with floating `Source → Target • Auto OCR Active` HUD & spinner; live `ABC` typeface previews, `Normal | UPPER CASE | lower case` segmented pills, and instant re-render keeping the 2.5h overlay JSON cache.

@@ -164,7 +164,12 @@ class AppUpdateActivity : BaseActivity<ActivityAppUpdateBinding>(), View.OnClick
 			)
 			.setPositiveButton("Install Update") { _, _ ->
 				try {
-					startActivity(intent)
+					val apkFile = viewModel.downloadedApkFile.value
+					if (apkFile != null && apkFile.exists()) {
+						io.github.yomitsuapp.yomitsu.core.github.launchApkInstaller(this, apkFile)
+					} else {
+						startActivity(intent)
+					}
 				} catch (e: Exception) {
 					if (e is ActivityNotFoundException) e.printStackTraceDebug() else onError(e)
 				}

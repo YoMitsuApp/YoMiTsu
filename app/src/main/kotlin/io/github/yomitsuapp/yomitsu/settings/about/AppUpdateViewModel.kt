@@ -30,6 +30,7 @@ class AppUpdateViewModel @Inject constructor(
 	val downloadProgress = MutableStateFlow(-1f)
 	val downloadState = MutableStateFlow(DownloadManager.STATUS_PENDING)
 	val installIntent = MutableStateFlow<Intent?>(null)
+	val downloadedApkFile = MutableStateFlow<File?>(null)
 	val onDownloadDone = MutableEventFlow<Intent>()
 
 	init {
@@ -63,6 +64,7 @@ class AppUpdateViewModel @Inject constructor(
 			}
 			res.onSuccess { file ->
 				downloadState.value = DownloadManager.STATUS_SUCCESSFUL
+				downloadedApkFile.value = file
 				val installer = buildInstallerIntent(file)
 				installIntent.value = installer
 				onDownloadDone.call(installer)

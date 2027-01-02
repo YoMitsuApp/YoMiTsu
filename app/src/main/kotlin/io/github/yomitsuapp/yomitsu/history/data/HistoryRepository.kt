@@ -54,7 +54,7 @@ import javax.inject.Provider
 class HistoryRepository @Inject constructor(
 	private val db: MangaDatabase,
 	private val settings: AppSettings,
-	private val scrobblers: Set<@JvmSuppressWildcards Scrobbler>,
+	private val scrobblersProvider: dagger.Lazy<Set<@JvmSuppressWildcards Scrobbler>>,
 	private val mangaRepository: MangaDataRepository,
 	private val localObserver: HistoryLocalObserver,
 	private val newChaptersUseCaseProvider: Provider<CheckNewChaptersUseCase>,
@@ -164,7 +164,7 @@ class HistoryRepository @Inject constructor(
 				),
 			)
 			newChaptersUseCaseProvider.get()(manga, currentChapterId)
-			scrobblers.forEach {
+			scrobblersProvider.get().forEach {
 				if (it.scrobblerService.supportsManga(manga)) {
 					it.tryScrobble(manga, currentChapterId)
 				}

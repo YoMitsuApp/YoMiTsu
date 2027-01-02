@@ -131,10 +131,11 @@ object NovelTranslatorSettingsDialog {
 			override fun onNothingSelected(parent: AdapterView<*>?) = Unit
 		}
 
-		// Offline ML Kit Model Pack Management
-		root.addView(label("Offline Model Pack (ML Kit On-Device • ~30 MB)"))
+		// Optional Offline ML Kit Model Pack Management (never required for Free Google Translate)
+		val packSectionLabel = label("Optional Offline Model Pack (ML Kit On-Device • ~30 MB)")
+		root.addView(packSectionLabel)
 		val packStatus = TextView(context).apply {
-			text = "Checking installed language packs…"
+			text = "Optional — not needed for Google Translate (Free - Instant)."
 			setTextColor(Color.parseColor("#E0D9F2"))
 			textSize = 12f
 			setPadding(0, 0, 0, (6 * d).toInt())
@@ -179,7 +180,13 @@ object NovelTranslatorSettingsDialog {
 			},
 		)
 
-		fun refreshPackStatus() {
+		fun refreshPackStatusIfSelected() {
+			val p = providers.getOrElse(providerSpinner.selectedItemPosition) { NovelTranslatorProvider.GOOGLE_FREE }
+			if (p != NovelTranslatorProvider.ML_KIT_OFFLINE) {
+				packStatus.text = "Optional — not needed for ${p.label}."
+				deleteBtn.isEnabled = false
+				return
+			}
 			val tgt = langs.getOrElse(langSpinner.selectedItemPosition) { TranslationLanguage.ENGLISH }
 			scope.launch {
 				val ok = service.isModelDownloaded(tgt)
@@ -191,9 +198,16 @@ object NovelTranslatorSettingsDialog {
 				deleteBtn.isEnabled = ok
 			}
 		}
-		refreshPackStatus()
+		refreshPackStatusIfSelected()
+		providerSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+			override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+				syncProviderFields(position)
+				refreshPackStatusIfSelected()
+			}
+			override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+		}
 		langSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-			override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) = refreshPackStatus()
+			override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) = refreshPackStatusIfSelected()
 			override fun onNothingSelected(parent: AdapterView<*>?) = Unit
 		}
 
@@ -211,7 +225,7 @@ object NovelTranslatorSettingsDialog {
 				} else {
 					Toast.makeText(context, "Download failed: ${res.exceptionOrNull()?.message ?: "network error"}", Toast.LENGTH_SHORT).show()
 				}
-				refreshPackStatus()
+				refreshPackStatusIfSelected()
 			}
 		}
 		deleteBtn.setOnClickListener {
@@ -219,7 +233,7 @@ object NovelTranslatorSettingsDialog {
 			scope.launch {
 				service.deleteMlKitModel(tgt)
 				Toast.makeText(context, "Deleted offline ${tgt.displayName} pack", Toast.LENGTH_SHORT).show()
-				refreshPackStatus()
+				refreshPackStatusIfSelected()
 			}
 		}
 

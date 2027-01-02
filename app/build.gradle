@@ -68,8 +68,8 @@ android {
 		applicationId 'io.github.yomitsuapp.yomitsu'
 		minSdk = 23
 		targetSdk = 37
-		versionCode = 5040
-        versionName = '5.4.0'
+		versionCode = 5041
+        versionName = '5.4.1'
 		generatedDensities = []
 		ndk {
 			// ARM only. x86 and x86_64 devices - Intel Chromebooks, emulators, BlueStacks - run these
@@ -154,6 +154,9 @@ android {
 				storePassword keyProps['storePassword']
 				keyAlias keyProps['keyAlias']
 				keyPassword keyProps['keyPassword']
+				enableV1Signing = true
+				enableV2Signing = true
+				enableV3Signing = true
 			}
 		}
 	}
@@ -162,7 +165,12 @@ android {
 			applicationIdSuffix = '.debug'
 		}
 		release {
-			signingConfig signingConfigs.findByName('release') ?: signingConfigs.debug
+			def requireReleaseSigning = (System.getenv('REQUIRE_RELEASE_SIGNING') ?: 'false').toBoolean()
+			def releaseSigning = signingConfigs.findByName('release')
+			if (releaseSigning == null && requireReleaseSigning) {
+				throw new GradleException('REQUIRE_RELEASE_SIGNING=true but key.properties / release keystore is missing. Refusing to fall back to debug signing.')
+			}
+			signingConfig releaseSigning ?: signingConfigs.debug
 			minifyEnabled true
 			shrinkResources true
 			proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'

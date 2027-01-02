@@ -42,12 +42,37 @@ interface NetworkModule {
 		@Singleton
 		fun provideCookieJar(
 			@ApplicationContext context: Context
-		): MutableCookieJar = runCatching {
-			AndroidCookieJar()
-		}.getOrElse { e ->
-			e.printStackTraceDebug()
-			// WebView is not available
-			PreferencesCookieJar(context)
+		): MutableCookieJar = object : MutableCookieJar {
+			@Volatile
+			private var delegate: MutableCookieJar? = null
+
+			private fun resolve(): MutableCookieJar {
+				delegate?.let { return it }
+				return synchronized(this) {
+					delegate ?: runCatching {
+						AndroidCookieJar()
+					}.getOrElse { e ->
+						e.printStackTraceDebug()
+						// WebView is not available
+						PreferencesCookieJar(context)
+					}.also { delegate = it }
+				}
+			}
+
+			override fun loadForRequest(url: okhttp3.HttpUrl) = resolve().loadForRequest(url)
+
+			override fun saveFromResponse(url: okhttp3.HttpUrl, cookies: List<okhttp3.Cookie>) {
+				resolve().saveFromResponse(url, cookies)
+			}
+
+			override fun removeCookies(
+				url: okhttp3.HttpUrl,
+				predicate: androidx.core.util.Predicate<okhttp3.Cookie>?,
+			) {
+				resolve().removeCookies(url, predicate)
+			}
+
+			override suspend fun clear() = resolve().clear()
 		}
 
 		@Provides

@@ -1190,32 +1190,95 @@ class TextReaderActivity : BaseFullscreenActivity<ActivityTextReaderBinding>(), 
 				if (rawSubtitle.isNotBlank()) add(rawSubtitle)
 				addAll(blockTexts)
 			}
-			val batchMap = translationService.translateBatch(allInputs, detectedLang, target)
-			if (isFinishing || !hasViewBinding() || shown?.serial != request.serial) return@launch
-			translateBannerController?.setTranslating(false)
-			val trSub = batchMap[rawSubtitle]
-			if (!trSub.isNullOrBlank() && trSub != rawSubtitle) {
-				supportActionBar?.subtitle = if (mode == NovelTranslationMode.BILINGUAL) "$trSub • $rawSubtitle" else trSub
+			val isPaged = style.settings.flow == TextFlow.PAGES
+			val visibleBlockIdx = if (!isPaged) {
+				val firstPos = scrollLayoutManager.findFirstVisibleItemPosition().coerceAtLeast(0)
+				(firstPos - 1).coerceAtLeast(0)
+			} else {
+				0
 			}
-			val translatedBlocks = rawChapter.blocks.map { block ->
-				val tr = batchMap[block.text.trim()]
-				if (tr.isNullOrBlank() || tr == block.text.trim()) {
-					block
-				} else {
-					val combined = when (mode) {
-						NovelTranslationMode.BILINGUAL -> "$tr\n${block.text}"
-						NovelTranslationMode.TRANSLATED -> tr
-						NovelTranslationMode.ORIGINAL -> block.text
+			val mergedMap = HashMap<String, String>(allInputs.size)
+			var firstBatchShown = false
+
+			fun applyCurrentTranslations() {
+				if (isFinishing || !hasViewBinding() || shown?.serial != request.serial) return
+				val trSub = mergedMap[rawSubtitle.trim()]
+				if (!trSub.isNullOrBlank() && trSub != rawSubtitle.trim()) {
+					supportActionBar?.subtitle = if (mode == NovelTranslationMode.BILINGUAL) "$trSub • $rawSubtitle" else trSub
+				}
+				val translatedBlocks = rawChapter.blocks.map { block ->
+					val key = block.text.trim()
+					val tr = mergedMap[key]
+					if (tr.isNullOrBlank() || tr == key) {
+						block
+					} else {
+						val combined = when (mode) {
+							NovelTranslationMode.BILINGUAL -> "$tr\n${block.text}"
+							NovelTranslationMode.TRANSLATED -> tr
+							NovelTranslationMode.ORIGINAL -> block.text
+						}
+						block.copy(text = combined, spans = emptyList())
 					}
-					block.copy(text = combined, spans = emptyList())
+				}
+				val updated = rawChapter.copy(
+					blocks = translatedBlocks,
+					blockLengths = IntArray(translatedBlocks.size) { translatedBlocks[it].text.length },
+				)
+				shownChapter = updated
+				if (!isPaged) {
+					val anchorPos = scrollLayoutManager.findFirstVisibleItemPosition().coerceAtLeast(0)
+					val anchorTop = scrollLayoutManager.findViewByPosition(anchorPos)?.top ?: 0
+					val chapterHighlights = chapterHighlightsFor(request.chapter.id)
+					scrollAdapter.submitChapter(
+						blocks = updated.blocks,
+						hasPrev = request.index > 0,
+						hasNext = request.index < request.chaptersCount - 1,
+						prevLabel = getString(R.string.prev_chapter),
+						nextLabel = getString(R.string.next_chapter),
+						style = style,
+						location = shownLocation,
+						source = viewModel.manga.value?.source,
+						highlights = chapterHighlights,
+						activeMark = activeMark,
+						speakingBlock = speakingBlock,
+						speakingRange = speakingRange,
+					)
+					if (anchorPos > 0 || anchorTop != 0) {
+						scrollLayoutManager.scrollToPositionWithOffset(anchorPos, anchorTop)
+					}
+				} else if (!firstBatchShown) {
+					bindChapterToViews(request, updated, style, 0, 0, false, activeMark)
 				}
 			}
-			val updated = rawChapter.copy(
-				blocks = translatedBlocks,
-				blockLengths = IntArray(translatedBlocks.size) { translatedBlocks[it].text.length },
+
+			translationService.translateProgressive(
+				items = allInputs,
+				sourceLang = detectedLang,
+				target = target,
+				chapterUrl = request.chapter.url,
+				visibleStartIndex = visibleBlockIdx,
+				priorityCount = 12,
+				onBatchReady = { delta ->
+					if (isFinishing || !hasViewBinding() || shown?.serial != request.serial) return@translateProgressive
+					mergedMap.putAll(delta)
+					applyCurrentTranslations()
+					if (!firstBatchShown) {
+						firstBatchShown = true
+						translateBannerController?.setTranslating(false)
+					}
+				},
 			)
-			shownChapter = updated
-			bindChapterToViews(request, updated, style, 0, 0, false, activeMark)
+			if (isFinishing || !hasViewBinding() || shown?.serial != request.serial) return@launch
+			translateBannerController?.setTranslating(false)
+			if (isPaged && mergedMap.isNotEmpty()) {
+				val curBlock = currentPages.getOrNull(viewBinding.pagerView.currentItem)?.firstBlockIndex ?: 0
+				val trSub = mergedMap[rawSubtitle.trim()]
+				if (!trSub.isNullOrBlank() && trSub != rawSubtitle.trim()) {
+					supportActionBar?.subtitle = if (mode == NovelTranslationMode.BILINGUAL) "$trSub • $rawSubtitle" else trSub
+				}
+				val finalChapter = shownChapter ?: rawChapter
+				bindChapterToViews(request, finalChapter, style, curBlock, 0, false, activeMark)
+			}
 		}
 	}
 

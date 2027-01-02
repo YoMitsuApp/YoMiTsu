@@ -41,12 +41,15 @@ import kotlin.io.use
 
 @Singleton
 class MangaLoaderContextImpl @Inject constructor(
-    @MangaHttpClient override val httpClient: OkHttpClient,
+    @MangaHttpClient private val httpClientProvider: dagger.Lazy<OkHttpClient>,
     override val cookieJar: MutableCookieJar,
     @ApplicationContext private val androidContext: Context,
     private val webViewExecutor: WebViewExecutor,
     private val webViewRequestInterceptorExecutor: WebViewRequestInterceptorExecutor,
 ) : MangaLoaderContext() {
+
+    override val httpClient: OkHttpClient
+        get() = httpClientProvider.get()
 
     private val webViewUserAgent by lazy { obtainWebViewUserAgent() }
 

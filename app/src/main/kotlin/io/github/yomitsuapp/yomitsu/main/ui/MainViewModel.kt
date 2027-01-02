@@ -7,7 +7,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.plus
-import kotlinx.coroutines.withTimeoutOrNull
 import io.github.yomitsuapp.yomitsu.core.exceptions.EmptyHistoryException
 import io.github.yomitsuapp.yomitsu.core.github.AppUpdateRepository
 import io.github.yomitsuapp.yomitsu.core.prefs.AppSettings
@@ -63,12 +62,8 @@ class MainViewModel @Inject constructor(
 	)
 
 	init {
-		// Short timeout off main thread so startup network checks never stall or lock the UI.
-		launchJob(Dispatchers.IO) {
-			withTimeoutOrNull(8_000L) {
-				appUpdateRepository.fetchUpdate()
-			}
-		}
+		// Cold-start update check is deferred inside MainActivity past frame 1 so OkHttp/WebView
+		// never slow down or contend with initial splash rendering.
 	}
 
 	fun openLastReader() {

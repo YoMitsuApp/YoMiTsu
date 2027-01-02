@@ -193,6 +193,38 @@ object ReleaseNotesHelper {
 
 	val bundledReleases: List<ReleaseNotesEntry> = listOf(
 		ReleaseNotesEntry(
+			version = "v5.4.1",
+			tagName = "v5.4.1",
+			codename = "Instant Launch, Progressive Free Novel Translator, Multi-Bot Novel Crawlers & Play Protect Hardening",
+			publishedDate = "2027-01-02",
+			htmlUrl = "${REPO_RELEASE_BASE}v5.4.1",
+			iconRes = R.drawable.ic_emblem_main,
+			sections = listOf(
+				ReleaseSection(
+					title = "Security & Performance",
+					kind = ReleaseSectionKind.SECURITY_PERF,
+					items = listOf(
+						"Eliminated the cold-start black screen: converted heavy BaseApp & MainActivity singletons to dagger.Lazy<T>, deferred workers/observers/registry sync past frame 1, and added an instant native splash backdrop handing off seamlessly to the active App Icon or 3D Cyber-Cat overlay.",
+						"Hardened Google Play Protect trust: removed unused QUERY_ALL_PACKAGES, scoped network_security_config.xml cleartext strictly to legacy HTTP mirror domains (kadxyiliao.com, neverssl.com, localhost), enforced persistent v1/v2/v3 release signing on tags with SHA-256 cert fingerprint logging, and upgraded the in-app updater to PackageInstaller.Session (USER_ACTION_NOT_REQUIRED on Android 12+).",
+					),
+				),
+				ReleaseSection(
+					title = "New Features",
+					kind = ReleaseSectionKind.NEW_FEATURES,
+					items = listOf(
+						"Rebuilt NovelTranslationService with multi-endpoint free Google Translate failover (clients5 primary, gtx, translate.google.com/m), Semaphore(4) ~1,800-char chunking, strict 6s/8s timeouts, visible-paragraphs-first progressive rendering preserving scroll position, chapter JSON cache, and zero ML Kit download wait.",
+					),
+				),
+				ReleaseSection(
+					title = "Source & Parser Fixes",
+					kind = ReleaseSectionKind.SOURCE_FIXES,
+					items = listOf(
+						"Added NovelMultiBotCrawler (Semaphore(4)) across 19 active Chinese & Traditional novel parsers (including newly unlocked GongziCP JSON API) with dedicated/paginated TOC extraction, top preview-block deduplication, GB18030/UTF-8 decoding, and chronological ordering.",
+					),
+				),
+			),
+		),
+		ReleaseNotesEntry(
 			version = "v5.4.0",
 			tagName = "v5.4.0",
 			codename = "uBlock Origin Engine, Decoupled Splash & Dynamic Icons, Instant Comic Reader & 18 Chinese Novel Sources",

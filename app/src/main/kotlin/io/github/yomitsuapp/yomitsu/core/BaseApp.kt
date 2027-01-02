@@ -3,11 +3,15 @@ package io.github.yomitsuapp.yomitsu.core
 import android.app.Application
 import android.content.Context
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import androidx.annotation.WorkerThread
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.hilt.work.HiltWorkerFactory
+import androidx.preference.PreferenceManager
 import androidx.room.InvalidationTracker
 import androidx.work.Configuration
+import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -43,6 +47,7 @@ import io.github.yomitsuapp.yomitsu.local.domain.model.LocalManga
 import io.github.yomitsuapp.parsers.util.suspendlazy.getOrNull
 import io.github.yomitsuapp.yomitsu.settings.work.WorkScheduleManager
 import java.security.Security
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Provider
 
@@ -53,28 +58,28 @@ open class BaseApp : Application(), Configuration.Provider {
 	lateinit var databaseObserversProvider: Provider<Set<@JvmSuppressWildcards InvalidationTracker.Observer>>
 
 	@Inject
-	lateinit var activityLifecycleCallbacks: Set<@JvmSuppressWildcards ActivityLifecycleCallbacks>
+	lateinit var activityLifecycleCallbacksProvider: Provider<Set<@JvmSuppressWildcards ActivityLifecycleCallbacks>>
 
 	@Inject
 	lateinit var database: Provider<MangaDatabase>
 
 	@Inject
-	lateinit var settings: AppSettings
+	lateinit var settingsProvider: Lazy<AppSettings>
 
 	@Inject
-	lateinit var workerFactory: HiltWorkerFactory
+	lateinit var workerFactoryProvider: Provider<HiltWorkerFactory>
 
 	@Inject
-	lateinit var dismissalConsent: DismissalConsent
+	lateinit var dismissalConsentProvider: Lazy<DismissalConsent>
 
 	@Inject
-	lateinit var appValidator: AppValidator
+	lateinit var appValidatorProvider: Lazy<AppValidator>
 
 	@Inject
-	lateinit var workScheduleManager: WorkScheduleManager
+	lateinit var workScheduleManagerProvider: Lazy<WorkScheduleManager>
 
 	@Inject
-	lateinit var parsersUpdater: ParsersUpdater
+	lateinit var parsersUpdaterProvider: Lazy<ParsersUpdater>
 
 	@Inject
 	lateinit var remoteRegistrySyncManagerProvider: Provider<RemoteRegistrySyncManager>
@@ -95,18 +100,21 @@ open class BaseApp : Application(), Configuration.Provider {
 	lateinit var captchaHandlerProvider: Provider<io.github.yomitsuapp.yomitsu.core.exceptions.resolve.CaptchaHandler>
 
 	@Inject
-	lateinit var startupAnimationPrefs: StartupAnimationPrefs
+	lateinit var startupAnimationPrefsProvider: Lazy<StartupAnimationPrefs>
 
 	@Inject
 	lateinit var localMangaIndexProvider: Provider<LocalMangaIndex>
 
 	@Inject
 	@LocalStorageChanges
-	lateinit var localStorageChanges: MutableSharedFlow<LocalManga?>
+	lateinit var localStorageChangesProvider: Provider<MutableSharedFlow<LocalManga?>>
+
+	private val deferredStartupStarted = AtomicBoolean(false)
+	private val mainHandler = Handler(Looper.getMainLooper())
 
 	override val workManagerConfiguration: Configuration
 		get() = Configuration.Builder()
-			.setWorkerFactory(workerFactory)
+			.setWorkerFactory(workerFactoryProvider.get())
 			.build()
 
 	@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -116,54 +124,77 @@ open class BaseApp : Application(), Configuration.Provider {
 		if (ACRA.isACRASenderServiceProcess()) {
 			return
 		}
-		// Before anything gets to ask which sources there are: the answer is in the parsers kept from the last run
-		parsersUpdater.start(this)
-		// The app process is the one that can hang, so ANR reporting is armed here. Everything else
-		// Sentry could do stays off; see SentryInitializer.
-		SentryInitializer.ensureInitialized(this, enableAnr = true)
-		AppCompatDelegate.setDefaultNightMode(settings.theme)
-		// TLS 1.3 support for Android < 10
-		if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-			Security.insertProviderAt(Conscrypt.newProvider(), 1)
-		}
-		setupActivityLifecycleCallbacks()
+		// Ultra-lightweight main-thread setup only (< 15ms) so frame 1 renders with zero black screen.
+		val nightMode = PreferenceManager.getDefaultSharedPreferences(this)
+			.getString(AppSettings.KEY_THEME, null)?.toIntOrNull()
+			?: AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+		AppCompatDelegate.setDefaultNightMode(nightMode)
+		registerLightweightForegroundTracker()
 		io.github.yomitsuapp.yomitsu.core.network.CloudFlareInterceptor.onClearanceVerifiedListener = { source ->
 			runCatching { captchaHandlerProvider.get().onClearanceVerifiedAsync(source) }
 		}
-		processLifecycleScope.launch {
-			ACRA.errorReporter.putCustomData("isOriginalApp", appValidator.isOriginalApp.getOrNull().toString())
-			ACRA.errorReporter.putCustomData("isMiui", RomCompat.isMiui.getOrNull().toString())
-		}
-		processLifecycleScope.launch(Dispatchers.Default) {
-			if (startupAnimationPrefs.config.value.cyberCatSplashEnabled) {
-				val entry = StartupAnimationCatalog.resolvePlayable(
-					this@BaseApp,
-					startupAnimationPrefs.config.value.selectedAnimationId,
-				)
-				SplashBitmapCache.preload(this@BaseApp, entry)
+		// Safety fallback so headless launches (workers, receivers, widgets) still initialize promptly.
+		mainHandler.postDelayed({ triggerDeferredStartup() }, 1_800L)
+	}
+
+	/**
+	 * Schedules all heavy initialization (parsers, Hilt singletons, Room observers, WorkManager,
+	 * Sentry, Conscrypt, icon/bitmap preload, telemetry, remote registry sync) off the cold-start
+	 * critical path. Invoked from `MainActivity` immediately after frame 1 is queued.
+	 */
+	@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+	fun triggerDeferredStartup() {
+		if (!deferredStartupStarted.compareAndSet(false, true)) return
+		mainHandler.removeCallbacksAndMessages(null)
+		// Lightweight main-thread registrations that must run on the UI looper, pushed past frame 1.
+		mainHandler.post {
+			runCatching { parsersUpdaterProvider.get().start(this) }
+			runCatching {
+				activityLifecycleCallbacksProvider.get().forEach {
+					registerActivityLifecycleCallbacks(it)
+				}
 			}
-			setupDatabaseObservers()
-			localStorageChanges.collect(localMangaIndexProvider.get())
+			runCatching { sessionTempCacheManagerProvider.get().registerLifecycle() }
 		}
 		val boundedIo = Dispatchers.IO.limitedParallelism(3)
+		processLifecycleScope.launch(Dispatchers.Default) {
+			kotlinx.coroutines.delay(450L)
+			runCatching { SentryInitializer.ensureInitialized(this@BaseApp, enableAnr = true) }
+			if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+				runCatching { Security.insertProviderAt(Conscrypt.newProvider(), 1) }
+			}
+			runCatching {
+				val prefs = startupAnimationPrefsProvider.get()
+				if (prefs.config.value.cyberCatSplashEnabled) {
+					val entry = StartupAnimationCatalog.resolvePlayable(
+						this@BaseApp,
+						prefs.config.value.selectedAnimationId,
+					)
+					SplashBitmapCache.preload(this@BaseApp, entry)
+				}
+			}
+			runCatching {
+				ACRA.errorReporter.putCustomData("isOriginalApp", appValidatorProvider.get().isOriginalApp.getOrNull().toString())
+				ACRA.errorReporter.putCustomData("isMiui", RomCompat.isMiui.getOrNull().toString())
+			}
+			runCatching { SourceHealthRegistryStore.schedulePeriodic(this@BaseApp) }
+			runCatching { workScheduleManagerProvider.get().init() }
+			runCatching { dismissalConsentProvider.get().start() }
+			kotlinx.coroutines.delay(900L)
+			runCatching { setupDatabaseObservers() }
+			runCatching { localStorageChangesProvider.get().collect(localMangaIndexProvider.get()) }
+		}
 		processLifecycleScope.launch(boundedIo) {
-			// Load persisted health badges immediately (non-blocking), defer network calls until after first frame.
+			kotlinx.coroutines.delay(450L)
+			// Load persisted health badges & registries after frame 1, defer network calls further.
 			runCatching { sourceHealthRegistryStoreProvider.get().ensureLoadedAsync() }
 			runCatching { customWebsiteManagerProvider.get().ensureLoaded() }
 			runCatching { remoteRegistrySyncManagerProvider.get().loadCachedOnStartup() }
-			kotlinx.coroutines.delay(1_500L)
+			kotlinx.coroutines.delay(1_800L)
 			runCatching { sourceHealthRegistryStoreProvider.get().syncRemoteManifest(force = false) }
 			runCatching { installTelemetryManagerProvider.get().reportOnLaunch() }
 			runCatching { remoteRegistrySyncManagerProvider.get().syncAllNow() }
 		}
-		runCatching {
-			sessionTempCacheManagerProvider.get().registerLifecycle()
-		}
-		runCatching {
-			SourceHealthRegistryStore.schedulePeriodic(this)
-		}
-		workScheduleManager.init()
-		dismissalConsent.start()
 	}
 
 	override fun attachBaseContext(base: Context) {
@@ -216,10 +247,7 @@ open class BaseApp : Application(), Configuration.Provider {
 		}
 	}
 
-	private fun setupActivityLifecycleCallbacks() {
-		activityLifecycleCallbacks.forEach {
-			registerActivityLifecycleCallbacks(it)
-		}
+	private fun registerLightweightForegroundTracker() {
 		registerActivityLifecycleCallbacks(
 			object : io.github.yomitsuapp.yomitsu.core.ui.DefaultActivityLifecycleCallbacks {
 				private var startedActivities = 0

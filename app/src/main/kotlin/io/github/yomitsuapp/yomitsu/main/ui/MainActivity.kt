@@ -155,31 +155,31 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 	lateinit var communitySettings: CommunitySettings
 
 	@Inject
-	lateinit var communityApi: CommunityApi
+	lateinit var communityApi: dagger.Lazy<CommunityApi>
 
 	@Inject
-	lateinit var sourceScoreSyncScheduler: SourceScoreSyncWorker.Scheduler
+	lateinit var sourceScoreSyncScheduler: dagger.Lazy<SourceScoreSyncWorker.Scheduler>
 
 	@Inject
-	lateinit var communityReplyNotifier: CommunityReplyNotifier
+	lateinit var communityReplyNotifier: dagger.Lazy<CommunityReplyNotifier>
 
 	@Inject
-	lateinit var commentHistoryRepository: CommunityCommentHistoryRepository
+	lateinit var commentHistoryRepository: dagger.Lazy<CommunityCommentHistoryRepository>
 
 	@Inject
-	lateinit var donationReminder: DonationReminder
+	lateinit var donationReminder: dagger.Lazy<DonationReminder>
 
 	@Inject
-	lateinit var db: MangaDatabase
+	lateinit var db: dagger.Lazy<MangaDatabase>
 
 	@Inject
 	lateinit var settings: AppSettings
 
 	@Inject
-	lateinit var scrobblers: Set<@JvmSuppressWildcards Scrobbler>
+	lateinit var scrobblers: dagger.Lazy<Set<@JvmSuppressWildcards Scrobbler>>
 
 	@Inject
-	lateinit var backfillPlanner: TrackerBackfillPlanner
+	lateinit var backfillPlanner: dagger.Lazy<TrackerBackfillPlanner>
 
 	@Inject
 	lateinit var appIconManager: AppIconManager
@@ -197,22 +197,23 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 	lateinit var onboardingManager: OnboardingManager
 
 	@Inject
-	lateinit var appUpdateRepository: AppUpdateRepository
+	lateinit var appUpdateRepository: dagger.Lazy<AppUpdateRepository>
 
 	@Inject
-	lateinit var appHealthTelemetryManager: AppHealthTelemetryManager
+	lateinit var appHealthTelemetryManager: dagger.Lazy<AppHealthTelemetryManager>
 
 	@Inject
-	lateinit var matrixClient: MatrixClient
+	lateinit var matrixClient: dagger.Lazy<MatrixClient>
 
 	@Inject
-	lateinit var customWebsiteManager: io.github.yomitsuapp.yomitsu.customsource.CustomWebsiteManager
+	lateinit var customWebsiteManager: dagger.Lazy<io.github.yomitsuapp.yomitsu.customsource.CustomWebsiteManager>
 
 	private var pendingAppIconSplash: Boolean = false
 	private var pendingStartupAnim: StartupAnimationEntry? = null
 	private var pendingUpdateModal: AppVersion? = null
 	private val mainPanelReadinessGate = MainPanelReadinessGate()
 	private var pendingNotificationPromptJob: kotlinx.coroutines.Job? = null
+	private var nativeSplashBackdrop: View? = null
 	@Volatile
 	private var isFirstSplashFrameDrawn: Boolean = false
 
@@ -256,11 +257,9 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		val splashScreen = installSplashScreen()
-		splashScreen.setKeepOnScreenCondition {
-			(pendingAppIconSplash || pendingStartupAnim != null) && !isFirstSplashFrameDrawn
-		}
+		// Hand off OS splash immediately to our lightweight native splash backdrop (zero black screen wait).
+		splashScreen.setKeepOnScreenCondition { false }
 		splashScreen.setOnExitAnimationListener { splashViewProvider ->
-			// Exit OS splash immediately so our decoupled overlays (App Icon / 3D Cyber-Cat) run independently.
 			runCatching { splashViewProvider.iconView.alpha = 0f }
 			runCatching { splashViewProvider.remove() }
 		}
@@ -269,6 +268,21 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 		setSupportActionBar(viewBinding.searchBar)
 		// What the floating bar covers reaches the lists as part of the bottom inset. See updateContainerBottomMargin
 		ViewCompat.setOnApplyWindowInsetsListener(viewBinding.container) { _, insets -> insets.withFloatingNavCover() }
+
+		// Decoupled cold-start splashes: show native backdrop IMMEDIATELY on frame 1 so there is zero black delay.
+		pendingAppIconSplash = savedInstanceState == null && startupAnimationPrefs.shouldShowAppIconSplash(isFreshCreate = true)
+		pendingStartupAnim = if (savedInstanceState == null) {
+			startupAnimationPrefs.resolveForLaunch(
+				isFreshCreate = true,
+				pairedIconAnimationId = appIconManager.activeIcon.value.id,
+			)
+		} else null
+		if (pendingAppIconSplash || pendingStartupAnim != null) {
+			mainPanelReadinessGate.onSplashShown()
+			attachNativeSplashBackdrop()
+		} else {
+			mainPanelReadinessGate.onSplashCompletelyDismissed()
+		}
 
 		viewBinding.fab?.setOnClickListener(this)
 		viewBinding.navRail?.headerView?.findViewById<View>(R.id.railFab)?.setOnClickListener(this)
@@ -301,26 +315,12 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 				val activeWorld = mediaPanelStore.activeWorld.value ?: io.github.yomitsuapp.yomitsu.core.model.MediaWorld.fromDomain(mediaPanelStore.activeDomain.value)
 				io.github.yomitsuapp.yomitsu.customsource.CustomWebsiteSheetHost.show(
 					activity = this@MainActivity,
-					manager = customWebsiteManager,
+					manager = customWebsiteManager.get(),
 					activeDomain = activeWorld.mediaDomain,
 					activePanelId = activeWorld.id,
 					activePanelLabel = activeWorld.shortLabel,
 				)
 			}
-			io.github.yomitsuapp.yomitsu.customsource.CustomWebsiteSheetHost.attachStatusChip(
-				activity = this@MainActivity,
-				manager = customWebsiteManager,
-				onTap = {
-					val activeWorld = mediaPanelStore.activeWorld.value ?: io.github.yomitsuapp.yomitsu.core.model.MediaWorld.fromDomain(mediaPanelStore.activeDomain.value)
-					io.github.yomitsuapp.yomitsu.customsource.CustomWebsiteSheetHost.show(
-						activity = this@MainActivity,
-						manager = customWebsiteManager,
-						activeDomain = activeWorld.mediaDomain,
-						activePanelId = activeWorld.id,
-						activePanelLabel = activeWorld.shortLabel,
-					)
-				},
-			)
 			setOnAnchorBoundsChangedListener { pill, circle, portalX ->
 				viewBinding.navAmbientOverlay?.updateAnchorWindowBounds(pill, circle, portalX)
 			}
@@ -387,12 +387,6 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 				invalidateOptionsMenu()
 			}
 		}.launchIn(lifecycleScope)
-		commentHistoryRepository.observeUnreadRepliesCount().onEach { count ->
-			if (unreadRepliesCount != count) {
-				unreadRepliesCount = count
-				invalidateOptionsMenu()
-			}
-		}.launchIn(lifecycleScope)
 		viewBinding.searchBar.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
 			if (viewBinding.topBarRow != null) {
 				hideInlineSearchBarMenu()
@@ -406,37 +400,49 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 			}
 		}
 
-		// Decoupled cold-start splashes: (1) App Icon Splash (enable_app_icon_splash), (2) 3D Cyber-Cat Splash (enable_cyber_cat_splash)
-		pendingAppIconSplash = savedInstanceState == null && startupAnimationPrefs.shouldShowAppIconSplash(isFreshCreate = true)
-		pendingStartupAnim = if (savedInstanceState == null) {
-			startupAnimationPrefs.resolveForLaunch(
-				isFreshCreate = true,
-				pairedIconAnimationId = appIconManager.activeIcon.value.id,
-			)?.also { active ->
-				io.github.yomitsuapp.yomitsu.core.startup.SplashBitmapCache.preloadSync(this, active)
-			}
-		} else null
-		if (pendingAppIconSplash || pendingStartupAnim != null) {
-			mainPanelReadinessGate.onSplashShown()
-		} else {
-			mainPanelReadinessGate.onSplashCompletelyDismissed()
-		}
-		renderMainOverlays()
-		if (pendingAppIconSplash || pendingStartupAnim != null) {
-			window.decorView.postDelayed({ isFirstSplashFrameDrawn = true }, 600L)
-		}
-		// Defer non-critical cold-start network work after first rendered frame via Choreographer
-		android.view.Choreographer.getInstance().postFrameCallback {
+		// Push Compose splash composition and heavy BaseApp singletons strictly past frame 1 so the
+		// native backdrop paints immediately with zero black-screen stall.
+		window.decorView.post {
+			if (isFinishing || isDestroyed) return@post
+			renderMainOverlays()
+			(application as? io.github.yomitsuapp.yomitsu.core.BaseApp)?.triggerDeferredStartup()
 			if (!pendingAppIconSplash && pendingStartupAnim == null) {
 				isFirstSplashFrameDrawn = true
 			}
 			lifecycleScope.launch {
-				delay(1500L)
+				delay(600L)
 				if (isFinishing || isDestroyed) return@launch
-				appHealthTelemetryManager.reportStartupTelemetryAsync()
-				sourceScoreSyncScheduler.schedule()
+				runCatching { communityReplyNotifier.get().watchWhileOpen(this@MainActivity) }
+				runCatching {
+					commentHistoryRepository.get().observeUnreadRepliesCount().onEach { count ->
+						if (unreadRepliesCount != count) {
+							unreadRepliesCount = count
+							invalidateOptionsMenu()
+						}
+					}.launchIn(lifecycleScope)
+				}
+				runCatching {
+					io.github.yomitsuapp.yomitsu.customsource.CustomWebsiteSheetHost.attachStatusChip(
+						activity = this@MainActivity,
+						manager = customWebsiteManager.get(),
+						onTap = {
+							val activeWorld = mediaPanelStore.activeWorld.value ?: io.github.yomitsuapp.yomitsu.core.model.MediaWorld.fromDomain(mediaPanelStore.activeDomain.value)
+							io.github.yomitsuapp.yomitsu.customsource.CustomWebsiteSheetHost.show(
+								activity = this@MainActivity,
+								manager = customWebsiteManager.get(),
+								activeDomain = activeWorld.mediaDomain,
+								activePanelId = activeWorld.id,
+								activePanelLabel = activeWorld.shortLabel,
+							)
+						},
+					)
+				}
+				delay(1200L)
+				if (isFinishing || isDestroyed) return@launch
+				runCatching { appHealthTelemetryManager.get().reportStartupTelemetryAsync() }
+				runCatching { sourceScoreSyncScheduler.get().schedule() }
 				val update = withContext(Dispatchers.IO) {
-					runCatching { appUpdateRepository.fetchUpdate() }.getOrNull()
+					runCatching { appUpdateRepository.get().fetchUpdate() }.getOrNull()
 				}
 				if (update != null && !isFinishing && !isDestroyed) {
 					pendingUpdateModal = update
@@ -445,7 +451,6 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 			}
 		}
 
-		communityReplyNotifier.watchWhileOpen(this)
 		if (savedInstanceState == null) {
 			applyTargetWorldFromIntent(intent)
 			openCommentsFromNotification(intent)
@@ -623,7 +628,7 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 					iconRes = R.drawable.ic_app_update,
 					onClick = {
 						lifecycleScope.launch {
-							val latest = withContext(Dispatchers.IO) { runCatching { appUpdateRepository.fetchUpdate() }.getOrNull() }
+							val latest = withContext(Dispatchers.IO) { runCatching { appUpdateRepository.get().fetchUpdate() }.getOrNull() }
 							if (latest != null) {
 								pendingUpdateModal = latest
 								renderMainOverlays()
@@ -662,6 +667,68 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 		)
 	}
 
+	private fun attachNativeSplashBackdrop() {
+		val root = viewBinding.root as? android.view.ViewGroup ?: return
+		if (nativeSplashBackdrop != null) return
+		val density = resources.displayMetrics.density
+		val container = android.widget.FrameLayout(this).apply {
+			setBackgroundColor(android.graphics.Color.parseColor("#07060E"))
+			elevation = 23f * density
+			isClickable = true
+			isFocusable = true
+		}
+		val anim = pendingStartupAnim
+		if (anim != null && !pendingAppIconSplash) {
+			val img = android.widget.ImageView(this).apply {
+				scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+				setImageResource(anim.drawableRes)
+			}
+			container.addView(
+				img,
+				android.widget.FrameLayout.LayoutParams(
+					android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+					android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+				),
+			)
+		} else {
+			val sizePx = (132f * density).toInt()
+			val img = android.widget.ImageView(this).apply {
+				scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+				setImageResource(appIconManager.activeIcon.value.previewRes)
+				clipToOutline = true
+				outlineProvider = object : android.view.ViewOutlineProvider() {
+					override fun getOutline(view: View, outline: android.graphics.Outline) {
+						outline.setRoundRect(0, 0, view.width, view.height, 30f * density)
+					}
+				}
+			}
+			container.addView(
+				img,
+				android.widget.FrameLayout.LayoutParams(sizePx, sizePx, android.view.Gravity.CENTER),
+			)
+		}
+		root.addView(
+			container,
+			android.view.ViewGroup.LayoutParams(
+				android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+				android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+			),
+		)
+		nativeSplashBackdrop = container
+	}
+
+	private fun dismissNativeSplashBackdrop() {
+		val view = nativeSplashBackdrop ?: return
+		nativeSplashBackdrop = null
+		view.animate()
+			.alpha(0f)
+			.setDuration(120L)
+			.withEndAction {
+				(view.parent as? android.view.ViewGroup)?.removeView(view)
+			}
+			.start()
+	}
+
 	private fun renderMainOverlays() {
 		val host = viewBinding.overlayHostCompose ?: return
 		val showIconSplash = pendingAppIconSplash
@@ -669,6 +736,7 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 		val showGlobalOnboarding = !showIconSplash && anim == null && !onboardingManager.globalCompleted.value
 		val update = if (!showIconSplash && anim == null && !showGlobalOnboarding) pendingUpdateModal else null
 		if (!showIconSplash && anim == null && !showGlobalOnboarding && update == null) {
+			dismissNativeSplashBackdrop()
 			host.visibility = View.GONE
 			host.setContent {}
 			return
@@ -680,7 +748,10 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 				showIconSplash -> io.github.yomitsuapp.yomitsu.core.startup.AppIconSplashOverlay(
 					icon = appIconManager.activeIcon.value,
 					reduceMotion = startupAnimationPrefs.config.value.reduceMotion,
-					onFirstFrameDrawn = { isFirstSplashFrameDrawn = true },
+					onFirstFrameDrawn = {
+						isFirstSplashFrameDrawn = true
+						dismissNativeSplashBackdrop()
+					},
 					onFinished = {
 						isFirstSplashFrameDrawn = true
 						pendingAppIconSplash = false
@@ -694,7 +765,10 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 				anim != null -> StartupAnimationOverlay(
 					animation = anim,
 					config = startupAnimationPrefs.config.value,
-					onFirstFrameDrawn = { isFirstSplashFrameDrawn = true },
+					onFirstFrameDrawn = {
+						isFirstSplashFrameDrawn = true
+						dismissNativeSplashBackdrop()
+					},
 					onFinished = {
 						isFirstSplashFrameDrawn = true
 						pendingStartupAnim = null
@@ -704,10 +778,10 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 					},
 				)
 				showGlobalOnboarding -> GlobalOnboardingOverlay(
-					initialUsername = matrixClient.getPreferredUsername(),
+					initialUsername = matrixClient.get().getPreferredUsername(),
 					onStartExploring = { chosenName ->
 						if (!chosenName.isNullOrBlank()) {
-							matrixClient.savePreferredUsername(chosenName)
+							matrixClient.get().savePreferredUsername(chosenName)
 							communitySettings.nickname = chosenName
 						}
 						onboardingManager.markGlobalCompleted()
@@ -791,14 +865,14 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 				withResumed {
 					CommunityAvatarSheet.show(supportFragmentManager, CommunityAvatarSheet.MODE_PROMPT)
 				}
-			} else if (donationReminder.takeIfDue()) {
+			} else if (donationReminder.get().takeIfDue()) {
 				withResumed { DonationReminderDialog.show(supportFragmentManager) }
 			} else if (
 				WrapAvailability.isAvailable() &&
 				settings.wrapPopupSeenYear < WrapAvailability.WRAP_YEAR &&
 				WrapAvailability.shouldShowPopup(
 					settings.wrapPopupSeenYear,
-					withContext(Dispatchers.IO) { db.getStatsDao().getEarliestSessionTimestamp() },
+					withContext(Dispatchers.IO) { db.get().getStatsDao().getEarliestSessionTimestamp() },
 				)
 			) {
 				withResumed {
@@ -806,10 +880,10 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 					WrapPromoDialogFragment.show(supportFragmentManager)
 				}
 			} else if (!settings.isBackfillPrompted) {
-				val connected = scrobblers.filter { it.isConnected }
+				val connected = scrobblers.get().filter { it.isConnected }
 				if (connected.isNotEmpty()) {
 					val count = withContext(Dispatchers.Default) {
-						backfillPlanner.countUnlinkedLibraryItems(connected.map { it.scrobblerService })
+						backfillPlanner.get().countUnlinkedLibraryItems(connected.map { it.scrobblerService })
 					}
 					if (count > 0) {
 						withResumed {
@@ -879,7 +953,7 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 		if (communitySettings.avatar != null || communitySettings.hasSeenAvatarPrompt) return false
 		if (communitySettings.isRegistered) {
 			val remote = withContext(Dispatchers.Default) {
-				runCatchingCancellable { communityApi.hello() }.getOrNull()
+				runCatchingCancellable { communityApi.get().hello() }.getOrNull()
 			}
 			if (!remote?.effectiveAvatar.isNullOrEmpty()) {
 				return false
@@ -1090,16 +1164,21 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 
 	private fun onFirstStart() = try {
 		lifecycleScope.launch(Dispatchers.Main) { // not a default `Main.immediate` dispatcher
-			withContext(Dispatchers.Default) {
-				LocalStorageCleanupWorker.enqueue(applicationContext)
-			}
 			withResumed {
-				MangaPrefetchService.prefetchLast(this@MainActivity)
 				mainPanelReadinessGate.onMainPanelResumed()
 				mainPanelReadinessGate.requestNotificationPromptWhenReady()
 				scheduleNotificationPromptIfReady()
-				startService(Intent(this@MainActivity, LocalIndexUpdateService::class.java))
-				startService(Intent(this@MainActivity, PeriodicalBackupService::class.java))
+			}
+			// Defer cleanup worker & background services until well past initial frame render.
+			delay(1_400L)
+			if (isFinishing || isDestroyed) return@launch
+			withContext(Dispatchers.Default) {
+				runCatching { LocalStorageCleanupWorker.enqueue(applicationContext) }
+			}
+			withResumed {
+				runCatching { MangaPrefetchService.prefetchLast(this@MainActivity) }
+				runCatching { startService(Intent(this@MainActivity, LocalIndexUpdateService::class.java)) }
+				runCatching { startService(Intent(this@MainActivity, PeriodicalBackupService::class.java)) }
 			}
 		}
 	} catch (e: IllegalStateException) {

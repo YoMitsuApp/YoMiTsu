@@ -16,7 +16,7 @@ import javax.inject.Inject
 
 class MirrorSwitcher @Inject constructor(
 	private val settings: AppSettings,
-	@MangaHttpClient private val okHttpClient: OkHttpClient,
+	@MangaHttpClient private val okHttpClientProvider: dagger.Lazy<OkHttpClient>,
 	private val networkState: NetworkState,
 ) {
 
@@ -71,7 +71,7 @@ class MirrorSwitcher @Inject constructor(
 			return null
 		}
 		val currentHost = repository.domain
-		val newHost = okHttpClient.newCall(
+		val newHost = okHttpClientProvider.get().newCall(
 			Request.Builder()
 				.url("https://$currentHost")
 				.head()
