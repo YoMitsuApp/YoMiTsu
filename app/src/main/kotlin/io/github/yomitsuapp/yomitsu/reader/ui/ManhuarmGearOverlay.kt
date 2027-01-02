@@ -29,8 +29,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -38,6 +36,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +48,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -60,11 +60,18 @@ import io.github.yomitsuapp.yomitsu.reader.domain.ManhuarmButtonVisibility
 import io.github.yomitsuapp.yomitsu.reader.domain.ManhuarmReaderStyle
 import io.github.yomitsuapp.yomitsu.reader.domain.ManhuarmStylePrefs
 import io.github.yomitsuapp.yomitsu.reader.domain.ManhuarmTextCase
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 /**
  * Floating gear (`⚙️`) drawer rendered **strictly when the active comic reader source is
  * `Manhuarm`**. Completely hidden/unmounted on every other source.
+ *
+ * Upgraded in `v5.3.9`:
+ * - Inline scrollable Font selector showing every bundled `.ttf` typeface with live `"ABC"` preview.
+ * - Segmented Case pills (`Normal` | `UPPER CASE` | `lower case`).
+ * - Instant live style application (`Apply Live` + live tap updates, debounced slider updates)
+ *   plus `Cancel` snapshot revert.
  */
 object ManhuarmGearOverlayHost {
 
@@ -80,7 +87,6 @@ object ManhuarmGearOverlayHost {
 		val root = activity.findViewById<ViewGroup>(android.R.id.content) ?: return null
 		root.findViewWithTag<View>(TAG)?.let { root.removeView(it) }
 		if (!ManhuarmStylePrefs.isManhuarmSource(sourceName)) {
-			// Strictly hidden/unmounted for non-Manhuarm sources.
 			return null
 		}
 		val density = activity.resources.displayMetrics.density
@@ -124,6 +130,7 @@ object ManhuarmGearOverlayHost {
 	) {
 		if (activity.isFinishing || activity.isDestroyed) return
 		runCatching { activeDialog?.dismiss() }
+		val snapshot = prefs.style.value
 		val dialog = AppCompatDialog(activity, android.R.style.Theme_Translucent_NoTitleBar).apply {
 			requestWindowFeature(Window.FEATURE_NO_TITLE)
 			setCanceledOnTouchOutside(true)
@@ -136,13 +143,35 @@ object ManhuarmGearOverlayHost {
 			setContent {
 				MaterialTheme {
 					val style by prefs.style.collectAsState()
+					var sliderPending by remember { mutableStateOf(0) }
+					LaunchedEffect(sliderPending) {
+						if (sliderPending > 0) {
+							delay(140L)
+							onStyleChanged(prefs.style.value)
+						}
+					}
 					ManhuarmGearDrawerCard(
 						style = style,
-						onUpdate = { transform ->
+						resolveFontFamily = { id ->
+							remember(id) { FontFamily(prefs.resolveTypeface(id)) }
+						},
+						onInstantUpdate = { transform ->
 							prefs.update(transform)
 							onStyleChanged(prefs.style.value)
 						},
-						onDismiss = { runCatching { dialog.dismiss() } },
+						onSliderUpdate = { transform ->
+							prefs.update(transform)
+							sliderPending++
+						},
+						onApplyLive = {
+							onStyleChanged(prefs.style.value)
+							runCatching { dialog.dismiss() }
+						},
+						onCancel = {
+							prefs.update { snapshot }
+							onStyleChanged(snapshot)
+							runCatching { dialog.dismiss() }
+						},
 					)
 				}
 			}
@@ -163,155 +192,228 @@ object ManhuarmGearOverlayHost {
 @Composable
 private fun ManhuarmGearDrawerCard(
 	style: ManhuarmReaderStyle,
-	onUpdate: ((ManhuarmReaderStyle) -> ManhuarmReaderStyle) -> Unit,
-	onDismiss: () -> Unit,
+	resolveFontFamily: @Composable (String) -> FontFamily,
+	onInstantUpdate: ((ManhuarmReaderStyle) -> ManhuarmReaderStyle) -> Unit,
+	onSliderUpdate: ((ManhuarmReaderStyle) -> ManhuarmReaderStyle) -> Unit,
+	onApplyLive: () -> Unit,
+	onCancel: () -> Unit,
 ) {
-	var fontMenuOpen by remember { mutableStateOf(false) }
-	val selectedFont = ManhuarmStylePrefs.FONTS.firstOrNull { it.id == style.fontId } ?: ManhuarmStylePrefs.FONTS.first()
 	val accent = Color(0xFF8B5CF6)
+	val pillCases = listOf(
+		ManhuarmTextCase.NORMAL to "Normal",
+		ManhuarmTextCase.UPPERCASE to "UPPER CASE",
+		ManhuarmTextCase.LOWERCASE to "lower case",
+	)
 
 	Box(
 		modifier = Modifier
 			.fillMaxSize()
-			.background(Color.Black.copy(alpha = 0.42f))
-			.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
-		contentAlignment = Alignment.CenterEnd,
+			.background(Color.Black.copy(alpha = 0.48f))
+			.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onApplyLive),
+		contentAlignment = Alignment.Center,
 	) {
 		Surface(
-			shape = RoundedCornerShape(18.dp),
-			color = Color(0xF5141221),
+			shape = RoundedCornerShape(20.dp),
+			color = Color(0xF6161422),
 			border = BorderStroke(1.dp, Color(0x44C4A7E7)),
-			shadowElevation = 18.dp,
+			shadowElevation = 20.dp,
 			modifier = Modifier
-				.padding(end = 14.dp, top = 56.dp, bottom = 56.dp)
-				.width(292.dp)
-				.heightIn(max = 680.dp)
+				.padding(horizontal = 18.dp, vertical = 42.dp)
+				.fillMaxWidth()
+				.heightIn(max = 720.dp)
 				.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {}),
 		) {
 			Column(
 				modifier = Modifier
 					.verticalScroll(rememberScrollState())
-					.padding(14.dp),
+					.padding(16.dp),
 				verticalArrangement = Arrangement.spacedBy(10.dp),
 			) {
-				Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-					Text("Manhuarm Reader", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-					Text("Close", color = Color(0xFFC4A7E7), fontSize = 12.sp, modifier = Modifier.clickable(onClick = onDismiss).padding(4.dp))
-				}
-
-				// 1. Page Width (10..200%)
-				Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-					Text("Page Width", color = Color(0xFFEDE9FE), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-					Text("${style.pageWidthPercent}%", color = Color(0xFFC4A7E7), fontSize = 12.sp)
-				}
-				Slider(
-					value = style.pageWidthPercent.toFloat(),
-					onValueChange = { v -> onUpdate { it.copy(pageWidthPercent = v.roundToInt()) } },
-					valueRange = 10f..200f,
-					colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent),
-				)
-
-				// 2. Button Visibility
-				Text("Button Visibility", color = Color(0xFFEDE9FE), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-				OutlinedButton(
-					onClick = {
-						val values = ManhuarmButtonVisibility.entries
-						val next = values[(values.indexOf(style.buttonVisibility) + 1) % values.size]
-						onUpdate { it.copy(buttonVisibility = next) }
-					},
-					modifier = Modifier.fillMaxWidth(),
-				) { Text(style.buttonVisibility.label, color = Color.White, fontSize = 12.sp) }
-
-				// 3. Auto Scroll
-				Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-					Text("Auto Scroll", color = Color(0xFFEDE9FE), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-					Text("${style.autoScrollSpeedPxPerSec} px/s", color = Color(0xFFC4A7E7), fontSize = 12.sp)
-				}
-				Button(
-					onClick = { onUpdate { it.copy(autoScrollEnabled = !it.autoScrollEnabled) } },
-					colors = ButtonDefaults.buttonColors(containerColor = if (style.autoScrollEnabled) accent else Color(0xFF28223E)),
-					modifier = Modifier.fillMaxWidth(),
-				) { Text(if (style.autoScrollEnabled) "On" else "Off", color = Color.White, fontSize = 12.sp) }
-				Slider(
-					value = style.autoScrollSpeedPxPerSec.toFloat(),
-					onValueChange = { v -> onUpdate { it.copy(autoScrollSpeedPxPerSec = v.roundToInt()) } },
-					valueRange = 10f..200f,
-					colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent),
-				)
-
-				// 4. Text Size (50..200%)
-				Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-					Text("Text Size", color = Color(0xFFEDE9FE), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-					Text("${style.textSizePercent}%", color = Color(0xFFC4A7E7), fontSize = 12.sp)
-				}
-				Slider(
-					value = style.textSizePercent.toFloat(),
-					onValueChange = { v -> onUpdate { it.copy(textSizePercent = v.roundToInt()) } },
-					valueRange = 50f..200f,
-					colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent),
-				)
-				Text(
-					"100% fits each bubble. Above it, text may run past the bubble.",
-					color = Color(0xFFA7A0BF),
-					fontSize = 10.sp,
-				)
-
-				// 5. Original Style
-				Text("Original Style", color = Color(0xFFEDE9FE), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-				Button(
-					onClick = { onUpdate { it.copy(originalStyleEnabled = !it.originalStyleEnabled) } },
-					colors = ButtonDefaults.buttonColors(containerColor = if (style.originalStyleEnabled) Color(0xFF2563EB) else Color(0xFF28223E)),
-					modifier = Modifier.fillMaxWidth(),
-				) { Text(if (style.originalStyleEnabled) "On" else "Off", color = Color.White, fontSize = 12.sp) }
-				Text(
-					"Coloured text, bold, large and sound-effect lettering look like the original.",
-					color = Color(0xFFA7A0BF),
-					fontSize = 10.sp,
-				)
-
-				// 6. Font selector (all 15 bundled open-source .ttf fonts)
-				Text("Font (${ManhuarmStylePrefs.FONTS.size})", color = Color(0xFFEDE9FE), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-				Box {
-					OutlinedButton(onClick = { fontMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
-						Text(selectedFont.displayName, color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+				// Header
+				Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+					Text("⚙", fontSize = 18.sp, color = Color(0xFFC4B5FD))
+					Spacer(Modifier.width(8.dp))
+					Column(Modifier.weight(1f)) {
+						Text("Manhuarm Text Settings", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+						Text("Live preview • updates instantly without reload", color = Color(0xFFA7A0BF), fontSize = 11.sp)
 					}
-					DropdownMenu(expanded = fontMenuOpen, onDismissRequest = { fontMenuOpen = false }) {
-						ManhuarmStylePrefs.FONTS.forEach { opt ->
-							DropdownMenuItem(
-								text = { Text(opt.displayName, fontWeight = if (opt.id == style.fontId) FontWeight.Bold else FontWeight.Normal) },
-								onClick = {
-									fontMenuOpen = false
-									onUpdate { it.copy(fontId = opt.id) }
-								},
-							)
+				}
+
+				// 1. Live Font Preview List (actual bundled .ttf typeface for every font!)
+				Text("Font", color = Color(0xFFEDE9FE), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+				Surface(
+					shape = RoundedCornerShape(12.dp),
+					color = Color(0xFF1F1D30),
+					border = BorderStroke(1.dp, Color(0x33C4B5FD)),
+					modifier = Modifier.fillMaxWidth(),
+				) {
+					Column(
+						modifier = Modifier
+							.heightIn(max = 220.dp)
+							.verticalScroll(rememberScrollState()),
+					) {
+						ManhuarmStylePrefs.FONTS.forEachIndexed { idx, opt ->
+							val selected = opt.id == style.fontId
+							val ff = resolveFontFamily(opt.id)
+							val sample = when (opt.id) {
+								"anime_ace_alt" -> "ANIME ACE ABC"
+								"bangers" -> "BANGERS ABC"
+								"permanent_marker" -> "PERMANENT MARKER ABC"
+								else -> "${opt.displayName} ABC"
+							}
+							Row(
+								modifier = Modifier
+									.fillMaxWidth()
+									.background(if (selected) Color(0xFF312A52) else Color.Transparent)
+									.clickable { onInstantUpdate { it.copy(fontId = opt.id) } }
+									.padding(horizontal = 12.dp, vertical = 9.dp),
+								horizontalArrangement = Arrangement.SpaceBetween,
+								verticalAlignment = Alignment.CenterVertically,
+							) {
+								Text(
+									text = opt.displayName,
+									color = if (selected) Color.White else Color(0xFFCFC9E4),
+									fontSize = 12.5.sp,
+									fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+									maxLines = 1,
+									overflow = TextOverflow.Ellipsis,
+									modifier = Modifier.weight(0.46f),
+								)
+								Text(
+									text = if (selected) "$sample  ✓" else sample,
+									color = if (selected) Color.White else Color(0xFFDCD6EE),
+									fontFamily = ff,
+									fontSize = 13.sp,
+									maxLines = 1,
+									overflow = TextOverflow.Ellipsis,
+									modifier = Modifier.weight(0.54f),
+								)
+							}
+							if (idx < ManhuarmStylePrefs.FONTS.lastIndex) {
+								Box(
+									Modifier
+										.fillMaxWidth()
+										.height(0.5.dp)
+										.background(Color(0x22FFFFFF)),
+								)
+							}
 						}
 					}
 				}
 
-				// 7. Text Color
-				Text("Text Color", color = Color(0xFFEDE9FE), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-				ColorSwatchRow(ManhuarmStylePrefs.TEXT_COLOR_SWATCHES, style.textColorHex) { hex ->
-					onUpdate { it.copy(textColorHex = hex) }
-				}
-
-				// 8. Outline Color
-				Text("Outline Color", color = Color(0xFFEDE9FE), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-				ColorSwatchRow(ManhuarmStylePrefs.OUTLINE_COLOR_SWATCHES, style.outlineColorHex) { hex ->
-					onUpdate { it.copy(outlineColorHex = hex) }
-				}
-
-				// 9. Case
+				// 2. Segmented Case Pills: Normal | UPPER CASE | lower case
 				Text("Case", color = Color(0xFFEDE9FE), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-				OutlinedButton(
-					onClick = {
-						val values = ManhuarmTextCase.entries
-						val next = values[(values.indexOf(style.textCase) + 1) % values.size]
-						onUpdate { it.copy(textCase = next) }
-					},
+				Surface(
+					shape = RoundedCornerShape(999.dp),
+					color = Color(0xFF1D1B2C),
+					border = BorderStroke(1.dp, Color(0x44C4B5FD)),
 					modifier = Modifier.fillMaxWidth(),
-				) { Text(style.textCase.label, color = Color.White, fontSize = 12.sp) }
+				) {
+					Row(modifier = Modifier.fillMaxWidth().padding(3.dp)) {
+						pillCases.forEach { (mode, label) ->
+							val active = style.textCase == mode
+							Box(
+								contentAlignment = Alignment.Center,
+								modifier = Modifier
+									.weight(1f)
+									.clip(RoundedCornerShape(999.dp))
+									.background(if (active) Color(0xFF6366F1) else Color.Transparent)
+									.clickable { onInstantUpdate { it.copy(textCase = mode) } }
+									.padding(vertical = 8.dp),
+							) {
+								Text(
+									text = label,
+									color = Color.White,
+									fontSize = 11.5.sp,
+									fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+									maxLines = 1,
+								)
+							}
+						}
+					}
+				}
 
-				Spacer(Modifier.height(2.dp))
+				// 3. Text Size (50..200%) with Fits-bubble badge
+				Row(
+					Modifier.fillMaxWidth(),
+					horizontalArrangement = Arrangement.SpaceBetween,
+					verticalAlignment = Alignment.CenterVertically,
+				) {
+					Text("Text Size", color = Color(0xFFEDE9FE), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+					Surface(
+						shape = RoundedCornerShape(999.dp),
+						color = Color(0xFF28253D),
+					) {
+						Text(
+							text = if (style.textSizePercent <= 100) "${style.textSizePercent}% (Fits bubble)" else "${style.textSizePercent}% (Large)",
+							color = Color(0xFFD8D0F5),
+							fontSize = 10.5.sp,
+							modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+						)
+					}
+				}
+				Slider(
+					value = style.textSizePercent.toFloat(),
+					onValueChange = { v -> onSliderUpdate { it.copy(textSizePercent = v.roundToInt()) } },
+					valueRange = 50f..200f,
+					colors = SliderDefaults.colors(thumbColor = Color(0xFF818CF8), activeTrackColor = Color(0xFF818CF8)),
+				)
+
+				// 4. Text Color & Outline Color rows
+				Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+					Text("Text Color", color = Color(0xFFEDE9FE), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(88.dp))
+					ColorSwatchRow(ManhuarmStylePrefs.TEXT_COLOR_SWATCHES, style.textColorHex) { hex ->
+						onInstantUpdate { it.copy(textColorHex = hex) }
+					}
+				}
+				Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+					Text("Outline Color", color = Color(0xFFEDE9FE), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(88.dp))
+					ColorSwatchRow(ManhuarmStylePrefs.OUTLINE_COLOR_SWATCHES, style.outlineColorHex) { hex ->
+						onInstantUpdate { it.copy(outlineColorHex = hex) }
+					}
+				}
+
+				// 5. Compact Original Style / Auto Scroll / Button Visibility controls
+				Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+					OutlinedButton(
+						onClick = { onInstantUpdate { it.copy(originalStyleEnabled = !it.originalStyleEnabled) } },
+						modifier = Modifier.weight(1f),
+					) {
+						Text(
+							if (style.originalStyleEnabled) "Orig Style: ON" else "Orig Style: OFF",
+							color = if (style.originalStyleEnabled) Color(0xFF93C5FD) else Color(0xFFB5AFC8),
+							fontSize = 11.sp,
+							maxLines = 1,
+						)
+					}
+					OutlinedButton(
+						onClick = {
+							val vals = ManhuarmButtonVisibility.entries
+							val next = vals[(vals.indexOf(style.buttonVisibility) + 1) % vals.size]
+							onInstantUpdate { it.copy(buttonVisibility = next) }
+						},
+						modifier = Modifier.weight(1f),
+					) { Text(style.buttonVisibility.label, color = Color.White, fontSize = 11.sp, maxLines = 1) }
+				}
+
+				// Footer: Cancel | Apply Live
+				Row(
+					Modifier.fillMaxWidth(),
+					horizontalArrangement = Arrangement.End,
+					verticalAlignment = Alignment.CenterVertically,
+				) {
+					OutlinedButton(onClick = onCancel) {
+						Text("Cancel", color = Color(0xFFD0C9DF), fontSize = 12.5.sp)
+					}
+					Spacer(Modifier.width(10.dp))
+					Button(
+						onClick = onApplyLive,
+						colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6366F1)),
+						shape = RoundedCornerShape(999.dp),
+					) {
+						Text("Apply Live", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+					}
+				}
 			}
 		}
 	}
@@ -323,14 +425,20 @@ private fun ColorSwatchRow(swatches: List<String>, selectedHex: String, onPick: 
 		swatches.forEach { hex ->
 			val col = runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(Color.White)
 			val isSelected = hex.equals(selectedHex, ignoreCase = true)
+			val checkCol = if (hex.equals("#FFFFFF", true) || hex.equals("#FEF08A", true)) Color(0xFF111827) else Color.White
 			Box(
+				contentAlignment = Alignment.Center,
 				modifier = Modifier
-					.size(26.dp)
+					.size(24.dp)
 					.clip(CircleShape)
 					.background(col)
-					.border(if (isSelected) 2.5.dp else 1.dp, if (isSelected) Color(0xFF2CE6C8) else Color(0x66FFFFFF), CircleShape)
+					.border(if (isSelected) 2.2.dp else 1.dp, if (isSelected) Color(0xFF2CE6C8) else Color(0x66FFFFFF), CircleShape)
 					.clickable { onPick(hex) },
-			)
+			) {
+				if (isSelected) {
+					Text("✓", color = checkCol, fontSize = 11.sp, fontWeight = FontWeight.Black)
+				}
+			}
 		}
 	}
 }

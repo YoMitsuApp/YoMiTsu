@@ -74,11 +74,18 @@ class ManhuarmBubbleCompositor @Inject constructor(
 	}
 
 	fun clearCompositedCache() {
-		sessionTempCache.clearCompositedPrefix("manhuarm_ocr_")
+		// Keep the 2.5h overlay JSON disk cache intact so changing fonts/size/colors re-composites
+		// instantaneously from `rawBitmapCache` + cached JSON without re-downloading or re-running WebView OCR.
 		touchedFiles.forEach { path ->
 			runCatching { File("$path.ocr_done").delete() }
 		}
 		touchedFiles.clear()
+	}
+
+	fun purgeAllCaches() {
+		sessionTempCache.clearCompositedPrefix("manhuarm_ocr_")
+		rawBitmapCache.evictAll()
+		clearCompositedCache()
 	}
 
 	suspend fun compositeIfNeeded(

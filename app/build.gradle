@@ -68,8 +68,8 @@ android {
 		applicationId 'io.github.yomitsuapp.yomitsu'
 		minSdk = 23
 		targetSdk = 37
-		versionCode = 5038
-        versionName = '5.3.8'
+		versionCode = 5039
+        versionName = '5.3.9'
 		generatedDensities = []
 		ndk {
 			// ARM only. x86 and x86_64 devices - Intel Chromebooks, emulators, BlueStacks - run these
@@ -355,6 +355,10 @@ dependencies {
 	implementation libs.media3.exoplayer.smoothstreaming
 	implementation libs.media3.ui
 	implementation libs.mlkit.translate
+	implementation libs.mlkit.text.recognition
+	implementation libs.mlkit.text.recognition.japanese
+	implementation libs.mlkit.text.recognition.chinese
+	implementation libs.mlkit.text.recognition.korean
 	implementation libs.androidx.lifecycle.common.java8
 	implementation libs.androidx.webkit
 

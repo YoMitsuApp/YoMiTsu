@@ -37,6 +37,7 @@ data class StartupAnimationEntry(
 	val isLightweight: Boolean = false,
 	val isSponsorExclusive: Boolean = false,
 	val ambientMode: String = "cosmos",
+	val showEyelids: Boolean = true,
 ) {
 	companion object {
 		val DEFAULT_LEFT_EYE = EyeBounds(cx = 0.405f, cy = 0.375f, width = 0.086f, height = 0.062f)
@@ -85,6 +86,109 @@ object StartupAnimationCatalog {
 
 	val entries: List<StartupAnimationEntry> = listOf(
 		StartupAnimationEntry(
+			id = "dragon_hoodie_speed",
+			title = "Dragon Hoodie Turbo Cat",
+			subtitle = "Comical anime cat in green dragon hoodie & tech goggles blasting through on a rocket scroll",
+			accentHex = 0xFF38BDF8,
+			secondaryHex = 0xFFC084FC,
+			bgTopHex = 0xFF0A0D18,
+			bgBottomHex = 0xFF0D0919,
+			drawableRes = R.drawable.splash_v539_dragon_rocket,
+			beatCaptions = listOf(
+				"Hyper-speed loading... Hold on tight!",
+				"Syncing 1,500+ worlds...",
+				"Ready!",
+			),
+			isDefault = true,
+			ambientMode = "cosmos",
+			showEyelids = false,
+		),
+		StartupAnimationEntry(
+			id = "dragon_sword_boost",
+			title = "Dragon Sword Overdrive",
+			subtitle = "Wide-eyed goggles cat riding a glowing rune blade straight into your library",
+			accentHex = 0xFF22D3EE,
+			secondaryHex = 0xFFA855F7,
+			bgTopHex = 0xFF0A0D18,
+			bgBottomHex = 0xFF0E091A,
+			drawableRes = R.drawable.splash_v539_dragon_sword,
+			beatCaptions = listOf(
+				"Hyper-speed loading... Hold on tight!",
+				"Igniting rune sword...",
+				"Let's go!",
+			),
+			ambientMode = "cosmos",
+			showEyelids = false,
+		),
+		StartupAnimationEntry(
+			id = "boba_scroll_cat",
+			title = "Boba & Jade Scroll Cat",
+			subtitle = "Chill calico cultivation cat sipping boba tea beside a glowing jade scroll",
+			accentHex = 0xFF2CE6C8,
+			secondaryHex = 0xFFF5C542,
+			bgTopHex = 0xFF0B111B,
+			bgBottomHex = 0xFF0D0A18,
+			drawableRes = R.drawable.splash_v539_boba_scroll,
+			beatCaptions = listOf(
+				"Summoning 1,500+ realms...",
+				"Optimizing high-speed feeds...",
+				"Ready to launch!",
+			),
+			ambientMode = "gold_spirit",
+			showEyelids = false,
+		),
+		StartupAnimationEntry(
+			id = "phone_surf_cat",
+			title = "Turbo Phone Surfer",
+			subtitle = "Headband cat surfing a blazing rune smartphone straight into YoMiTsu",
+			accentHex = 0xFF38BDF8,
+			secondaryHex = 0xFFF59E0B,
+			bgTopHex = 0xFF080D16,
+			bgBottomHex = 0xFF0B0A14,
+			drawableRes = R.drawable.splash_v539_phone_surf,
+			beatCaptions = listOf(
+				"Hyper-speed loading...",
+				"Catching latest chapters...",
+				"99% Ready!",
+			),
+			ambientMode = "cosmos",
+			showEyelids = false,
+		),
+		StartupAnimationEntry(
+			id = "popcorn_tablet_cat",
+			title = "Popcorn Tablet Cat",
+			subtitle = "3D calico cat losing its mind over popping comic panels and buttery popcorn",
+			accentHex = 0xFFC084FC,
+			secondaryHex = 0xFFFBBF24,
+			bgTopHex = 0xFF090D16,
+			bgBottomHex = 0xFF100A1B,
+			drawableRes = R.drawable.splash_v539_popcorn_tablet,
+			beatCaptions = listOf(
+				"Popping fresh chapters...",
+				"Loading your shelf...",
+				"Enjoy!",
+			),
+			ambientMode = "cosmos",
+			showEyelids = false,
+		),
+		StartupAnimationEntry(
+			id = "gamer_translate_cat",
+			title = "Translating Gamer Cat",
+			subtitle = "Headset cat furiously typing live bubble translations at max speed",
+			accentHex = 0xFF38BDF8,
+			secondaryHex = 0xFF8B5CF6,
+			bgTopHex = 0xFF0A0D18,
+			bgBottomHex = 0xFF0D0A1A,
+			drawableRes = R.drawable.splash_v539_gamer_translate,
+			beatCaptions = listOf(
+				"Translating bubbles...",
+				"Warming OCR engine...",
+				"Ready!",
+			),
+			ambientMode = "rain_cyan",
+			showEyelids = false,
+		),
+		StartupAnimationEntry(
 			id = "book_to_phone",
 			title = "Book-to-Phone Switch",
 			subtitle = "Signature cyber-vest cat reads a glowing tome, blinks, then switches to a phone",
@@ -97,7 +201,6 @@ object StartupAnimationCatalog {
 				"Wait — switching to YoMiTsu!",
 				"Track • Read • Watch • Enjoy",
 			),
-			isDefault = true,
 			ambientMode = "cosmos",
 		),
 		StartupAnimationEntry(
@@ -328,7 +431,7 @@ object StartupAnimationCatalog {
 			"space" in id || "portal" in id -> "cosmic_space_cadet"
 			"beanie" in id || "winter" in id || "frost" in id -> "winter_knit_frost"
 			"amoled" in id || "silent" in id || "moonlight" in id -> "pure_amoled_obsidian"
-			else -> "book_to_phone"
+			else -> "dragon_hoodie_speed"
 		}
 		return entries.firstOrNull { it.id == mapped } ?: defaultAnimation
 	}

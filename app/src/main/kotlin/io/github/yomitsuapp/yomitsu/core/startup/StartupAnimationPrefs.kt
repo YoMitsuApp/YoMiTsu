@@ -22,9 +22,9 @@ data class StartupAnimationConfig(
 	val autoDisableBatterySaver: Boolean = true,
 ) {
 	companion object {
-		const val MIN_DURATION_SECONDS = 6
+		const val MIN_DURATION_SECONDS = 1
 		const val MAX_DURATION_SECONDS = 10
-		const val DEFAULT_DURATION_SECONDS = 7
+		const val DEFAULT_DURATION_SECONDS = 1
 	}
 }
 

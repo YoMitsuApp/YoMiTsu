@@ -109,8 +109,29 @@ data class DetectedBubbleRegion(
 	val isVertical: Boolean = false,
 )
 
+enum class BubbleSourceLanguage(
+	val code: String,
+	val googleCode: String,
+	val displayName: String,
+) {
+	AUTO("auto", "auto", "Auto Detect"),
+	JAPANESE("ja", "ja", "Japanese"),
+	CHINESE("zh", "zh-CN", "Chinese"),
+	KOREAN("ko", "ko", "Korean"),
+	ENGLISH("en", "en", "English"),
+	;
+
+	companion object {
+		fun fromCode(code: String?): BubbleSourceLanguage {
+			if (code.isNullOrBlank()) return AUTO
+			return entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: AUTO
+		}
+	}
+}
+
 data class LiveBubbleSettings(
 	val enabled: Boolean = false,
+	val sourceLangCode: String = BubbleSourceLanguage.AUTO.code,
 	val targetLangCode: String = BubbleTargetLanguage.ENGLISH.code,
 	val engineMode: LiveBubbleEngineMode = LiveBubbleEngineMode.AUTO,
 	val geminiApiKey: String = "",
@@ -118,11 +139,14 @@ data class LiveBubbleSettings(
 	val fontScalePercent: Int = 100,
 	val autoCleanFill: Boolean = true,
 ) {
+	val sourceLanguage: BubbleSourceLanguage
+		get() = BubbleSourceLanguage.fromCode(sourceLangCode)
+
 	val targetLanguage: BubbleTargetLanguage
 		get() = BubbleTargetLanguage.fromCode(targetLangCode)
 
 	fun signature(): String =
-		"$enabled|$targetLangCode|${engineMode.name}|$fontScalePercent|$autoCleanFill"
+		"$enabled|$sourceLangCode|$targetLangCode|${engineMode.name}|$fontScalePercent|$autoCleanFill"
 }
 
 @Singleton
@@ -140,6 +164,7 @@ class LiveBubblePrefs @Inject constructor(
 		_settings.value = next
 		prefs.edit {
 			putBoolean(KEY_ENABLED, next.enabled)
+			putString(KEY_SOURCE_LANG, next.sourceLangCode)
 			putString(KEY_TARGET_LANG, next.targetLangCode)
 			putString(KEY_ENGINE_MODE, next.engineMode.name)
 			putString(KEY_GEMINI_KEY, next.geminiApiKey.trim())
@@ -187,6 +212,8 @@ class LiveBubblePrefs @Inject constructor(
 
 	private fun loadSettings(): LiveBubbleSettings = LiveBubbleSettings(
 		enabled = prefs.getBoolean(KEY_ENABLED, false),
+		sourceLangCode = prefs.getString(KEY_SOURCE_LANG, BubbleSourceLanguage.AUTO.code)
+			?: BubbleSourceLanguage.AUTO.code,
 		targetLangCode = prefs.getString(KEY_TARGET_LANG, BubbleTargetLanguage.ENGLISH.code)
 			?: BubbleTargetLanguage.ENGLISH.code,
 		engineMode = LiveBubbleEngineMode.fromName(prefs.getString(KEY_ENGINE_MODE, null)),
@@ -200,6 +227,7 @@ class LiveBubblePrefs @Inject constructor(
 		private const val PREFS_NAME = "yomitsu_live_bubble_prefs"
 		private const val GLOSSARY_FILE_NAME = "live_bubble_glossary.json"
 		private const val KEY_ENABLED = "enabled"
+		private const val KEY_SOURCE_LANG = "source_lang"
 		private const val KEY_TARGET_LANG = "target_lang"
 		private const val KEY_ENGINE_MODE = "engine_mode"
 		private const val KEY_GEMINI_KEY = "gemini_api_key"

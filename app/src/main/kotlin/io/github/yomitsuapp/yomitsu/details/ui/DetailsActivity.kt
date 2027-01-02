@@ -613,6 +613,71 @@ class DetailsActivity :
 		}
 	}
 
+	private var detailsBrowserMode = false
+
+	private fun bindVideoAppBrowserToggle(manga: Manga, details: MangaDetails) {
+		val isVideo = manga.mediaDomain == MediaDomain.ANIME ||
+			manga.mediaDomain == MediaDomain.DONGHUA ||
+			manga.mediaDomain == MediaDomain.DRAMA
+		val container = viewBinding.videoModeContainer ?: return
+		container.isVisible = isVideo
+		if (!isVideo) return
+
+		val toggleBg = viewBinding.detailsToggleAppBrowser ?: return
+		val appBtn = viewBinding.detailsModeApp ?: return
+		val browserBtn = viewBinding.detailsModeBrowser ?: return
+		val cardBtn = viewBinding.buttonWatchInBrowserDetails ?: return
+		val d = resources.displayMetrics.density
+
+		toggleBg.background = android.graphics.drawable.GradientDrawable().apply {
+			shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+			cornerRadius = 999f
+			setColor(Color.parseColor("#181626"))
+			setStroke((d * 1f).toInt().coerceAtLeast(1), Color.parseColor("#3B3558"))
+		}
+
+		fun syncMode() {
+			appBtn.background = if (!detailsBrowserMode) {
+				android.graphics.drawable.GradientDrawable().apply {
+					shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+					cornerRadius = 999f
+					setColor(Color.parseColor("#6366F1"))
+				}
+			} else null
+			appBtn.setTextColor(if (!detailsBrowserMode) Color.WHITE else Color.parseColor("#C7C1D9"))
+
+			browserBtn.background = if (detailsBrowserMode) {
+				android.graphics.drawable.GradientDrawable().apply {
+					shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+					cornerRadius = 999f
+					setColor(Color.parseColor("#2CE6C8"))
+				}
+			} else null
+			browserBtn.setTextColor(if (detailsBrowserMode) Color.parseColor("#0A0A10") else Color.parseColor("#C7C1D9"))
+
+			val firstEp = details.chapters.values.flatten().firstOrNull()
+			val epLabel = firstEp?.title?.takeIf { it.isNotBlank() } ?: "Episode 1"
+			cardBtn.text = "Watch $epLabel in Browser (Secure AdBlock View)"
+			cardBtn.isVisible = detailsBrowserMode
+			cardBtn.setOnClickListener {
+				val epUrl = firstEp?.url?.let { raw ->
+					if (raw.startsWith("http", true)) raw else manga.publicUrl
+				} ?: manga.publicUrl
+				startActivity(io.github.yomitsuapp.yomitsu.core.nav.AppRouter.browserIntent(this, epUrl, manga.source, "${manga.title} • $epLabel"))
+			}
+		}
+
+		syncMode()
+		appBtn.setOnClickListener {
+			detailsBrowserMode = false
+			syncMode()
+		}
+		browserBtn.setOnClickListener {
+			detailsBrowserMode = true
+			syncMode()
+		}
+	}
+
 	private fun refreshAlertReleaseState(manga: Manga) {
 		val btn = viewBinding.buttonAlertRelease ?: return
 		btn.isVisible = true
@@ -851,6 +916,7 @@ class DetailsActivity :
 		refreshFollowAuthorState(manga)
 		refreshAlertReleaseState(manga)
 		bindHealthVoteButtons(manga)
+		bindVideoAppBrowserToggle(manga, details)
 		translateBannerController?.bind(
 			sourceKey = manga.source.name,
 			sourceLocale = details.getLocale()?.language,

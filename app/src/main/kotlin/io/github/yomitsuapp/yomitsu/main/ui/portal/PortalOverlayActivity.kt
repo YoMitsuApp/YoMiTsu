@@ -84,6 +84,7 @@ class PortalOverlayActivity : AppCompatActivity() {
 	lateinit var db: MangaDatabase
 
 	private val evaluator = ArgbEvaluator()
+	private lateinit var backdropDrawable: GradientDrawable
 	private lateinit var cards: List<PortalCardEntry>
 	private val historyCounts = mutableMapOf<String, Int>()
 	private lateinit var rootBackdrop: FrameLayout
@@ -107,6 +108,11 @@ class PortalOverlayActivity : AppCompatActivity() {
 				ViewGroup.LayoutParams.MATCH_PARENT,
 			)
 		}
+		backdropDrawable = GradientDrawable(
+			GradientDrawable.Orientation.TOP_BOTTOM,
+			intArrayOf(Color.BLACK, Color.BLACK, Color.BLACK),
+		)
+		rootBackdrop.background = backdropDrawable
 
 		val contentCol = LinearLayout(this).apply {
 			orientation = LinearLayout.VERTICAL
@@ -352,10 +358,7 @@ class PortalOverlayActivity : AppCompatActivity() {
 
 	private fun applyMorphBackdrop(top: Int, bottom: Int, accent: Int) {
 		val mid = evaluator.evaluate(0.24f, top, accent) as Int
-		rootBackdrop.background = GradientDrawable(
-			GradientDrawable.Orientation.TOP_BOTTOM,
-			intArrayOf(mid, top, bottom),
-		)
+		backdropDrawable.colors = intArrayOf(mid, top, bottom)
 	}
 
 	private fun updateDots(selected: Int) {
@@ -469,6 +472,7 @@ private class WorldCarouselAdapter(
 			radius = 28f * d
 			cardElevation = 14f * d
 			strokeWidth = dp(2)
+			setLayerType(View.LAYER_TYPE_HARDWARE, null)
 		}
 		return WorldVH(card)
 	}

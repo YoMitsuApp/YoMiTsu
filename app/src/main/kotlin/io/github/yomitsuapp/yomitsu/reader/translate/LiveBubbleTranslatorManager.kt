@@ -45,6 +45,9 @@ class LiveBubbleTranslatorManager @Inject constructor(
 	private val compositeSemaphore = Semaphore(2)
 	private val translationMemoryCache = LruCache<String, String>(1024)
 	private val touchedFiles = ConcurrentHashMap.newKeySet<String>()
+	private val activeJobsCount = java.util.concurrent.atomic.AtomicInteger(0)
+	private val _isTranslating = kotlinx.coroutines.flow.MutableStateFlow(false)
+	val isTranslating: kotlinx.coroutines.flow.StateFlow<Boolean> = _isTranslating
 
 	val settingsFlow get() = prefs.settings
 
@@ -90,53 +93,58 @@ class LiveBubbleTranslatorManager @Inject constructor(
 		}
 
 		compositeSemaphore.withPermit {
-			if (!rawBackup.exists() && downloadedFile.exists()) {
-				runCatching { downloadedFile.copyTo(rawBackup, overwrite = true) }
-			}
-			val srcFile = if (rawBackup.exists() && rawBackup.length() > 0L) rawBackup else downloadedFile
-			val decoded = BitmapFactory.decodeFile(srcFile.absolutePath) ?: return@withPermit false
+			_isTranslating.value = activeJobsCount.incrementAndGet() > 0
 			try {
-				val regions = LiveBubbleRegionDetector.detectTextRegions(decoded)
-				val withText = regions.filter { it.sourceText.isNotBlank() }
-				if (withText.isEmpty()) {
-					runCatching { marker.writeText(sig) }
-					return@withPermit false
+				if (!rawBackup.exists() && downloadedFile.exists()) {
+					runCatching { downloadedFile.copyTo(rawBackup, overwrite = true) }
 				}
-				val glossary = prefs.loadGlossary(seriesKey)
-				val translated = translateBatch(
-					texts = withText.map { it.sourceText },
-					target = cfg.targetLanguage,
-					cfg = cfg,
-					glossary = glossary,
-					okHttp = okHttp,
-				)
-				val readyRegions = withText.mapIndexed { idx, r ->
-					r.copy(translatedText = translated.getOrElse(idx) { r.sourceText })
-				}
-				val mutable = decoded.copy(Bitmap.Config.ARGB_8888, true)
+				val srcFile = if (rawBackup.exists() && rawBackup.length() > 0L) rawBackup else downloadedFile
+				val decoded = BitmapFactory.decodeFile(srcFile.absolutePath) ?: return@withPermit false
 				try {
-					LiveBubbleCompositor.renderTranslations(
-						bitmap = mutable,
-						regions = readyRegions,
-						fontScalePercent = cfg.fontScalePercent,
-						autoCleanFill = cfg.autoCleanFill,
-					)
-					val tmp = File(downloadedFile.parentFile, "${downloadedFile.name}.live_tr.tmp")
-					FileOutputStream(tmp).use { out -> mutable.compress(Bitmap.CompressFormat.PNG, 100, out) }
-					if (tmp.length() > 0L) {
-						tmp.renameTo(downloadedFile)
+					val regions = LiveBubbleRegionDetector.detectTextRegions(decoded, cfg.sourceLanguage)
+					val withText = regions.filter { it.sourceText.isNotBlank() }
+					if (withText.isEmpty()) {
 						runCatching { marker.writeText(sig) }
-						touchedFiles += downloadedFile.absolutePath
-						true
-					} else {
-						tmp.delete()
-						false
+						return@withPermit false
+					}
+					val glossary = prefs.loadGlossary(seriesKey)
+					val translated = translateBatch(
+						texts = withText.map { it.sourceText },
+						target = cfg.targetLanguage,
+						cfg = cfg,
+						glossary = glossary,
+						okHttp = okHttp,
+					)
+					val readyRegions = withText.mapIndexed { idx, r ->
+						r.copy(translatedText = translated.getOrElse(idx) { r.sourceText })
+					}
+					val mutable = decoded.copy(Bitmap.Config.ARGB_8888, true)
+					try {
+						LiveBubbleCompositor.renderTranslations(
+							bitmap = mutable,
+							regions = readyRegions,
+							fontScalePercent = cfg.fontScalePercent,
+							autoCleanFill = cfg.autoCleanFill,
+						)
+						val tmp = File(downloadedFile.parentFile, "${downloadedFile.name}.live_tr.tmp")
+						FileOutputStream(tmp).use { out -> mutable.compress(Bitmap.CompressFormat.PNG, 100, out) }
+						if (tmp.length() > 0L) {
+							tmp.renameTo(downloadedFile)
+							runCatching { marker.writeText(sig) }
+							touchedFiles += downloadedFile.absolutePath
+							true
+						} else {
+							tmp.delete()
+							false
+						}
+					} finally {
+						mutable.recycle()
 					}
 				} finally {
-					mutable.recycle()
+					decoded.recycle()
 				}
 			} finally {
-				decoded.recycle()
+				_isTranslating.value = activeJobsCount.decrementAndGet() > 0
 			}
 		}
 	}
@@ -167,14 +175,14 @@ class LiveBubbleTranslatorManager @Inject constructor(
 		val batchInputs = uncachedIndices.map { applyGlossary(texts[it].trim(), glossary) }
 		val translatedBatch: List<String>? = when (cfg.engineMode) {
 			LiveBubbleEngineMode.GEMINI -> translateViaGemini(batchInputs, target, cfg.geminiApiKey, okHttp)
-				?: translateViaGoogleFree(batchInputs, target, okHttp)
+				?: translateViaGoogleFree(batchInputs, cfg.sourceLanguage, target, okHttp)
 			LiveBubbleEngineMode.GROQ -> translateViaGroq(batchInputs, target, cfg.groqApiKey, okHttp)
-				?: translateViaGoogleFree(batchInputs, target, okHttp)
-			LiveBubbleEngineMode.GOOGLE_FREE -> translateViaGoogleFree(batchInputs, target, okHttp)
+				?: translateViaGoogleFree(batchInputs, cfg.sourceLanguage, target, okHttp)
+			LiveBubbleEngineMode.GOOGLE_FREE -> translateViaGoogleFree(batchInputs, cfg.sourceLanguage, target, okHttp)
 			LiveBubbleEngineMode.AUTO -> {
 				(if (cfg.geminiApiKey.isNotBlank()) translateViaGemini(batchInputs, target, cfg.geminiApiKey, okHttp) else null)
 					?: (if (cfg.groqApiKey.isNotBlank()) translateViaGroq(batchInputs, target, cfg.groqApiKey, okHttp) else null)
-					?: translateViaGoogleFree(batchInputs, target, okHttp)
+					?: translateViaGoogleFree(batchInputs, cfg.sourceLanguage, target, okHttp)
 			}
 		}
 		if (translatedBatch != null && translatedBatch.size == batchInputs.size) {
@@ -193,13 +201,14 @@ class LiveBubbleTranslatorManager @Inject constructor(
 
 	private suspend fun translateViaGoogleFree(
 		texts: List<String>,
+		source: BubbleSourceLanguage,
 		target: BubbleTargetLanguage,
 		okHttp: OkHttpClient,
 	): List<String>? = withTimeoutOrNull(8_000L) {
 		val out = ArrayList<String>(texts.size)
 		for (line in texts) {
 			val q = URLEncoder.encode(line, "UTF-8")
-			val url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${target.googleCode}&dt=t&q=$q"
+			val url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=${source.googleCode}&tl=${target.googleCode}&dt=t&q=$q"
 			val translated = runCatching {
 				okHttp.newCall(Request.Builder().url(url).get().build()).execute().use { resp ->
 					if (!resp.isSuccessful) return@use null

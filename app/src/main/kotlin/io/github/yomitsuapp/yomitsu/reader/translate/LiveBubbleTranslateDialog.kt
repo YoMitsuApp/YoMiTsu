@@ -38,6 +38,7 @@ object LiveBubbleTranslateDialog {
 		val d = context.resources.displayMetrics.density
 		val isManhuarm = ManhuarmStylePrefs.isManhuarmSource(sourceName)
 		val cur = prefs.settings.value
+		var selectedSourceLang = cur.sourceLanguage
 		var selectedLang = cur.targetLanguage
 		var selectedScale = cur.fontScalePercent
 
@@ -79,6 +80,35 @@ object LiveBubbleTranslateDialog {
 			isEnabled = !isManhuarm
 		}
 		root.addView(cleanFillSwitch)
+
+		val srcLangLabel = TextView(context).apply {
+			text = "Source Language (OCR Script)"
+			setTextColor(Color.parseColor("#C4A7E7"))
+			textSize = 12f
+			setPadding(0, (10 * d).toInt(), 0, (4 * d).toInt())
+		}
+		root.addView(srcLangLabel)
+
+		val srcLangBtn = MaterialButton(context).apply {
+			text = selectedSourceLang.displayName
+			isAllCaps = false
+			isEnabled = !isManhuarm
+			setOnClickListener {
+				val langs = BubbleSourceLanguage.entries
+				val labels = langs.map { it.displayName }.toTypedArray()
+				val checkedIdx = langs.indexOf(selectedSourceLang).coerceAtLeast(0)
+				MaterialAlertDialogBuilder(context)
+					.setTitle("OCR Source Language")
+					.setSingleChoiceItems(labels, checkedIdx) { dlg, which ->
+						selectedSourceLang = langs[which]
+						text = selectedSourceLang.displayName
+						dlg.dismiss()
+					}
+					.setNegativeButton(android.R.string.cancel, null)
+					.show()
+			}
+		}
+		root.addView(srcLangBtn)
 
 		val langLabel = TextView(context).apply {
 			text = "Target Language"
@@ -217,6 +247,7 @@ object LiveBubbleTranslateDialog {
 					prefs.update {
 						it.copy(
 							enabled = enableSwitch.isChecked,
+							sourceLangCode = selectedSourceLang.code,
 							targetLangCode = selectedLang.code,
 							engineMode = engines[engineSpinner.selectedItemPosition.coerceIn(engines.indices)],
 							geminiApiKey = geminiInput.text.toString().trim(),

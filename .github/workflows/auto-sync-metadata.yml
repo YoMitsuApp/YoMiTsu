@@ -106,9 +106,10 @@ jobs:
           fi
 
       - name: Send chunked Discord Release & Changelog embeds (on v* tag)
-        if: startsWith(github.ref, 'refs/tags/v') && (env.DISCORD_RELEASE_WEBHOOK != '' || env.DISCORD_CHANGELOG_WEBHOOK != '')
+        if: startsWith(github.ref, 'refs/tags/v') && (env.DISCORD_RELEASE_WEBHOOK != '' || env.DISCORD_COMMITS_WEBHOOK != '' || env.DISCORD_CHANGELOG_WEBHOOK != '')
         env:
           DISCORD_RELEASE_WEBHOOK: ${{ secrets.DISCORD_RELEASE_WEBHOOK }}
+          DISCORD_COMMITS_WEBHOOK: ${{ secrets.DISCORD_COMMITS_WEBHOOK }}
           DISCORD_CHANGELOG_WEBHOOK: ${{ secrets.DISCORD_CHANGELOG_WEBHOOK }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -181,5 +182,6 @@ jobs:
                       print(f"Discord webhook warning: {e}")
 
           post_webhook(os.environ.get("DISCORD_RELEASE_WEBHOOK", "").strip(), f"🚀 YoMiTsu {tag} Released", 0x8B5CF6)
+          post_webhook(os.environ.get("DISCORD_COMMITS_WEBHOOK", "").strip(), f"🚀 YoMiTsu {tag} Released (#commit sync)", 0x38BDF8)
           post_webhook(os.environ.get("DISCORD_CHANGELOG_WEBHOOK", "").strip(), f"📝 YoMiTsu {tag} Changelog", 0x2CE6C8)
           PY

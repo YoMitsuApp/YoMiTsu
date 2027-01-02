@@ -33,6 +33,8 @@ import androidx.transition.TransitionManager
 import androidx.transition.TransitionSet
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import com.google.android.material.snackbar.Snackbar
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
@@ -147,6 +149,7 @@ class ReaderActivity :
     private var translateBannerController: io.github.yomitsuapp.yomitsu.onenovel.translation.AutoTranslateBannerController? = null
     private var aiFloatingButton: View? = null
     private var manhuarmGearButton: View? = null
+    private val activeSourceNameFlow = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
 
     private val idlingDetector = IdlingDetector(TimeUnit.SECONDS.toMillis(10), this)
 
@@ -253,6 +256,7 @@ class ReaderActivity :
             )
         }
         val initialSourceName = MangaIntent(intent).manga?.source?.name
+        activeSourceNameFlow.value = initialSourceName
         manhuarmGearButton = io.github.yomitsuapp.yomitsu.reader.ui.ManhuarmGearOverlayHost.attach(
             activity = this,
             sourceName = initialSourceName,
@@ -333,6 +337,7 @@ class ReaderActivity :
         viewModel.mangaDetails.observe(this) { details ->
             val m = details?.toManga()
             if (m != null) {
+                activeSourceNameFlow.value = m.source.name
                 val srcLocale = details.getLocale()?.language?.takeUnless { it == "und" }
                 translateBannerController?.bind(
                     sourceKey = m.source.name,
@@ -393,6 +398,7 @@ class ReaderActivity :
                 },
             ),
         )
+        attachLiveBubbleHudOverlay()
 
         observeWindowLayout()
 
@@ -1021,6 +1027,50 @@ class ReaderActivity :
                     }
             }
         }
+    }
+
+    private fun attachLiveBubbleHudOverlay() {
+        val root = findViewById<ViewGroup>(android.R.id.content) ?: return
+        val hudTag = "yomitsu_live_bubble_hud"
+        root.findViewWithTag<View>(hudTag)?.let { root.removeView(it) }
+        val density = resources.displayMetrics.density
+        val hudView = androidx.compose.ui.platform.ComposeView(this).apply {
+            tag = hudTag
+            setViewCompositionStrategy(androidx.compose.ui.platform.ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            elevation = 22f * density
+            setContent {
+                val cfg by liveBubblePrefs.settings.collectAsState()
+                val translating by liveBubbleTranslatorManager.isTranslating.collectAsState()
+                val activeSrc by activeSourceNameFlow.collectAsState()
+                val isManhuarm = io.github.yomitsuapp.yomitsu.reader.domain.ManhuarmStylePrefs.isManhuarmSource(activeSrc)
+                if (cfg.enabled && !isManhuarm) {
+                    io.github.yomitsuapp.yomitsu.reader.translate.LiveBubbleHudOverlay(
+                        cfg = cfg,
+                        isTranslating = translating,
+                        onOpenSettings = {
+                            val active = viewModel.getMangaOrNull()
+                            io.github.yomitsuapp.yomitsu.reader.translate.LiveBubbleTranslateDialog.show(
+                                context = this@ReaderActivity,
+                                sourceName = active?.source?.name,
+                                seriesKey = active?.let { "${it.source.name}:${it.id}" } ?: "global",
+                                prefs = liveBubblePrefs,
+                                onApplied = {
+                                    liveBubbleTranslatorManager.clearCompositedCache()
+                                    runCatching { viewModel.reload() }
+                                },
+                            )
+                        },
+                    )
+                }
+            }
+        }
+        root.addView(
+            hudView,
+            android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
     }
 
     private fun askForIncognitoMode() {

@@ -65,6 +65,7 @@ class ReleaseNotesAndSplashTest {
 			),
 		)
 		val versions = merged.map { it.version }
+		assertTrue("v5.3.9" in versions)
 		assertTrue("v5.3.8" in versions)
 		assertTrue("v5.3.7" in versions)
 		assertTrue("v5.3.5" in versions)
@@ -81,23 +82,23 @@ class ReleaseNotesAndSplashTest {
 		assertTrue("v5.0.5" in versions)
 		assertTrue("v5.0.4" in versions)
 		assertTrue("v5.0.3" in versions)
-		assertEquals("v5.3.8", merged.first().version)
+		assertEquals("v5.3.9", merged.first().version)
 		assertTrue(merged.first().sections.sumOf { it.items.size } >= 4)
 	}
 
 	@Test
-	fun `cyber cat splash catalog has exactly 15 presets with sponsor exclusives and default book_to_phone`() {
-		assertEquals(15, StartupAnimationCatalog.entries.size)
-		assertEquals("book_to_phone", StartupAnimationCatalog.defaultAnimation.id)
-		assertEquals(15, StartupAnimationCatalog.entries.map { it.id }.toSet().size)
+	fun `cyber cat splash catalog preserves all 15 presets plus 6 v539 funny cat presets`() {
+		assertEquals(21, StartupAnimationCatalog.entries.size)
+		assertEquals("dragon_hoodie_speed", StartupAnimationCatalog.defaultAnimation.id)
+		assertEquals(21, StartupAnimationCatalog.entries.map { it.id }.toSet().size)
 		assertEquals(setOf("royal_velvet_cape", "santa_cyber_cat"), SponsorManager.SPONSOR_EXCLUSIVE_SPLASH_IDS)
 		val exclusives = StartupAnimationCatalog.entries.filter { it.isSponsorExclusive }.map { it.id }.toSet()
 		assertEquals(SponsorManager.SPONSOR_EXCLUSIVE_SPLASH_IDS, exclusives)
 		assertEquals("midnight_samurai_kimono", StartupAnimationCatalog.findById("shrine_neko").id)
 		assertEquals("midnight_samurai_kimono", StartupAnimationCatalog.findById("sakura_reader").id)
-		assertEquals("book_to_phone", StartupAnimationCatalog.findById("unknown_legacy_id").id)
-		assertEquals(7, StartupAnimationConfig.DEFAULT_DURATION_SECONDS)
-		assertEquals(6, StartupAnimationConfig.MIN_DURATION_SECONDS)
+		assertEquals("dragon_hoodie_speed", StartupAnimationCatalog.findById("unknown_legacy_id").id)
+		assertEquals(1, StartupAnimationConfig.DEFAULT_DURATION_SECONDS)
+		assertEquals(1, StartupAnimationConfig.MIN_DURATION_SECONDS)
 		assertEquals(10, StartupAnimationConfig.MAX_DURATION_SECONDS)
 	}
 }

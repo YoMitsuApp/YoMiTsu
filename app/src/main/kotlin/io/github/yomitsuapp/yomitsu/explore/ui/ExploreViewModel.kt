@@ -158,10 +158,7 @@ class ExploreViewModel @Inject constructor(
 			.filter { info ->
 				val src = info.mangaSource
 				val worldMatch = src.mediaWorld == effectiveWorld ||
-					(effectiveWorld == MediaWorld.ONE_NOVEL && (
-						src.name.equals("ONENOVEL", ignoreCase = true) ||
-							src.name.equals("QIDIAN", ignoreCase = true)
-						))
+					(effectiveWorld == MediaWorld.ONE_NOVEL && src.name.equals("ONENOVEL", ignoreCase = true))
 				val nsfwMatch = when {
 					skipNsfw && src.isNsfw() -> false
 					effectiveWorld == MediaWorld.COMIC -> if (showComic18) src.isNsfw() else !src.isNsfw()
@@ -306,10 +303,7 @@ class ExploreViewModel @Inject constructor(
 					val matchesWorldAndNsfw: (MangaSourceInfo) -> Boolean = { info ->
 						val src = info.mangaSource
 						val worldMatch = src.mediaWorld == effectiveWorld ||
-							(effectiveWorld == MediaWorld.ONE_NOVEL && (
-								src.name.equals("ONENOVEL", ignoreCase = true) ||
-									src.name.equals("QIDIAN", ignoreCase = true)
-								))
+							(effectiveWorld == MediaWorld.ONE_NOVEL && src.name.equals("ONENOVEL", ignoreCase = true))
 						val nsfwMatch = when {
 							skipNsfw && src.isNsfw() -> false
 							effectiveWorld == MediaWorld.COMIC -> if (showComic18) src.isNsfw() else !src.isNsfw()

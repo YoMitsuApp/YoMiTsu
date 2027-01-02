@@ -15,7 +15,7 @@
 		app:layout_constraintBottom_toBottomOf="@id/textView_progress_label"
 		app:layout_constraintEnd_toEndOf="parent"
 		app:layout_constraintStart_toStartOf="parent"
-		app:layout_constraintTop_toBottomOf="@id/barrier_header" />
+		app:layout_constraintTop_toBottomOf="@id/barrier_after_video_mode" />
 
 	<TextView
 		android:id="@+id/textView_source_label"
@@ -27,7 +27,7 @@
 		android:text="@string/source"
 		android:textAppearance="?attr/detailsMetadataLabelTextAppearance"
 		app:layout_constraintStart_toStartOf="@id/card_details"
-		app:layout_constraintTop_toBottomOf="@id/barrier_header" />
+		app:layout_constraintTop_toBottomOf="@id/barrier_after_video_mode" />
 
 	<TextView
 		android:id="@+id/textView_source"

@@ -7,6 +7,13 @@ package io.github.yomitsuapp.yomitsu.reader.translate
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Rect
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.TextRecognizer
+import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
+import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
+import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.math.abs
@@ -14,19 +21,142 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Dual-stage speech-bubble text region detector designed with strict `UnsatisfiedLinkError` and
- * `NoClassDefFoundError` safety:
- * 1. Tries ML Kit Text Recognition reflectively if packaged on device/APK.
- * 2. Falls back cleanly to a pure-Kotlin connected-component speech-bubble heuristic (detecting
- *    enclosed high-luminance low-saturation bubbles and sampling interior fill luminance).
+ * Real ML Kit multi-script OCR + speech-bubble text region detector with strict `Throwable`
+ * safety:
+ * 1. Invokes bundled ML Kit Text Recognition clients (`Japanese`, `Chinese`, `Korean`, `Latin`).
+ *    In `AUTO` mode, runs Japanese/Chinese/Korean/Latin recognizers and selects the richest
+ *    detected script result (so raw manga, manhua, manhwa, and western comics all translate).
+ * 2. Falls back cleanly to a pure-Kotlin connected-component speech-bubble detector if ML Kit is
+ *    unavailable (e.g., JVM unit tests or devices without native libs).
  */
 object LiveBubbleRegionDetector {
 
-	suspend fun detectTextRegions(bitmap: Bitmap): List<DetectedBubbleRegion> {
+	suspend fun detectTextRegions(
+		bitmap: Bitmap,
+		sourceLanguage: BubbleSourceLanguage = BubbleSourceLanguage.AUTO,
+	): List<DetectedBubbleRegion> {
 		if (bitmap.isRecycled || bitmap.width < 32 || bitmap.height < 32) return emptyList()
-		val mlKitRegions = runCatchingMlKit(bitmap)
+		val mlKitRegions = runMlKitOcr(bitmap, sourceLanguage)
 		if (mlKitRegions.isNotEmpty()) return mlKitRegions
 		return detectBrightBubbleRegions(bitmap)
+	}
+
+	private suspend fun runMlKitOcr(
+		bitmap: Bitmap,
+		sourceLanguage: BubbleSourceLanguage,
+	): List<DetectedBubbleRegion> {
+		return try {
+			val inputImage = InputImage.fromBitmap(bitmap, 0)
+			val candidates: List<Pair<String, () -> TextRecognizer>> = when (sourceLanguage) {
+				BubbleSourceLanguage.JAPANESE -> listOf(
+					"ja" to { TextRecognition.getClient(JapaneseTextRecognizerOptions.Builder().build()) },
+				)
+				BubbleSourceLanguage.CHINESE -> listOf(
+					"zh" to { TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build()) },
+				)
+				BubbleSourceLanguage.KOREAN -> listOf(
+					"ko" to { TextRecognition.getClient(KoreanTextRecognizerOptions.Builder().build()) },
+				)
+				BubbleSourceLanguage.ENGLISH -> listOf(
+					"latin" to { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) },
+				)
+				BubbleSourceLanguage.AUTO -> listOf(
+					"ja" to { TextRecognition.getClient(JapaneseTextRecognizerOptions.Builder().build()) },
+					"zh" to { TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build()) },
+					"ko" to { TextRecognition.getClient(KoreanTextRecognizerOptions.Builder().build()) },
+					"latin" to { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) },
+				)
+			}
+
+			var bestRegions: List<DetectedBubbleRegion> = emptyList()
+			var bestScore = 0
+			for ((script, factory) in candidates) {
+				val regions = recognizeWithClient(bitmap, inputImage, factory)
+				val score = scoreRegions(script, regions)
+				if (score > bestScore) {
+					bestScore = score
+					bestRegions = regions
+				}
+				// Early exit in AUTO mode when a CJK recognizer extracts plenty of real native glyphs
+				if (sourceLanguage == BubbleSourceLanguage.AUTO && regions.size >= 3 && script != "latin" && hasScriptChars(script, regions)) {
+					break
+				}
+			}
+			bestRegions
+		} catch (_: Throwable) {
+			emptyList()
+		}
+	}
+
+	private suspend fun recognizeWithClient(
+		bitmap: Bitmap,
+		inputImage: InputImage,
+		factory: () -> TextRecognizer,
+	): List<DetectedBubbleRegion> {
+		val client = try {
+			factory()
+		} catch (_: Throwable) {
+			return emptyList()
+		}
+		val bw = bitmap.width.toFloat()
+		val bh = bitmap.height.toFloat()
+		return suspendCancellableCoroutine { cont ->
+			try {
+				client.process(inputImage)
+					.addOnSuccessListener { visionText ->
+						val out = ArrayList<DetectedBubbleRegion>(visionText.textBlocks.size)
+						for (block in visionText.textBlocks) {
+							val txt = block.text.replace(Regex("\\s+"), " ").trim()
+							val rect = block.boundingBox ?: continue
+							if (txt.isEmpty() || rect.width() < 12 || rect.height() < 10) continue
+							val fill = sampleBorderFillColor(bitmap, rect)
+							val lum = (Color.red(fill) * 299 + Color.green(fill) * 587 + Color.blue(fill) * 114) / 1000
+							val textColor = if (lum >= 128) Color.rgb(16, 16, 24) else Color.WHITE
+							out += DetectedBubbleRegion(
+								left = (rect.left / bw).coerceIn(0f, 0.98f),
+								top = (rect.top / bh).coerceIn(0f, 0.98f),
+								width = (rect.width() / bw).coerceIn(0.03f, 0.95f),
+								height = (rect.height() / bh).coerceIn(0.02f, 0.9f),
+								sourceText = txt,
+								fillColorArgb = fill,
+								textColorArgb = textColor,
+								isVertical = rect.height() > rect.width() * 1.45f,
+							)
+						}
+						runCatching { client.close() }
+						if (cont.isActive) cont.resume(out)
+					}
+					.addOnFailureListener {
+						runCatching { client.close() }
+						if (cont.isActive) cont.resume(emptyList())
+					}
+			} catch (_: Throwable) {
+				runCatching { client.close() }
+				if (cont.isActive) cont.resume(emptyList())
+			}
+		}
+	}
+
+	private fun hasScriptChars(script: String, regions: List<DetectedBubbleRegion>): Boolean {
+		val all = regions.joinToString("") { it.sourceText }
+		return when (script) {
+			"ja" -> all.any { it in '\u3040'..'\u30FF' }
+			"ko" -> all.any { it in '\uAC00'..'\uD7AF' || it in '\u1100'..'\u11FF' }
+			"zh" -> all.any { it in '\u4E00'..'\u9FFF' }
+			else -> all.any { it.isLetter() }
+		}
+	}
+
+	private fun scoreRegions(script: String, regions: List<DetectedBubbleRegion>): Int {
+		if (regions.isEmpty()) return 0
+		val all = regions.joinToString("") { it.sourceText }
+		val scriptBonus = when (script) {
+			"ja" -> all.count { it in '\u3040'..'\u30FF' } * 4 + all.count { it in '\u4E00'..'\u9FFF' } * 2
+			"ko" -> all.count { it in '\uAC00'..'\uD7AF' } * 4
+			"zh" -> all.count { it in '\u4E00'..'\u9FFF' } * 3
+			else -> all.count { it.isLetter() && it.code < 128 } * 2
+		}
+		return regions.size * 5 + scriptBonus
 	}
 
 	/**
@@ -106,7 +236,6 @@ object LiveBubbleRegionDetector {
 					val aspect = bw.toFloat() / bh.toFloat()
 					if (aspect < 0.2f || aspect > 4.8f) continue
 
-					// Require interior dark glyph pixels inside the bounding box (eliminates blank white panels).
 					var darkCount = 0
 					val boxPixels = bw * bh
 					for (py in minY..maxY) {
@@ -132,92 +261,6 @@ object LiveBubbleRegionDetector {
 			found.take(24)
 		} finally {
 			if (small !== bitmap) small.recycle()
-		}
-	}
-
-	/**
-	 * Attempts ML Kit Text Recognition strictly through reflection so missing Play Services or
-	 * native libraries never throw uncaught `UnsatisfiedLinkError` / `NoClassDefFoundError`.
-	 */
-	private suspend fun runCatchingMlKit(bitmap: Bitmap): List<DetectedBubbleRegion> {
-		val bw = bitmap.width.toFloat()
-		val bh = bitmap.height.toFloat()
-		return try {
-			val inputImageCls = Class.forName("com.google.mlkit.vision.common.InputImage")
-			val fromBitmap = inputImageCls.getMethod("fromBitmap", Bitmap::class.java, Int::class.javaPrimitiveType)
-			val inputImage = fromBitmap.invoke(null, bitmap, 0) ?: return emptyList()
-
-			val optsCls = Class.forName("com.google.mlkit.vision.text.latin.TextRecognizerOptions")
-			val defaultOpts = optsCls.getField("DEFAULT_OPTIONS").get(null)
-			val textRecCls = Class.forName("com.google.mlkit.vision.text.TextRecognition")
-			val getClient = textRecCls.getMethod(
-				"getClient",
-				Class.forName("com.google.mlkit.vision.text.TextRecognizerOptionsInterface"),
-			)
-			val client = getClient.invoke(null, defaultOpts) ?: return emptyList()
-			val processMethod = client.javaClass.getMethod("process", inputImageCls)
-			val task = processMethod.invoke(client, inputImage) ?: return emptyList()
-
-			suspendCancellableCoroutine { cont ->
-				try {
-					val addOk = task.javaClass.getMethod(
-						"addOnSuccessListener",
-						Class.forName("com.google.android.gms.tasks.OnSuccessListener"),
-					)
-					val addErr = task.javaClass.getMethod(
-						"addOnFailureListener",
-						Class.forName("com.google.android.gms.tasks.OnFailureListener"),
-					)
-					val okProxy = java.lang.reflect.Proxy.newProxyInstance(
-						task.javaClass.classLoader,
-						arrayOf(Class.forName("com.google.android.gms.tasks.OnSuccessListener")),
-					) { _, _, args ->
-						val visionText = args?.firstOrNull()
-						val out = ArrayList<DetectedBubbleRegion>()
-						if (visionText != null) {
-							val blocks = visionText.javaClass.getMethod("getTextBlocks").invoke(visionText) as? List<*>
-							blocks?.forEach { block ->
-								if (block == null) return@forEach
-								val txt = (block.javaClass.getMethod("getText").invoke(block) as? String)?.trim().orEmpty()
-								val rect = block.javaClass.getMethod("getBoundingBox").invoke(block) as? Rect
-								if (txt.isNotEmpty() && rect != null && rect.width() > 12 && rect.height() > 10) {
-									val fill = sampleBorderFillColor(bitmap, rect)
-									val lum = (Color.red(fill) * 299 + Color.green(fill) * 587 + Color.blue(fill) * 114) / 1000
-									val textColor = if (lum >= 128) Color.rgb(16, 16, 24) else Color.WHITE
-									out += DetectedBubbleRegion(
-										left = (rect.left / bw).coerceIn(0f, 0.98f),
-										top = (rect.top / bh).coerceIn(0f, 0.98f),
-										width = (rect.width() / bw).coerceIn(0.03f, 0.95f),
-										height = (rect.height() / bh).coerceIn(0.02f, 0.9f),
-										sourceText = txt,
-										fillColorArgb = fill,
-										textColorArgb = textColor,
-										isVertical = rect.height() > rect.width() * 1.45f,
-									)
-								}
-							}
-						}
-						runCatching { client.javaClass.getMethod("close").invoke(client) }
-						if (cont.isActive) cont.resume(out)
-						null
-					}
-					val errProxy = java.lang.reflect.Proxy.newProxyInstance(
-						task.javaClass.classLoader,
-						arrayOf(Class.forName("com.google.android.gms.tasks.OnFailureListener")),
-					) { _, _, _ ->
-						runCatching { client.javaClass.getMethod("close").invoke(client) }
-						if (cont.isActive) cont.resume(emptyList())
-						null
-					}
-					addOk.invoke(task, okProxy)
-					addErr.invoke(task, errProxy)
-				} catch (_: Throwable) {
-					runCatching { client.javaClass.getMethod("close").invoke(client) }
-					if (cont.isActive) cont.resume(emptyList())
-				}
-			}
-		} catch (_: Throwable) {
-			emptyList()
 		}
 	}
 

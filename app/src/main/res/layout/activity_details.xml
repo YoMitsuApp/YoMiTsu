@@ -472,6 +472,76 @@
 					app:barrierAllowsGoneWidgets="false"
 					app:constraint_referenced_ids="imageView_cover,chip_favorite,button_global_track,button_follow_author,button_alert_release,layout_health_votes,button_community_rating,group_community_stars,button_community_comments" />
 
+				<!-- Video panels (Anime / Donghua / Drama): APP | BROWSER toggle + Secure AdBlock Card -->
+				<LinearLayout
+					android:id="@+id/video_mode_container"
+					android:layout_width="0dp"
+					android:layout_height="wrap_content"
+					android:layout_marginHorizontal="16dp"
+					android:layout_marginTop="8dp"
+					android:orientation="vertical"
+					android:visibility="gone"
+					app:layout_constraintEnd_toEndOf="parent"
+					app:layout_constraintStart_toStartOf="parent"
+					app:layout_constraintTop_toBottomOf="@id/barrier_header"
+					tools:visibility="visible">
+
+					<LinearLayout
+						android:id="@+id/details_toggle_app_browser"
+						android:layout_width="wrap_content"
+						android:layout_height="34dp"
+						android:gravity="center_vertical"
+						android:orientation="horizontal"
+						android:padding="3dp">
+
+						<TextView
+							android:id="@+id/details_mode_app"
+							android:layout_width="wrap_content"
+							android:layout_height="match_parent"
+							android:gravity="center"
+							android:paddingHorizontal="16dp"
+							android:text="APP"
+							android:textColor="@android:color/white"
+							android:textSize="11.5sp"
+							android:textStyle="bold" />
+
+						<TextView
+							android:id="@+id/details_mode_browser"
+							android:layout_width="wrap_content"
+							android:layout_height="match_parent"
+							android:gravity="center"
+							android:paddingHorizontal="14dp"
+							android:text="BROWSER"
+							android:textColor="#D0C9DF"
+							android:textSize="11.5sp"
+							android:textStyle="bold" />
+					</LinearLayout>
+
+					<com.google.android.material.button.MaterialButton
+						android:id="@+id/button_watch_in_browser_details"
+						android:layout_width="match_parent"
+						android:layout_height="48dp"
+						android:layout_marginTop="8dp"
+						android:text="Watch Episode 1 in Browser (Secure AdBlock View)"
+						android:textAllCaps="false"
+						android:textColor="@android:color/white"
+						android:textSize="12.5sp"
+						android:textStyle="bold"
+						android:visibility="gone"
+						app:backgroundTint="#4F46E5"
+						app:cornerRadius="16dp"
+						app:icon="@drawable/ic_shield_check"
+						app:iconTint="#86EFAC" />
+				</LinearLayout>
+
+				<androidx.constraintlayout.widget.Barrier
+					android:id="@+id/barrier_after_video_mode"
+					android:layout_width="0dp"
+					android:layout_height="wrap_content"
+					app:barrierDirection="bottom"
+					app:barrierAllowsGoneWidgets="false"
+					app:constraint_referenced_ids="barrier_header,video_mode_container" />
+
 				<include layout="@layout/layout_details_table" />
 
 				<TextView

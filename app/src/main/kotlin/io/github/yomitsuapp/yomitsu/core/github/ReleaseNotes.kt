@@ -193,6 +193,44 @@ object ReleaseNotesHelper {
 
 	val bundledReleases: List<ReleaseNotesEntry> = listOf(
 		ReleaseNotesEntry(
+			version = "v5.3.9",
+			tagName = "v5.3.9",
+			codename = "uBlock Shield, ML Kit Multi-Script OCR, Mythical Beast Portals & Turbo Splash",
+			publishedDate = "2027-01-02",
+			htmlUrl = "${REPO_RELEASE_BASE}v5.3.9",
+			iconRes = R.drawable.ic_emblem_main,
+			sections = listOf(
+				ReleaseSection(
+					title = "New Features",
+					kind = ReleaseSectionKind.NEW_FEATURES,
+					items = listOf(
+						"Integrated uBlock-compatible ad, popup, tracker & redirect blocker across VideoPlayerActivity and BrowserActivity with Chrome-style red shield badge (X blocked count), popup toggle, Redirect Guard, site whitelist, and Refresh.",
+						"Added sliding APP | BROWSER mode toggle across Anime, Donghua & Drama Series Details and Video Player, offering Watch Episode in Browser (Secure AdBlock View).",
+						"Upgraded Live Bubble Translate with bundled ML Kit Text Recognition (Japanese, Chinese, Korean & Latin), floating Source -> Target + Auto OCR Active top pill HUD, and live translating spinner overlay.",
+						"Added 6 funny dragon-hoodie & cultivation cat splash presets capped at <= 1.5s instant launch, plus Mythical Beast portal themes (Azure Dragon Comic, Golden Kirin Novel, Vermilion Phoenix Anime, Imperial Dragon Donghua, Celestial White Tiger Drama) with smooth 60fps hardware rendering.",
+					),
+				),
+				ReleaseSection(
+					title = "Source & Parser Fixes",
+					kind = ReleaseSectionKind.SOURCE_FIXES,
+					items = listOf(
+						"Removed duplicate Qidian entry from One Novel panel on Android & Desktop so Qidian lives strictly under Novel.",
+						"Upgraded QidianMultiBotCrawler to rotate across all 13 public categories with dynamic pageNum pagination (no 20-series truncation).",
+						"Removed the 180-episode UI cap on Donghua/Anime/Drama players, added 100-episode Range Tabs (1-100..501-671), 4-column Grid default, Sort Oldest/Newest, and concurrent Semaphore(4) fastest-server auto-connection with latency banner.",
+						"Repaired DonghuaWorld pagination beyond 500 episodes, put live dramacool.com.tr mirror first, and added aniwatchtv.ro live fallback for HiAnime and AnimoTVSlash.",
+					),
+				),
+				ReleaseSection(
+					title = "Bug Fixes",
+					kind = ReleaseSectionKind.BUG_FIXES,
+					items = listOf(
+						"Manhuarm floating gear drawer now displays live ABC typeface previews for all 15 bundled fonts, Normal | UPPER CASE | lower case segmented pills, Apply Live / Cancel snapshot buttons, and instant re-compositing without deleting the 2.5h overlay JSON cache.",
+						"Deployed Cloudflare Telemetry Relay (yomitsu-telemetry-relay.yomitsu-app.workers.dev) with YOMITSU_STATS KV and dual-channel Discord release/changelog embeds (#release and #commit).",
+					),
+				),
+			),
+		),
+		ReleaseNotesEntry(
 			version = "v5.3.8",
 			tagName = "v5.3.8",
 			codename = "Instant Sources, YoMiTsu Notification Icon, Live Bubble Translate & Scale Hardening",

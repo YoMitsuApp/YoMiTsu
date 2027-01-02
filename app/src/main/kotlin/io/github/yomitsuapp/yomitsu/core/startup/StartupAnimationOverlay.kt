@@ -115,7 +115,8 @@ fun StartupAnimationOverlay(
 ) {
 	val scope = rememberCoroutineScope()
 	val totalMs = remember(config.durationSeconds, config.reduceMotion) {
-		if (config.reduceMotion) 1400 else (config.durationSeconds.coerceIn(6, 10) * 1000)
+		// v5.3.9 instant entry target: always <= 1500ms so the main dashboard launches immediately.
+		if (config.reduceMotion) 850 else minOf(1400, (config.durationSeconds.coerceAtLeast(1) * 1000).coerceAtMost(1400))
 	}
 	val elapsedMs = remember(animation.id, totalMs) { Animatable(0f) }
 	val exitAlpha = remember(animation.id) { Animatable(1f) }
@@ -132,7 +133,7 @@ fun StartupAnimationOverlay(
 			animationSpec = tween(durationMillis = totalMs, easing = LinearEasing),
 		)
 		if (!skipped) {
-			exitAlpha.animateTo(0f, animationSpec = tween(durationMillis = 320, easing = LinearEasing))
+			exitAlpha.animateTo(0f, animationSpec = tween(durationMillis = 160, easing = LinearEasing))
 			onFinished()
 		}
 	}
@@ -229,7 +230,7 @@ fun StartupAnimationOverlay(
 			}
 
 			// Exact Crop-mapped Natural Blinking Eyelids (fur-matched obsidian upper/lower lids)
-			if (blinkClose > 0.02f && primaryBmp != null) {
+			if (animation.showEyelids && blinkClose > 0.02f && primaryBmp != null) {
 				Canvas(modifier = Modifier.fillMaxSize()) {
 					drawNaturalEyelids(
 						imgW = primaryBmp.width.toFloat(),
@@ -338,34 +339,40 @@ fun StartupAnimationOverlay(
 			}
 		}
 
-		// Layer 4: Subtle glowing progress bar & tap-to-skip hint
+		// Layer 4: Fast glowing progress bar with live percentage & tap-to-skip hint
 		Column(
 			modifier = Modifier
 				.align(Alignment.BottomCenter)
-				.padding(bottom = 32.dp)
-				.alpha(skipHintAlpha),
+				.padding(bottom = 28.dp)
+				.alpha((0.75f + 0.25f * skipHintAlpha).coerceIn(0.6f, 1f)),
 			horizontalAlignment = Alignment.CenterHorizontally,
 		) {
 			Text(
-				text = "Tap anywhere to skip",
-				color = Color(0xFFB5A8D1),
-				fontSize = 11.sp,
-				fontWeight = FontWeight.Medium,
+				text = "Hyper-speed loading... ${(progress * 100f).toInt()}%",
+				color = Color(0xFFE5DEFF),
+				fontSize = 12.sp,
+				fontWeight = FontWeight.Bold,
 			)
-			Spacer(Modifier.height(7.dp))
+			Spacer(Modifier.height(6.dp))
 			Box(
 				modifier = Modifier
 					.clip(RoundedCornerShape(99.dp))
 					.background(Color(0x33FFFFFF)),
 			) {
-				Canvas(modifier = Modifier.height(3.5.dp).width(176.dp)) {
+				Canvas(modifier = Modifier.height(5.dp).width(210.dp)) {
 					drawRoundRect(
-						brush = Brush.horizontalGradient(listOf(accent, secondary, CyanGlow)),
+						brush = Brush.horizontalGradient(listOf(CyanGlow, accent, secondary)),
 						size = Size(size.width * progress, size.height),
 						cornerRadius = CornerRadius(size.height, size.height),
 					)
 				}
 			}
+			Spacer(Modifier.height(4.dp))
+			Text(
+				text = "Tap anywhere to skip",
+				color = Color(0x99B5A8D1),
+				fontSize = 10.sp,
+			)
 		}
 	}
 }

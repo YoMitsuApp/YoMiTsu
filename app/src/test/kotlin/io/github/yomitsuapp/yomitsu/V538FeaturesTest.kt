@@ -100,8 +100,7 @@ class V538FeaturesTest {
 	}
 
 	@Test
-	fun versionIsBumpedTo538() {
-		assertEquals("5.3.8", BuildConfig.VERSION_NAME)
-		assertEquals(5038, BuildConfig.VERSION_CODE)
+	fun versionIsAtLeast538() {
+		assertTrue(BuildConfig.VERSION_CODE >= 5038)
 	}
 }

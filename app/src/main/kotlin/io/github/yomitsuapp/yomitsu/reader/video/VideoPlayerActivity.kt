@@ -72,9 +72,11 @@ import io.github.yomitsuapp.yomitsu.sourcescore.data.CommunityApi
 import io.github.yomitsuapp.yomitsu.sourcescore.data.CommunitySettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import javax.inject.Inject
@@ -123,7 +125,11 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 	private var downloadLinks: List<MangaPage> = emptyList()
 	private var selectedServerIndex: Int = 0
 	private var lightsOff: Boolean = false
-	private var episodeViewMode: String = "list" // compact | list | button | icon
+	private var episodeViewMode: String = "icon" // compact | list | button | icon (4-col grid default)
+	private var episodeRangeIndex: Int = 0
+	private var sortEpisodesNewestFirst: Boolean = false
+	private var browserModeSelected: Boolean = false
+	private var shieldUpdater: ((Int, Boolean) -> Unit)? = null
 	private var customFullscreenView: View? = null
 	private val watchComments = mutableStateListOf<ThreadedCommentItem>()
 	private val streamHttp by lazy {
@@ -137,10 +143,12 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
+		io.github.yomitsuapp.yomitsu.core.adblock.UBlockAdBlockEngine.ensureInitialized(this)
 		window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 		setContentView(ActivityVideoPlayerBinding.inflate(layoutInflater))
 
 		viewBinding.buttonBack.setOnClickListener { finish() }
+		initUBlockShieldAndToggle()
 		viewBinding.buttonServer.apply {
 			isSingleLine = true
 			ellipsize = android.text.TextUtils.TruncateAt.MARQUEE
@@ -215,7 +223,12 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 			webViewClient = object : WebViewClient() {
 				override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
 					val url = request?.url?.toString().orEmpty()
-					if (url.isNotEmpty() && EpisodeStreamResolver.isAdUrl(url)) {
+					val pageUrl = servers.getOrNull(selectedServerIndex)?.url ?: currentChapter?.url
+					if (url.isNotEmpty() && io.github.yomitsuapp.yomitsu.core.adblock.UBlockAdBlockEngine.shouldBlockRequest(url, pageUrl)) {
+						val count = io.github.yomitsuapp.yomitsu.core.adblock.UBlockAdBlockEngine.getBlockedCount(pageUrl)
+						val active = io.github.yomitsuapp.yomitsu.core.adblock.UBlockAdBlockEngine.state.value.enabled &&
+							!io.github.yomitsuapp.yomitsu.core.adblock.UBlockAdBlockEngine.isSiteWhitelisted(pageUrl)
+						view?.post { shieldUpdater?.invoke(count, active) }
 						return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
 					}
 					return super.shouldInterceptRequest(view, request)
@@ -223,7 +236,10 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 
 				override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
 					val url = request?.url?.toString().orEmpty()
-					if (url.startsWith("intent:") || url.startsWith("market:") || EpisodeStreamResolver.isAdUrl(url)) {
+					val pageUrl = servers.getOrNull(selectedServerIndex)?.url ?: currentChapter?.url
+					if (url.isNotEmpty() && io.github.yomitsuapp.yomitsu.core.adblock.UBlockAdBlockEngine.isRedirectBlocked(url, pageUrl)) {
+						val count = io.github.yomitsuapp.yomitsu.core.adblock.UBlockAdBlockEngine.getBlockedCount(pageUrl)
+						view?.post { shieldUpdater?.invoke(count, true) }
 						return true // block popups & ad redirects inside embedded player
 					}
 					return false
@@ -231,14 +247,10 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 
 				override fun onPageFinished(view: WebView?, url: String?) {
 					viewBinding.progressLoading.isVisible = false
-					// Strip leftover ad iframes / banners (e.g., a-ads, popunder overlays)
-					view?.evaluateJavascript(
-						"""(function(){
-							var sels = ['iframe[src*="a-ads"]','iframe[src*="popads"]','iframe[src*="adsterra"]','iframe[src*="exoclick"]','iframe[src*="banner"]','div[id*="ads"]','div[class*="a-ads"]'];
-							sels.forEach(function(s){document.querySelectorAll(s).forEach(function(e){e.remove();});});
-						})();""".trimIndent(),
-						null,
-					)
+					val cosmetic = io.github.yomitsuapp.yomitsu.core.adblock.UBlockAdBlockEngine.buildCosmeticScript()
+					if (cosmetic.isNotEmpty() && !io.github.yomitsuapp.yomitsu.core.adblock.UBlockAdBlockEngine.isSiteWhitelisted(url)) {
+						view?.evaluateJavascript(cosmetic, null)
+					}
 				}
 			}
 			webChromeClient = object : WebChromeClient() {
@@ -456,8 +468,161 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 				showFallback(getString(R.string.video_playback_error))
 				return@launch
 			}
-			playServer(0)
+			val epLabel = chapter.title ?: "Episode ${epIdx + 1}"
+			viewBinding.buttonWatchInBrowserCard.text = "Watch $epLabel in Browser (Secure AdBlock View)"
+			viewBinding.buttonWatchInBrowserCard.setOnClickListener { openCurrentInAppBrowser() }
+			autoConnectFastestServer()
 			startProgressLoop()
+		}
+	}
+
+	private fun initUBlockShieldAndToggle() {
+		val (shieldView, updater) = io.github.yomitsuapp.yomitsu.core.adblock.UBlockShieldDialog.createShieldBadgeView(
+			context = this,
+			getPageUrl = { servers.getOrNull(selectedServerIndex)?.url ?: currentChapter?.url ?: manga?.publicUrl },
+			onRefreshPage = {
+				if (viewBinding.webViewEmbed.isVisible) {
+					viewBinding.webViewEmbed.reload()
+				} else {
+					playServer(selectedServerIndex)
+				}
+			},
+			onStateChanged = {
+				val url = servers.getOrNull(selectedServerIndex)?.url ?: currentChapter?.url ?: manga?.publicUrl
+				val active = io.github.yomitsuapp.yomitsu.core.adblock.UBlockAdBlockEngine.state.value.enabled &&
+					!io.github.yomitsuapp.yomitsu.core.adblock.UBlockAdBlockEngine.isSiteWhitelisted(url)
+				shieldUpdater?.invoke(io.github.yomitsuapp.yomitsu.core.adblock.UBlockAdBlockEngine.getBlockedCount(url), active)
+			},
+		)
+		shieldUpdater = updater
+		viewBinding.ublockShieldSlot.removeAllViews()
+		viewBinding.ublockShieldSlot.addView(shieldView)
+
+		val d = resources.displayMetrics.density
+		viewBinding.toggleAppBrowser.background = GradientDrawable().apply {
+			shape = GradientDrawable.RECTANGLE
+			cornerRadius = 999f
+			setColor(Color.parseColor("#181626"))
+			setStroke((d * 1f).toInt().coerceAtLeast(1), Color.parseColor("#44406A"))
+		}
+		fun syncToggleUi() {
+			viewBinding.toggleModeApp.background = if (!browserModeSelected) {
+				GradientDrawable().apply {
+					shape = GradientDrawable.RECTANGLE
+					cornerRadius = 999f
+					setColor(Color.parseColor("#6366F1"))
+				}
+			} else null
+			viewBinding.toggleModeApp.setTextColor(if (!browserModeSelected) Color.WHITE else Color.parseColor("#C7C1D9"))
+
+			viewBinding.toggleModeBrowser.background = if (browserModeSelected) {
+				GradientDrawable().apply {
+					shape = GradientDrawable.RECTANGLE
+					cornerRadius = 999f
+					setColor(Color.parseColor("#2CE6C8"))
+				}
+			} else null
+			viewBinding.toggleModeBrowser.setTextColor(if (browserModeSelected) Color.parseColor("#0A0A10") else Color.parseColor("#C7C1D9"))
+
+			viewBinding.buttonWatchInBrowserCard.isVisible = browserModeSelected
+			if (browserModeSelected) {
+				player?.pause()
+			}
+		}
+		syncToggleUi()
+		viewBinding.toggleModeApp.setOnClickListener {
+			browserModeSelected = false
+			syncToggleUi()
+		}
+		viewBinding.toggleModeBrowser.setOnClickListener {
+			browserModeSelected = true
+			syncToggleUi()
+		}
+	}
+
+	private fun autoConnectFastestServer() {
+		if (servers.isEmpty()) return
+		val startMs = System.currentTimeMillis()
+		val referer = currentChapter?.url?.let { u ->
+			if (u.startsWith("http")) u else manga?.publicUrl
+		} ?: manga?.publicUrl
+		val probeCount = servers.size.coerceAtMost(4)
+		lifecycleScope.launch {
+			// Race the top 4 servers in parallel with tight OkHttp timeouts to play the fastest direct .m3u8/.mp4 immediately.
+			val winner = withContext(Dispatchers.IO) {
+				val sem = kotlinx.coroutines.sync.Semaphore(4)
+				kotlinx.coroutines.coroutineScope {
+					val deferreds = (0 until probeCount).map { idx ->
+						val page = servers[idx]
+						val label = serverDisplayName(idx, page)
+						async {
+							sem.withPermit {
+								val t0 = System.currentTimeMillis()
+								val res = runCatching {
+									EpisodeStreamResolver.resolve(
+										rawUrl = page.url,
+										initialReferer = referer,
+										userAgent = mobileChromeUa,
+										client = streamHttp,
+										serverLabel = label,
+									)
+								}.getOrNull()
+								if (res != null) Triple(idx, res, (System.currentTimeMillis() - t0).coerceAtLeast(1L)) else null
+							}
+						}
+					}
+					deferreds.mapNotNull { it.await() }.minByOrNull { it.third }
+				}
+			}
+			if (isFinishing || isDestroyed) return@launch
+			if (winner != null) {
+				val (idx, resolved, latencyMs) = winner
+				selectedServerIndex = idx
+				val finalLabel = EpisodeStreamResolver.resolveDisplayLabel(resolved.label ?: servers[idx].preview, resolved.url, idx)
+				viewBinding.buttonServer.text = "$finalLabel ▾"
+				showFastServerBanner(latencyMs, finalLabel, direct = true)
+				playResolvedStream(resolved, referer)
+			} else {
+				val elapsed = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
+				showFastServerBanner(elapsed, serverDisplayName(0, servers[0]), direct = false)
+				playServer(0)
+			}
+		}
+	}
+
+	private fun showFastServerBanner(latencyMs: Long, label: String, direct: Boolean) {
+		val d = resources.displayMetrics.density
+		viewBinding.fastServerBanner.isVisible = true
+		viewBinding.fastServerBanner.background = GradientDrawable().apply {
+			shape = GradientDrawable.RECTANGLE
+			cornerRadius = 12f * d
+			setColor(Color.parseColor(if (direct) "#0B3A26" else "#1E223A"))
+			setStroke((d * 1f).toInt().coerceAtLeast(1), Color.parseColor(if (direct) "#2ECC71" else "#6366F1"))
+		}
+		viewBinding.textViewFastServerStatus.text = if (direct) {
+			"● Fast Server Auto-Connected (${latencyMs}ms)"
+		} else {
+			"● Secure Stream Loaded (${latencyMs}ms)"
+		}
+		viewBinding.textViewFastServerTag.text = "Server: $label".take(28)
+	}
+
+	private fun playResolvedStream(resolved: ResolvedStream, referer: String?) {
+		viewBinding.webViewEmbed.stopLoading()
+		viewBinding.webViewEmbed.isVisible = false
+		viewBinding.playerView.isVisible = true
+		initPlayer(referer = resolved.referer ?: referer, origin = resolved.origin, userAgent = resolved.userAgent)
+		val mediaItemBuilder = MediaItem.Builder().setUri(resolved.url)
+		when (resolved.streamKind) {
+			StreamKind.HLS -> mediaItemBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
+			StreamKind.DASH -> mediaItemBuilder.setMimeType(MimeTypes.APPLICATION_MPD)
+			StreamKind.SMOOTH_STREAMING -> mediaItemBuilder.setMimeType(MimeTypes.APPLICATION_SS)
+			StreamKind.PROGRESSIVE -> Unit
+		}
+		player?.apply {
+			setMediaItem(mediaItemBuilder.build())
+			prepare()
+			playWhenReady = !browserModeSelected
 		}
 	}
 
@@ -564,7 +729,31 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 		row.removeAllViews()
 		val d = resources.displayMetrics.density
 		fun dp(v: Int): Int = (v * d).toInt()
-		val modes = listOf("compact" to "Cmp", "list" to "List", "button" to "Btn", "icon" to "Icon")
+		val sortChip = TextView(this).apply {
+			text = if (sortEpisodesNewestFirst) "↓ New" else "↑ Old"
+			textSize = 10.5f
+			setTypeface(typeface, Typeface.BOLD)
+			setTextColor(Color.parseColor("#E5DEFF"))
+			setPadding(dp(8), dp(4), dp(8), dp(4))
+			background = GradientDrawable().apply {
+				shape = GradientDrawable.RECTANGLE
+				cornerRadius = 999f
+				setColor(Color.parseColor("#252238"))
+				setStroke(dp(1), Color.parseColor("#6366F1"))
+			}
+			layoutParams = LinearLayout.LayoutParams(
+				ViewGroup.LayoutParams.WRAP_CONTENT,
+				ViewGroup.LayoutParams.WRAP_CONTENT,
+			).apply { marginEnd = dp(4) }
+			setOnClickListener {
+				sortEpisodesNewestFirst = !sortEpisodesNewestFirst
+				episodeRangeIndex = 0
+				renderEpisodeViewModePills()
+				renderEpisodesList()
+			}
+		}
+		row.addView(sortChip)
+		val modes = listOf("compact" to "Cmp", "list" to "List", "button" to "Btn", "icon" to "Grid")
 		modes.forEach { (id, label) ->
 			val active = id == episodeViewMode
 			val chip = TextView(this).apply {
@@ -612,7 +801,51 @@ class VideoPlayerActivity : BaseFullscreenActivity<ActivityVideoPlayerBinding>()
 		fun dp(v: Int): Int = (v * d).toInt()
 		val currentId = currentChapter?.id
 		val accent = manga?.mediaWorld?.accentHex?.toInt() ?: Color.parseColor("#8B5CF6")
-		val items = allChapters.take(180)
+		val ordered = if (sortEpisodesNewestFirst) allChapters.reversed() else allChapters
+		val chunkSize = 100
+		val chunks = ordered.chunked(chunkSize)
+		val rangeScroll = viewBinding.episodeRangeTabsScroll
+		val rangeRow = viewBinding.episodeRangeTabsContainer
+		if (chunks.size > 1) {
+			rangeScroll.isVisible = true
+			rangeRow.removeAllViews()
+			// Auto-jump to chunk containing currently playing episode when chapter changes
+			val activeIdx = ordered.indexOfFirst { it.id == currentId }
+			if (activeIdx >= 0 && episodeRangeIndex >= chunks.size) {
+				episodeRangeIndex = activeIdx / chunkSize
+			}
+			chunks.forEachIndexed { rIdx, slice ->
+				val startNum = rIdx * chunkSize + 1
+				val endNum = rIdx * chunkSize + slice.size
+				val selected = rIdx == episodeRangeIndex.coerceIn(0, chunks.lastIndex)
+				val tab = TextView(this).apply {
+					text = "$startNum-$endNum"
+					textSize = 11.5f
+					setTypeface(typeface, if (selected) Typeface.BOLD else Typeface.NORMAL)
+					setTextColor(if (selected) Color.WHITE else Color.parseColor("#B5AFC8"))
+					setPadding(dp(12), dp(7), dp(12), dp(7))
+					background = GradientDrawable().apply {
+						shape = GradientDrawable.RECTANGLE
+						cornerRadius = 10f * d
+						setColor(if (selected) Color.parseColor("#2A2444") else Color.parseColor("#141522"))
+						setStroke(dp(1), if (selected) accent else Color.parseColor("#2A2D42"))
+					}
+					layoutParams = LinearLayout.LayoutParams(
+						ViewGroup.LayoutParams.WRAP_CONTENT,
+						ViewGroup.LayoutParams.WRAP_CONTENT,
+					).apply { marginEnd = dp(6) }
+					setOnClickListener {
+						episodeRangeIndex = rIdx
+						renderEpisodesList()
+					}
+				}
+				rangeRow.addView(tab)
+			}
+		} else {
+			rangeScroll.isVisible = false
+			episodeRangeIndex = 0
+		}
+		val items = chunks.getOrNull(episodeRangeIndex.coerceIn(0, (chunks.size - 1).coerceAtLeast(0))).orEmpty()
 		when (episodeViewMode) {
 			"button", "icon" -> {
 				val cols = if (episodeViewMode == "icon") 4 else 3

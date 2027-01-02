@@ -203,7 +203,7 @@ object DesktopParserBridge : MangaLoaderContext() {
 			DesktopWorld.MAIN, DesktopWorld.TRACKER -> pool
 			DesktopWorld.ONE_NOVEL -> pool.filter { src ->
 				val upper = src.name.uppercase()
-				upper.contains("ONENOVEL") || upper.contains("MTLWORLD") || upper.contains("SHADOWKNIGHT") || upper == "QIDIAN"
+				upper.contains("ONENOVEL") || upper.contains("MTLWORLD") || upper.contains("SHADOWKNIGHT")
 			}.ifEmpty { pool.filter { it.mediaDomain == MediaDomain.NOVEL } }
 			else -> {
 				val domain = world.mediaDomain ?: return pool

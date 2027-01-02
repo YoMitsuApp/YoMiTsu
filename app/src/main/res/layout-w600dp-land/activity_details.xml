@@ -237,6 +237,14 @@
 					app:barrierAllowsGoneWidgets="false"
 					app:constraint_referenced_ids="imageView_cover,chip_favorite,ratingBar_community,button_community_comments" />
 
+				<androidx.constraintlayout.widget.Barrier
+					android:id="@+id/barrier_after_video_mode"
+					android:layout_width="0dp"
+					android:layout_height="wrap_content"
+					app:barrierDirection="bottom"
+					app:barrierAllowsGoneWidgets="false"
+					app:constraint_referenced_ids="barrier_header" />
+
 				<include layout="@layout/layout_details_table" />
 
 				<TextView
