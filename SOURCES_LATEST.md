@@ -1,8 +1,8 @@
 # YoMiTsu Latest Source Snapshot (`vunknown`)
 
-- **Updated:** 2027-01-02 05:22 UTC
+- **Updated:** 2027-01-02 11:35 UTC
 - **Total Sources:** **1513** (`1,496` compiled + `17` bundled registry)
-- **Verified Health Manifest:** `21` Fire (working) • `403` Dark Fire (flagged/broken)
+- **Verified Health Manifest:** `18` Fire (working) • `403` Dark Fire (flagged/broken)
 
 | Source ID | Panel | Status | Reason |
 | --- | --- | --- | --- |
@@ -11,20 +11,17 @@
 | `ANIMIXPLAY` | `ANIME` | `FIRE` | `verified_3step` |
 | `ANIWORLD` | `ANIME` | `FIRE` | `verified_3step` |
 | `ASURASCANS_NOVELS` | `NOVEL` | `FIRE` | `verified_3step` |
-| `DATGARSCANLATION` | `COMIC` | `FIRE` | `verified_3step` |
 | `DONGHUASTREAM` | `DONGHUA` | `FIRE` | `verified_3step` |
-| `LONERTL` | `COMIC` | `FIRE` | `verified_3step` |
-| `MANGAAILAND` | `COMIC` | `FIRE` | `verified_3step` |
 | `NEUMANGA` | `COMIC` | `FIRE` | `verified_3step` |
 | `NINEANIMESTV` | `ANIME` | `FIRE` | `verified_3step` |
 | `NOVELFULL` | `NOVEL` | `FIRE` | `verified_3step` |
 | `NOVELPING` | `NOVEL` | `FIRE` | `verified_3step` |
 | `REANIME` | `ANIME` | `FIRE` | `verified_3step` |
-| `SHADOWCEVIRI` | `COMIC` | `FIRE` | `verified_3step` |
+| `SNSCOEURTURKEY` | `COMIC` | `FIRE` | `verified_3step` |
 | `WELIB` | `NOVEL` | `FIRE` | `verified_3step` |
 | `WETRIEDTLS` | `NOVEL` | `FIRE` | `verified_3step` |
 | `WUXIACLICK` | `NOVEL` | `FIRE` | `verified_3step` |
-| `YOKAITEAM` | `COMIC` | `FIRE` | `verified_3step` |
+| `YKMH` | `COMIC` | `FIRE` | `verified_3step` |
 | `YURIMOONSUB` | `COMIC` | `FIRE` | `verified_3step` |
 | `ZLIBRARY` | `NOVEL` | `FIRE` | `verified_3step` |
 | `AFRODITSCANS` | `COMIC` | `DARK_FIRE` | `marked_broken` |
