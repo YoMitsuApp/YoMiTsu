@@ -109,6 +109,7 @@ class PageLoader @Inject constructor(
 	val animatedPages: AnimatedPages,
 	private val pdfRenderer: PdfPageRenderer,
 	private val manhuarmBubbleCompositor: ManhuarmBubbleCompositor,
+	private val liveBubbleTranslatorManager: io.github.yomitsuapp.yomitsu.reader.translate.LiveBubbleTranslatorManager,
 ) {
 
 	val loaderScope = lifecycle.lifecycleScope + InternalErrorHandler() + Dispatchers.Default
@@ -520,6 +521,7 @@ class PageLoader @Inject constructor(
 				if (pageUrl.contains("ym_ocr_ch=") && !manhuarmBubbleCompositor.isComposited(cachedFile)) {
 					manhuarmBubbleCompositor.compositeIfNeeded(page, pageUrl, cachedFile, okHttp)
 				}
+				liveBubbleTranslatorManager.compositeIfNeeded(page, cachedFile, okHttp, page.source.name)
 				return decodeIfAvif(cachedFile.toUri())
 			}
 		}
@@ -537,12 +539,24 @@ class PageLoader @Inject constructor(
 					downloadSlowdownDispatcher.delay(page.source)
 				}
 				val request = createPageRequest(pageUrl, page.source)
+				// Run Manhuarm WebView overlay extraction IN PARALLEL with downloading page image bytes!
+				val overlayChapterUrl = if (pageUrl.contains("ym_ocr_ch=")) {
+					ManhuarmBubbleCompositor.parseFragmentParams(pageUrl.substringAfter('#', ""))["ym_ocr_ch"]
+						?.takeIf { it.startsWith("http") }
+				} else null
+				val parallelOverlay = if (overlayChapterUrl != null) {
+					loaderScope.async(Dispatchers.IO) {
+						runCatching { manhuarmBubbleCompositor.resolveChapterMap(overlayChapterUrl, okHttp) }
+					}
+				} else null
 				val file = imageProxyInterceptor.interceptPageRequest(request, okHttp).ensureSuccess().use { response ->
 					response.requireBody().withProgress(progress).use {
 						cache.set(pageUrl, it.source(), it.contentType()?.toMimeType())
 					}
 				}
+				parallelOverlay?.await()
 				manhuarmBubbleCompositor.compositeIfNeeded(page, pageUrl, file, okHttp)
+				liveBubbleTranslatorManager.compositeIfNeeded(page, file, okHttp, page.source.name)
 				decodeIfAvif(file.toUri())
 			}
 		}

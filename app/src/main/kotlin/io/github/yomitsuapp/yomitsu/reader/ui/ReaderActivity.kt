@@ -138,6 +138,12 @@ class ReaderActivity :
     @Inject
     lateinit var sourceBackgroundSyncBot: io.github.yomitsuapp.yomitsu.core.sync.SourceBackgroundSyncBot
 
+    @Inject
+    lateinit var liveBubblePrefs: io.github.yomitsuapp.yomitsu.reader.translate.LiveBubblePrefs
+
+    @Inject
+    lateinit var liveBubbleTranslatorManager: io.github.yomitsuapp.yomitsu.reader.translate.LiveBubbleTranslatorManager
+
     private var translateBannerController: io.github.yomitsuapp.yomitsu.onenovel.translation.AutoTranslateBannerController? = null
     private var aiFloatingButton: View? = null
     private var manhuarmGearButton: View? = null
@@ -368,7 +374,25 @@ class ReaderActivity :
         viewModel.isZoomControlsEnabled.observe(this) {
             viewBinding.zoomControl.isVisible = it
         }
-        addMenuProvider(ReaderMenuProvider(viewModel) { router.openHiddenImages() })
+        addMenuProvider(
+            ReaderMenuProvider(
+                viewModel = viewModel,
+                onHiddenImages = { router.openHiddenImages() },
+                onLiveTranslate = {
+                    val m = viewModel.getMangaOrNull()
+                    io.github.yomitsuapp.yomitsu.reader.translate.LiveBubbleTranslateDialog.show(
+                        context = this,
+                        sourceName = m?.source?.name,
+                        seriesKey = m?.let { "${it.source.name}:${it.id}" } ?: "global",
+                        prefs = liveBubblePrefs,
+                        onApplied = {
+                            liveBubbleTranslatorManager.clearCompositedCache()
+                            runCatching { viewModel.reload() }
+                        },
+                    )
+                },
+            ),
+        )
 
         observeWindowLayout()
 
@@ -883,6 +907,16 @@ class ReaderActivity :
         }
         paceTracker.setIncognito(uiState.incognito)
         paceTracker.onChapterChanged(uiState.chapter.id)
+        if (uiState.chapter.id != previous?.chapter?.id) {
+            val m = viewModel.getMangaOrNull()
+            val chapters = m?.chapters
+            if (m != null && !chapters.isNullOrEmpty()) {
+                val idx = chapters.indexOfFirst { it.id == uiState.chapter.id }
+                if (idx >= 0) {
+                    sourceBackgroundSyncBot.prefetchUpcoming(m, chapters, idx, lookaheadCount = 1)
+                }
+            }
+        }
         if (readerManager.currentMode != ReaderMode.WEBTOON) {
             paceTracker.onPageShown(uiState.chapter.id, uiState.currentPage)
         }

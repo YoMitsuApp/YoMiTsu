@@ -8,12 +8,14 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.plus
 import io.github.yomitsuapp.yomitsu.R
@@ -135,12 +137,63 @@ class ExploreViewModel @Inject constructor(
 	}
 
 	val content: StateFlow<List<ListModel>> = isLoading.flatMapLatest { loading ->
-		if (loading) {
-			flowOf(getLoadingStateList())
+		if (loading && contentSnapshot.isEmpty()) {
+			flowOf(buildImmediateContentList())
 		} else {
 			createContentFlow()
 		}
-	}.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, getLoadingStateList())
+	}.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, buildImmediateContentList())
+
+	@Volatile
+	private var contentSnapshot: List<ListModel> = emptyList()
+
+	fun immediateSourcesFor(
+		effectiveWorld: MediaWorld,
+		showComic18: Boolean,
+		showAnime18: Boolean,
+		skipNsfw: Boolean,
+	): List<MangaSourceInfo> {
+		val list = sourcesRepository.allMangaSources
+			.map { MangaSourceInfo(it, isEnabled = true, isPinned = false) }
+			.filter { info ->
+				val src = info.mangaSource
+				val worldMatch = src.mediaWorld == effectiveWorld ||
+					(effectiveWorld == MediaWorld.ONE_NOVEL && (
+						src.name.equals("ONENOVEL", ignoreCase = true) ||
+							src.name.equals("QIDIAN", ignoreCase = true)
+						))
+				val nsfwMatch = when {
+					skipNsfw && src.isNsfw() -> false
+					effectiveWorld == MediaWorld.COMIC -> if (showComic18) src.isNsfw() else !src.isNsfw()
+					effectiveWorld == MediaWorld.ANIME -> if (showAnime18) src.isNsfw() else !src.isNsfw()
+					else -> true
+				}
+				worldMatch && nsfwMatch
+			}
+		return list.sortedBy { info ->
+			io.github.yomitsuapp.yomitsu.core.health.SourceHealthRegistryStore.sortRank(info.name)
+		}
+	}
+
+	private fun buildImmediateContentList(): List<ListModel> {
+		val world = mediaPanelStore.activeWorld.value ?: MediaWorld.fromDomain(mediaPanelStore.activeDomain.value)
+		val immediate = immediateSourcesFor(
+			effectiveWorld = world,
+			showComic18 = mediaPanelStore.comicShow18Plus.value,
+			showAnime18 = mediaPanelStore.animeShow18Plus.value,
+			skipNsfw = settings.isNsfwContentDisabled,
+		)
+		val result = ArrayList<ListModel>(immediate.size + 3)
+		result += ExploreButtons(isRandomLoading.value, null)
+		if (immediate.isNotEmpty()) {
+			result += ListHeader(
+				textRes = R.string.remote_sources,
+				buttonTextRes = if (settings.isAllSourcesEnabled) R.string.manage else R.string.catalog,
+			)
+			immediate.mapTo(result) { MangaSourceItem(it, settings.isSourcesGridMode, false) }
+		}
+		return result
+	}
 
 	init {
 		launchJob(Dispatchers.Default) {
@@ -245,31 +298,29 @@ class ExploreViewModel @Inject constructor(
 			} else {
 				sourcesRepository.observeEnabledSources()
 			}
-			baseFlow.mapLatest { list ->
-				val matchesWorldAndNsfw: (MangaSourceInfo) -> Boolean = { info ->
-					val src = info.mangaSource
-					val worldMatch = src.mediaWorld == effectiveWorld ||
-						(effectiveWorld == MediaWorld.ONE_NOVEL && (
-							src.name.equals("ONENOVEL", ignoreCase = true) ||
-								src.name.equals("QIDIAN", ignoreCase = true)
-							))
-					val nsfwMatch = when {
-						skipNsfw && src.isNsfw() -> false
-						effectiveWorld == MediaWorld.COMIC -> if (showComic18) src.isNsfw() else !src.isNsfw()
-						effectiveWorld == MediaWorld.ANIME -> if (showAnime18) src.isNsfw() else !src.isNsfw()
-						else -> true
+			val fallbackImmediate = immediateSourcesFor(effectiveWorld, showComic18, showAnime18, skipNsfw)
+			baseFlow
+				.catch { emit(fallbackImmediate) }
+				.onStart { emit(fallbackImmediate) }
+				.mapLatest { list ->
+					val matchesWorldAndNsfw: (MangaSourceInfo) -> Boolean = { info ->
+						val src = info.mangaSource
+						val worldMatch = src.mediaWorld == effectiveWorld ||
+							(effectiveWorld == MediaWorld.ONE_NOVEL && (
+								src.name.equals("ONENOVEL", ignoreCase = true) ||
+									src.name.equals("QIDIAN", ignoreCase = true)
+								))
+						val nsfwMatch = when {
+							skipNsfw && src.isNsfw() -> false
+							effectiveWorld == MediaWorld.COMIC -> if (showComic18) src.isNsfw() else !src.isNsfw()
+							effectiveWorld == MediaWorld.ANIME -> if (showAnime18) src.isNsfw() else !src.isNsfw()
+							else -> true
+						}
+						worldMatch && nsfwMatch
 					}
-					worldMatch && nsfwMatch
+					val filtered = list.filter(matchesWorldAndNsfw)
+					if (filtered.isNotEmpty()) filtered else fallbackImmediate
 				}
-				val filtered = list.filter(matchesWorldAndNsfw)
-				if (filtered.isNotEmpty()) {
-					filtered
-				} else {
-					sourcesRepository.allMangaSources
-						.map { MangaSourceInfo(it, isEnabled = true, isPinned = false) }
-						.filter(matchesWorldAndNsfw)
-				}
-			}
 		}
 
 	private fun getPresetSources(preset: SourcePreset, skipNsfw: Boolean = settings.isNsfwContentDisabled): List<MangaSourceInfo> {
@@ -279,17 +330,18 @@ class ExploreViewModel @Inject constructor(
 			.map { MangaSourceInfo(it, isEnabled = true, isPinned = false) }
 	}
 
-	@OptIn(kotlinx.coroutines.FlowPreview::class)
 	private fun createContentFlow() = combine(
 		observeSourcesForDisplay(),
-		getSuggestionFlow(),
+		getSuggestionFlow().onStart { emit(emptyList()) },
 		isGrid,
 		isRandomLoading,
 		isAllSourcesEnabled,
 		activePresetFlow,
 	) { sources, suggestions, grid, randomLoading, allSourcesEnabled, activePreset ->
-		buildList(sources, suggestions, grid, randomLoading, allSourcesEnabled, activePreset)
-	}.debounce(150L).flowOn(Dispatchers.Default).withErrorHandling()
+		buildList(sources, suggestions, grid, randomLoading, allSourcesEnabled, activePreset).also {
+			contentSnapshot = it
+		}
+	}.flowOn(Dispatchers.Default).withErrorHandling()
 
 	private suspend fun buildList(
 		sources: List<MangaSourceInfo>,

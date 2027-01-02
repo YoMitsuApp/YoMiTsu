@@ -4,6 +4,12 @@
 	xmlns:app="http://schemas.android.com/apk/res-auto">
 
 	<item
+		android:id="@+id/action_live_translate"
+		android:icon="@drawable/ic_live_translate"
+		android:title="Live Bubble Translate"
+		app:showAsAction="always" />
+
+	<item
 		android:id="@+id/action_info"
 		android:icon="@drawable/ic_info_outline"
 		android:title="@string/details"

@@ -22,6 +22,7 @@ import io.github.yomitsuapp.yomitsu.core.network.CommonHeaders
 import io.github.yomitsuapp.yomitsu.core.network.cookies.CookieSyncHelper
 import io.github.yomitsuapp.yomitsu.core.network.cookies.MutableCookieJar
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -56,8 +57,9 @@ class ManhuarmBubbleCompositor @Inject constructor(
 	private val sessionTempCache: SessionTempCacheManager,
 ) {
 	private val fetchMutex = Mutex()
-	private val compositeSemaphore = Semaphore(3)
+	private val compositeSemaphore = Semaphore(4)
 	private val emptyChaptersCooldownMs = ConcurrentHashMap<String, Long>()
+	private val chapterMaps = ConcurrentHashMap<String, Map<String, List<BubbleOverlayBox>>>()
 	private val touchedFiles = ConcurrentHashMap.newKeySet<String>()
 	// In-memory LRU cache of decoded raw page Bitmaps (~16 MB cap) for <30ms live gear-drawer re-composites.
 	private val rawBitmapCache = object : LruCache<String, Bitmap>(16 * 1024 * 1024) {
@@ -157,26 +159,88 @@ class ManhuarmBubbleCompositor @Inject constructor(
 		ManhuarmOverlayCache.get(chapterUrl, imageUrl, pageIndex, fileName)
 			.takeIf { it.isNotEmpty() }?.let { return it }
 
-		return fetchMutex.withLock {
-			ManhuarmOverlayCache.get(chapterUrl, imageUrl, pageIndex, fileName)
-				.takeIf { it.isNotEmpty() }?.let { return@withLock it }
+		// Also keep Manhuarm's 2.5h overlay JSON cache on disk inside SessionTempCacheManager.
+		resolveChapterMap(chapterUrl, okHttp)
+		return ManhuarmOverlayCache.get(chapterUrl, imageUrl, pageIndex, fileName)
+	}
 
-			val chKey = ManhuarmOverlayCache.canonicalChapterKey(chapterUrl)
-			val lastEmptyAt = emptyChaptersCooldownMs[chKey] ?: 0L
-			if (lastEmptyAt > 0L && System.currentTimeMillis() - lastEmptyAt < EMPTY_RETRY_TTL_MS) {
-				return@withLock emptyList()
+	/**
+	 * Fetches and caches a chapter's overlay map (RAM + 2.5h `SessionTempCacheManager` JSON).
+	 * Safe to call in parallel with downloading page images so WebView extraction overlaps I/O.
+	 */
+	suspend fun resolveChapterMap(
+		chapterUrl: String,
+		okHttp: OkHttpClient,
+	): Map<String, List<BubbleOverlayBox>> = fetchMutex.withLock {
+		val chKey = ManhuarmOverlayCache.canonicalChapterKey(chapterUrl)
+		val existing = chapterMaps[chKey]
+		if (!existing.isNullOrEmpty()) return@withLock existing
+
+		// Check 2.5h ephemeral disk JSON cache before touching HTTP/WebView.
+		val diskCacheKey = "manhuarm_ocr_json_${chKey.hashCode()}.json"
+		val cachedJson = sessionTempCache.getBytes(diskCacheKey)?.toString(Charsets.UTF_8)
+		if (!cachedJson.isNullOrBlank()) {
+			val restored = decodeOverlayMapJson(cachedJson)
+			if (restored.isNotEmpty()) {
+				chapterMaps[chKey] = restored
+				ManhuarmOverlayCache.putChapterMap(chapterUrl, restored)
+				return@withLock restored
 			}
-			val httpMap = fetchChapterOcrMap(chapterUrl, okHttp)
-			val resolved = httpMap.ifEmpty {
-				webViewOcrFetcher.fetchRenderedOcrMap(chapterUrl)
+		}
+
+		val lastEmptyAt = emptyChaptersCooldownMs[chKey] ?: 0L
+		if (lastEmptyAt > 0L && System.currentTimeMillis() - lastEmptyAt < EMPTY_RETRY_TTL_MS) {
+			return@withLock emptyList<BubbleOverlayBox>().let { emptyMap() }
+		}
+		val httpMap = fetchChapterOcrMap(chapterUrl, okHttp)
+		val resolved = httpMap.ifEmpty {
+			webViewOcrFetcher.fetchRenderedOcrMap(chapterUrl)
+		}
+		if (resolved.isNotEmpty()) {
+			emptyChaptersCooldownMs.remove(chKey)
+			chapterMaps[chKey] = resolved
+			ManhuarmOverlayCache.putChapterMap(chapterUrl, resolved)
+			runCatching {
+				val encoded = encodeOverlayMapJson(resolved).toByteArray(Charsets.UTF_8)
+				sessionTempCache.putBytes(diskCacheKey, encoded)
 			}
-			if (resolved.isNotEmpty()) {
-				emptyChaptersCooldownMs.remove(chKey)
-				ManhuarmOverlayCache.putChapterMap(chapterUrl, resolved)
-			} else {
-				emptyChaptersCooldownMs[chKey] = System.currentTimeMillis()
+		} else {
+			emptyChaptersCooldownMs[chKey] = System.currentTimeMillis()
+		}
+		resolved
+	}
+
+	/**
+	 * Pre-warms Chapter + 1's overlay JSON and its first 3 page images in parallel (`Semaphore(4)`).
+	 */
+	suspend fun prewarmNextChapter(
+		nextChapterUrl: String,
+		firstPageUrls: List<String>,
+		okHttp: OkHttpClient,
+	) = withContext(Dispatchers.IO) {
+		if (!nextChapterUrl.startsWith("http")) return@withContext
+		kotlinx.coroutines.coroutineScope {
+			val overlayDeferred = async {
+				runCatching { resolveChapterMap(nextChapterUrl, okHttp) }
 			}
-			ManhuarmOverlayCache.get(chapterUrl, imageUrl, pageIndex, fileName)
+			val imgSem = Semaphore(4)
+			val imgs = firstPageUrls.take(3).filter { it.startsWith("http") }.map { url ->
+				async {
+					imgSem.withPermit {
+						runCatching {
+							val clean = url.substringBefore('#')
+							val req = Request.Builder().url(clean).get().header("Referer", "https://manhuarm.com/").build()
+							okHttp.newCall(req).execute().use { resp ->
+								if (resp.isSuccessful) {
+									sessionTempCache.putBytes("manhuarm_pre_${clean.hashCode()}", resp.body.bytes())
+								}
+							}
+						}
+					}
+				}
+			}
+			overlayDeferred.await()
+			imgs.forEach { it.await() }
 		}
 	}
 
@@ -338,5 +402,74 @@ class ManhuarmBubbleCompositor @Inject constructor(
 
 		fun parseChapterOcrMap(html: String): Map<String, List<BubbleOverlayBox>> =
 			ManhuarmOverlayParser.parseChapterOcrMap(html)
+
+		fun encodeOverlayMapJson(map: Map<String, List<BubbleOverlayBox>>): String {
+			val root = org.json.JSONObject()
+			for ((k, boxes) in map) {
+				val arr = org.json.JSONArray()
+				for (b in boxes) {
+					arr.put(
+						org.json.JSONObject()
+							.put("left", b.left)
+							.put("top", b.top)
+							.put("width", b.width)
+							.put("height", b.height)
+							.put("pageWidth", b.pageWidth)
+							.put("pageHeight", b.pageHeight)
+							.put("text", b.text)
+							.put("normalized", b.normalized)
+							.put("centerAligned", b.centerAligned)
+							.put("fillColor", b.fillColor ?: "")
+							.put("outlineColor", b.outlineColor ?: "")
+							.put("fontSize", b.fontSize?.toDouble() ?: -1.0)
+							.put("isSign", b.isSign)
+							.put("bgColor", b.bgColor ?: "")
+							.put("fontWeight", b.fontWeight ?: "")
+							.put("fontStyle", b.fontStyle ?: "")
+							.put("textTransform", b.textTransform ?: "")
+							.put("fontScale", b.fontScale.toDouble()),
+					)
+				}
+				root.put(k, arr)
+			}
+			return root.toString()
+		}
+
+		fun decodeOverlayMapJson(raw: String): Map<String, List<BubbleOverlayBox>> = runCatching {
+			val root = org.json.JSONObject(raw)
+			val out = LinkedHashMap<String, List<BubbleOverlayBox>>()
+			val keys = root.keys()
+			while (keys.hasNext()) {
+				val k = keys.next()
+				val arr = root.optJSONArray(k) ?: continue
+				val list = ArrayList<BubbleOverlayBox>(arr.length())
+				for (i in 0 until arr.length()) {
+					val o = arr.optJSONObject(i) ?: continue
+					val fs = o.optDouble("fontSize", -1.0).toFloat()
+					list += BubbleOverlayBox(
+						left = o.optDouble("left", 0.0).toFloat(),
+						top = o.optDouble("top", 0.0).toFloat(),
+						width = o.optDouble("width", 0.0).toFloat(),
+						height = o.optDouble("height", 0.0).toFloat(),
+						pageWidth = o.optDouble("pageWidth", 940.0).toFloat(),
+						pageHeight = o.optDouble("pageHeight", 0.0).toFloat(),
+						text = o.optString("text"),
+						normalized = o.optBoolean("normalized", false),
+						centerAligned = o.optBoolean("centerAligned", true),
+						fillColor = o.optString("fillColor").ifBlank { null },
+						outlineColor = o.optString("outlineColor").ifBlank { null },
+						fontSize = if (fs > 0f) fs else null,
+						isSign = o.optBoolean("isSign", false),
+						bgColor = o.optString("bgColor").ifBlank { null },
+						fontWeight = o.optString("fontWeight").ifBlank { null },
+						fontStyle = o.optString("fontStyle").ifBlank { null },
+						textTransform = o.optString("textTransform").ifBlank { null },
+						fontScale = o.optDouble("fontScale", 1.0).toFloat(),
+					)
+				}
+				if (list.isNotEmpty()) out[k] = list
+			}
+			out
+		}.getOrDefault(emptyMap())
 	}
 }

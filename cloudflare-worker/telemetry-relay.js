@@ -6,7 +6,7 @@
  *   - Secret: TELEGRAM_BOT_TOKEN (never embedded in client APKs/desktop binaries)
  *   - Secret: TELEGRAM_PRIVATE_CHAT_ID (your private admin-only channel/group ID)
  *   - Secret: REPORT_SECRET (bearer token authenticating manual POST /report calls)
- *   - Optional Var: TARGET_VERSION (defaults to "5.3.7")
+ *   - Optional Var: TARGET_VERSION (defaults to "5.3.8")
  *
  * Endpoints:
  *   - POST /install      : Deduplicates strictly by anonymous UUIDv4 `installId`, maintains
@@ -29,6 +29,7 @@ const ACTIVE_30D_MS = 30 * DAY_MS;
 const INACTIVE_14D_MS = 14 * DAY_MS;
 const INDEX_KEY = "install_index_v1";
 const HEALTH_VOTES_KEY = "health_votes_v1";
+const HEARTBEAT_MIN_WRITE_MS = 12 * 60 * 60 * 1000; // Coalesce KV writes per device (12h window)
 
 function escHtml(input) {
 	return String(input ?? "")
@@ -184,7 +185,17 @@ async function handleHeartbeat(request, env) {
 		firstSeenAt: now,
 		panelHits: {},
 	};
+	const appVersion = String(body.appVersion || existing.appVersion || "unknown").slice(0, 32);
 	const panel = String(body.topPanel || existing.topPanel || "Comic").slice(0, 32);
+	// Coalesce KV writes on Cloudflare's free tier: skip write if unchanged version/panel within 12h.
+	if (
+		existing.lastSeenAt &&
+		existing.appVersion === appVersion &&
+		existing.topPanel === panel &&
+		now - Number(existing.lastSeenAt) < HEARTBEAT_MIN_WRITE_MS
+	) {
+		return jsonResponse({ ok: true, coalesced: true, lastSeenAt: existing.lastSeenAt });
+	}
 	const panelHits = Object.assign({}, existing.panelHits || {});
 	panelHits[panel] = (Number(panelHits[panel]) || 0) + 1;
 
@@ -194,7 +205,7 @@ async function handleHeartbeat(request, env) {
 		platform: String(body.platform || existing.platform || "Unknown").slice(0, 32),
 		osVersion: String(body.osVersion || existing.osVersion || "unknown").slice(0, 48),
 		deviceModel: String(body.deviceModel || existing.deviceModel || "unknown").slice(0, 64),
-		appVersion: String(body.appVersion || existing.appVersion || "unknown").slice(0, 32),
+		appVersion,
 		locale: String(body.locale || existing.locale || "unknown").slice(0, 32),
 		timezone: String(body.timezone || existing.timezone || "UTC").slice(0, 64),
 		country,
@@ -208,7 +219,7 @@ async function handleHeartbeat(request, env) {
 	if (!idx.includes(installId)) {
 		await saveIndex(env, [...idx, installId]);
 	}
-	return jsonResponse({ ok: true, lastSeenAt: now });
+	return jsonResponse({ ok: true, coalesced: false, lastSeenAt: now });
 }
 
 async function handleHealthVote(request, env) {
@@ -253,7 +264,7 @@ async function handleGetHealthVotes(env) {
 	});
 }
 
-export function build12HourReportHtml(records, nowMs = Date.now(), targetVersion = "5.3.7") {
+export function build12HourReportHtml(records, nowMs = Date.now(), targetVersion = "5.3.8") {
 	let active12h = 0;
 	let dau24h = 0;
 	let wau7d = 0;
@@ -336,7 +347,7 @@ export function build12HourReportHtml(records, nowMs = Date.now(), targetVersion
 async function generateAndSendReport(env) {
 	const ids = await loadIndex(env);
 	const records = await loadAllRecords(env, ids);
-	const html = build12HourReportHtml(records, Date.now(), env.TARGET_VERSION || "5.3.7");
+	const html = build12HourReportHtml(records, Date.now(), env.TARGET_VERSION || "5.3.8");
 	const tg = await sendTelegramHtml(env, html);
 	return {
 		ok: true,

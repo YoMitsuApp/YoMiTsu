@@ -61,7 +61,7 @@ abstract class BaseBackupRestoreService : CoroutineIntentService() {
 						.setSubText(null)
 
 				}
-				notification.setSmallIcon(R.drawable.ic_stat_done)
+				notification.setSmallIcon(R.drawable.ic_stat_yomitsu)
 			}
 
 			result.isAllFailed || !isRestoreService -> {
@@ -72,7 +72,7 @@ abstract class BaseBackupRestoreService : CoroutineIntentService() {
 				notification
 					.setContentText(if (isRestoreService) getString(R.string.data_not_restored_text) else message)
 					.setBigText(title, message)
-					.setSmallIcon(android.R.drawable.stat_notify_error)
+					.setSmallIcon(R.drawable.ic_stat_yomitsu)
 				result.failures.firstNotNullOfOrNull { error ->
 					ErrorReporterReceiver.getNotificationAction(applicationContext, error, startId, notificationTag)
 				}?.let { action ->
@@ -84,7 +84,7 @@ abstract class BaseBackupRestoreService : CoroutineIntentService() {
 				notification
 					.setContentTitle(getString(R.string.restoring_backup))
 					.setContentText(getString(R.string.data_restored_with_errors))
-					.setSmallIcon(R.drawable.ic_stat_done)
+					.setSmallIcon(R.drawable.ic_stat_yomitsu)
 			}
 		}
 		notification.setContentIntent(

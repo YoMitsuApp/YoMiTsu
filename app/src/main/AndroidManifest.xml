@@ -86,6 +86,14 @@
 			android:name="io.sentry.auto-init"
 			android:value="false" />
 
+		<meta-data
+			android:name="com.google.firebase.messaging.default_notification_icon"
+			android:resource="@drawable/ic_stat_yomitsu" />
+
+		<meta-data
+			android:name="io.github.yomitsuapp.yomitsu.default_notification_icon"
+			android:resource="@drawable/ic_stat_yomitsu" />
+
 		<!--
 			Must run in ACRA's :acra process like ACRA's own dialog does: the app process has just crashed,
 			so it is not around to host this.

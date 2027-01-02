@@ -12,24 +12,35 @@ class CloudFlareInterceptor : Interceptor {
 
 	override fun intercept(chain: Interceptor.Chain): Response {
 		val request = chain.request()
+		val source = request.tag(MangaSource::class.java)
 		val response = chain.proceed(request)
 		return when (CloudFlareHelper.checkResponseForProtection(response)) {
 			CloudFlareHelper.PROTECTION_BLOCKED -> response.closeThrowing(
 				CloudFlareBlockedException(
 					url = request.url.toString(),
-					source = request.tag(MangaSource::class.java),
+					source = source,
 				),
 			)
 
 			CloudFlareHelper.PROTECTION_CAPTCHA -> response.closeThrowing(
 				CloudFlareProtectedException(
 					url = request.url.toString(),
-					source = request.tag(MangaSource::class.java),
+					source = source,
 					headers = request.headers,
 				),
 			)
 
-			else -> response
+			else -> {
+				if (source != null) {
+					val hasClearanceCookie =
+						response.headers("Set-Cookie").any { it.contains("cf_clearance=", ignoreCase = true) } ||
+							(response.isSuccessful && request.header("Cookie")?.contains("cf_clearance=", ignoreCase = true) == true)
+					if (hasClearanceCookie) {
+						onClearanceVerifiedListener?.invoke(source)
+					}
+				}
+				response
+			}
 		}
 	}
 
@@ -40,5 +51,14 @@ class CloudFlareInterceptor : Interceptor {
 			error.addSuppressed(e)
 		}
 		throw error
+	}
+
+	companion object {
+		/**
+		 * Hook registered by [io.github.yomitsuapp.yomitsu.core.BaseApp] to auto-dismiss any active
+		 * per-source captcha notification the moment clearance cookies succeed.
+		 */
+		@Volatile
+		var onClearanceVerifiedListener: ((MangaSource) -> Unit)? = null
 	}
 }

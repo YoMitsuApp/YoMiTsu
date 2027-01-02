@@ -3,7 +3,7 @@ main = "telemetry-relay.js"
 compatibility_date = "2026-01-01"
 
 [vars]
-TARGET_VERSION = "5.3.6"
+TARGET_VERSION = "5.3.8"
 
 # Run `npx wrangler kv namespace create YOMITSU_STATS` and replace the placeholder ID below:
 [[kv_namespaces]]

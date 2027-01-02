@@ -9,6 +9,7 @@ import io.github.yomitsuapp.yomitsu.R
 class ReaderMenuProvider(
 	private val viewModel: ReaderViewModel,
 	private val onHiddenImages: () -> Unit,
+	private val onLiveTranslate: () -> Unit = {},
 ) : MenuProvider {
 
 	override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
@@ -17,6 +18,11 @@ class ReaderMenuProvider(
 
 	override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
 		return when (menuItem.itemId) {
+			R.id.action_live_translate -> {
+				onLiveTranslate()
+				true
+			}
+
 			R.id.action_info -> {
 				// TODO
 				true

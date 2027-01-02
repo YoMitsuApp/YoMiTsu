@@ -10,12 +10,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.plus
 import io.github.yomitsuapp.yomitsu.R
 import io.github.yomitsuapp.yomitsu.core.db.MangaDatabase
 import io.github.yomitsuapp.yomitsu.core.db.TABLE_SOURCES
 import io.github.yomitsuapp.yomitsu.core.model.ContentTypeQueryMatcher
+import io.github.yomitsuapp.yomitsu.core.model.isNsfw
 import io.github.yomitsuapp.yomitsu.core.nav.AppRouter
 import io.github.yomitsuapp.yomitsu.core.prefs.AppSettings
 import io.github.yomitsuapp.yomitsu.core.ui.BaseViewModel
@@ -78,12 +80,32 @@ class SourcesCatalogViewModel @Inject constructor(
 		searchQuery,
 		appliedFilter,
 		presetSources,
-		db.invalidationTrackerFlow(TABLE_SOURCES),
+		db.invalidationTrackerFlow(TABLE_SOURCES).onStart { emit(emptySet()) },
 		// Re-rank when a score download lands, not only when the sources table changes.
-		sourceRanker.observeScores(),
+		sourceRanker.observeScores().onStart { emit(emptyList()) },
 	) { q, f, ps, _, _ ->
 		buildSourcesList(f, q, ps)
-	}.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, listOf(LoadingState()))
+	}.stateIn(
+		viewModelScope + Dispatchers.Default,
+		SharingStarted.Eagerly,
+		buildImmediateCatalogList(),
+	)
+
+	private fun buildImmediateCatalogList(): List<ListModel> {
+		val skipNsfw = settings.isNsfwContentDisabled
+		val filter = appliedFilter.value
+		val effectiveTypes = filter.section.effectiveTypes(filter.types)
+		val immediate = repository.allMangaSources.filter { src ->
+			(!skipNsfw || !src.isNsfw()) &&
+				(filter.locale == null || src.locale == filter.locale) &&
+				(effectiveTypes.isEmpty() || src.contentType in effectiveTypes)
+		}.sortedBy { it.title.lowercase() }
+		return if (immediate.isNotEmpty()) {
+			immediate.map { SourceCatalogItem.Source(source = it, isInPreset = false, isHot = false) }
+		} else {
+			listOf(LoadingState())
+		}
+	}
 
 	init {
 		repository.clearNewSourcesBadge()

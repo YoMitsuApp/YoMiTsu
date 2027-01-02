@@ -5,7 +5,7 @@ import platform.Foundation.*
 import platform.UIKit.UIDevice
 
 /**
- * Anonymous iOS/iPadOS install & 6-hour heartbeat reporter using `TELEMETRY_RELAY_URL` from
+ * Anonymous iOS/iPadOS install & 24-hour heartbeat reporter using `TELEMETRY_RELAY_URL` from
  * `Info.plist`. Safely no-ops if unset; never embeds raw Telegram bot tokens or chat IDs.
  */
 object IosInstallTelemetryManager {
@@ -14,7 +14,7 @@ object IosInstallTelemetryManager {
 	private const val KEY_INSTALL_REPORTED = "yomitsu_anon_install_reported"
 	private const val KEY_LAST_HB_SEC = "yomitsu_anon_last_hb_sec"
 	private const val KEY_LAST_VER = "yomitsu_anon_last_ver"
-	private const val HEARTBEAT_INTERVAL_SEC = 6.0 * 60.0 * 60.0
+	private const val HEARTBEAT_INTERVAL_SEC = 24.0 * 60.0 * 60.0
 
 	@OptIn(ExperimentalForeignApi::class)
 	fun reportOnLaunch(activePanel: String = "Comic") {

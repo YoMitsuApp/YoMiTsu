@@ -491,7 +491,7 @@ class TextSpeechService : Service() {
 		val toggleIcon = if (paused) R.drawable.ic_play else R.drawable.ic_text_pause
 		val toggleLabel = if (paused) getString(R.string.resume) else getString(R.string.text_reader_speech_paused)
 		builder
-			.setSmallIcon(R.drawable.ic_voice_input)
+			.setSmallIcon(R.drawable.ic_stat_yomitsu)
 			.setContentTitle(bookTitle.ifBlank { getString(R.string.text_reader_read_aloud) })
 			.setContentText(chapterTitle.ifBlank { if (paused) getString(R.string.text_reader_speech_paused) else "" })
 			.setContentIntent(openIntent)

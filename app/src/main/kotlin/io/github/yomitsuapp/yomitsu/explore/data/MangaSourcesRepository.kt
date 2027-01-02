@@ -198,12 +198,15 @@ class MangaSourcesRepository @Inject constructor(
 		// Re-emits when a score download lands, so the order and the flames update without waiting
 		// for the sources table to change. Local stats are left out on purpose: they change on every
 		// search, and the list reshuffling under the user's finger would be worse than slightly stale.
-		combine(dao.observeAll(!allEnabled, order), observeScoreUpdates()) { entities, _ -> entities }.map {
+		combine(
+			dao.observeAll(!allEnabled, order),
+			observeScoreUpdates().onStart { emit(Unit) },
+		) { entities, _ -> entities }.map {
 			it.toSources(skipNsfw, order).sortedByScoreIfNeeded(order)
 		}
 	}.flattenLatest()
-		.onStart { assimilateNewSources() }
-		.combine(observeExternalSources()) { enabled, external ->
+		.onStart { runCatchingCancellable { assimilateNewSources() } }
+		.combine(observeExternalSources().onStart { emit(emptyList()) }) { enabled, external ->
 			val list = ArrayList<MangaSourceInfo>(enabled.size + external.size)
 			external.mapTo(list) { MangaSourceInfo(it, isEnabled = true, isPinned = true) }
 			list.addAll(enabled)
@@ -287,7 +290,7 @@ class MangaSourcesRepository @Inject constructor(
 	private fun observeParsers(): Flow<Int> = combine(
 		ActiveParsers.observe(),
 		ConfigurableSourceRegistryLoader.versionFlow,
-	) { gen, _ -> gen }.onEach { assimilateNewSources() }
+	) { gen, _ -> gen }.onEach { runCatchingCancellable { assimilateNewSources() } }
 
 	/**
 	 * Gives a row of the table to every source that has none yet. Once for each set of parsers or

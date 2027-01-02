@@ -193,6 +193,41 @@ object ReleaseNotesHelper {
 
 	val bundledReleases: List<ReleaseNotesEntry> = listOf(
 		ReleaseNotesEntry(
+			version = "v5.3.8",
+			tagName = "v5.3.8",
+			codename = "Instant Sources, YoMiTsu Notification Icon, Live Bubble Translate & Scale Hardening",
+			publishedDate = "2027-01-02",
+			htmlUrl = "${REPO_RELEASE_BASE}v5.3.8",
+			iconRes = R.drawable.ic_emblem_main,
+			sections = listOf(
+				ReleaseSection(
+					title = "New Features",
+					kind = ReleaseSectionKind.NEW_FEATURES,
+					items = listOf(
+						"Added **🌐 Live Bubble Translate** in `ReaderActivity` with 47 target languages, free Google Translate (`gtx`) + optional Gemini/Groq API keys, auto-clean interior fill, per-series glossary, and Apache-2.0 attribution (`kiritsuguxs/yomotsu`). Strictly skips `MANHUARM` to keep native overlays & floating `⚙️` drawer intact.",
+						"Added chunked (`<= 3,800`-char) Discord Release & Changelog embeds in `auto-sync-metadata.yml` triggered on `v*` tag pushes.",
+					),
+				),
+				ReleaseSection(
+					title = "Stabilization & Fixes",
+					kind = ReleaseSectionKind.SOURCE_FIXES,
+					items = listOf(
+						"Fixed panel Sources infinite loading/blank states across all 6 panels by emitting compiled + bundled sources synchronously on initial state in `ExploreViewModel` and `SourcesCatalogViewModel`.",
+						"Generated crisp monochrome YoMiTsu `ic_stat_yomitsu` notification silhouette icon across all `NotificationCompat.Builder` calls, restricted Captcha alerts to foreground visits only, and auto-dismissed them on Cloudflare clearance.",
+						"Upgraded `QidianMultiBotCrawler` with dynamic `pageNum` pagination across free/finish/ranking/category/search feeds and `m.qidian.com/majax/book/category` complete TOC fallback.",
+					),
+				),
+				ReleaseSection(
+					title = "Performance & Scale",
+					kind = ReleaseSectionKind.SECURITY_PERF,
+					items = listOf(
+						"Manhuarm now extracts WebView overlays in parallel with image downloads (`Semaphore(4)`), caches overlay JSON in `SessionTempCacheManager` (2.5h TTL), and supports Chapter + 1 pre-warming.",
+						"Throttled client telemetry heartbeats to 24h across Android/Desktop/iOS and added 12h KV write coalescing in `cloudflare-worker/telemetry-relay.js`.",
+					),
+				),
+			),
+		),
+		ReleaseNotesEntry(
 			version = "v5.3.7",
 			tagName = "v5.3.7",
 			codename = "Zero-ANR Performance, Illustrated Flame Badges & Voting, Manhuarm Adblock/Instant Gear, Qidian Multi-Bot & 15 Anime Bots",

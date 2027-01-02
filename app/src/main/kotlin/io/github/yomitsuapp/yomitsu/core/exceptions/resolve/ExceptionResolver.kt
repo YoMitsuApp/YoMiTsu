@@ -127,19 +127,31 @@ class ExceptionResolver private constructor(
 
     private suspend fun resolveCF(e: CloudFlareProtectedException, tryAutoResolve: Boolean): Boolean {
         if (captchaCoordinator.isResolveActive(e.source)) {
-            return captchaCoordinator.awaitActiveResolve(e.source) == true
+            val resolved = captchaCoordinator.awaitActiveResolve(e.source) == true
+            if (resolved) captchaHandler.discard(e.source)
+            return resolved
         }
         if (tryAutoResolve) {
             // Delegated to the singleton coordinator: it owns the activity lifecycle (so the result is
             // delivered even if this Fragment / Activity dies while CloudFlareActivity is still
             // running) AND owns the user-facing toast (so duplicate calls that just await the
             // in-flight resolve don't pile new toasts on top of the loading state).
-            return captchaCoordinator.resolveIfEnabled(e)
+            val resolved = captchaCoordinator.resolveIfEnabled(e)
+            if (resolved) {
+                captchaHandler.discard(e.source)
+            } else {
+                // Foreground user visit only: post deterministic auto-dismissing notification.
+                captchaHandler.handle(e, tryAutoResolve = false, isForeground = true)
+            }
+            return resolved
         }
-        return suspendCoroutine { cont ->
+        captchaHandler.handle(e, tryAutoResolve = false, isForeground = true)
+        val ok = suspendCoroutine { cont ->
             continuations[CloudFlareActivity.TAG] = cont
             cloudflareContract.launch(e)
         }
+        if (ok) captchaHandler.discard(e.source)
+        return ok
     }
 
     private suspend fun resolveAuthException(source: MangaSource): Boolean = suspendCoroutine { cont ->

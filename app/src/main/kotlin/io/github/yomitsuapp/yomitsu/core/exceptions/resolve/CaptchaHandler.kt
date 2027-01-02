@@ -46,6 +46,7 @@ import io.github.yomitsuapp.yomitsu.core.model.isNsfw
 import io.github.yomitsuapp.yomitsu.core.nav.AppRouter
 import io.github.yomitsuapp.yomitsu.core.parser.favicon.faviconUri
 import io.github.yomitsuapp.yomitsu.core.prefs.SourceSettings
+import io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon
 import io.github.yomitsuapp.yomitsu.core.util.ext.checkNotificationPermission
 import io.github.yomitsuapp.yomitsu.core.util.ext.getNotificationIconSize
 import io.github.yomitsuapp.yomitsu.core.util.ext.goAsync
@@ -73,11 +74,49 @@ class CaptchaHandler @Inject constructor(
 	private val mutex = Mutex()
 
 	@CheckResult
-	suspend fun handle(exception: CloudFlareException, tryAutoResolve: Boolean = true): Boolean =
-		handleException(exception.source, exception, notify = true, tryAutoResolve = tryAutoResolve)
+	suspend fun handle(
+		exception: CloudFlareException,
+		tryAutoResolve: Boolean = true,
+		isForeground: Boolean = false,
+	): Boolean = handleException(
+		source = exception.source,
+		exception = exception,
+		notify = isForeground && isAppInForeground,
+		tryAutoResolve = tryAutoResolve && isForeground && isAppInForeground,
+	)
 
 	suspend fun discard(source: MangaSource) {
-		handleException(source, null, notify = true, tryAutoResolve = false)
+		handleException(source, null, notify = false, tryAutoResolve = false)
+		cancelNotification(source)
+	}
+
+	fun onClearanceVerifiedAsync(source: MangaSource) {
+		if (source == UnknownMangaSource) return
+		val hadActive = mutex.tryLock().let { locked ->
+			if (locked) {
+				try {
+					exceptionMap.containsKey(source)
+				} finally {
+					mutex.unlock()
+				}
+			} else {
+				true
+			}
+		}
+		if (!hadActive) return
+		processLifecycleScope.launch(Dispatchers.Default) {
+			discard(source)
+		}
+	}
+
+	private fun cancelNotification(source: MangaSource) {
+		runCatching {
+			val manager = NotificationManagerCompat.from(context)
+			manager.cancel(TAG, source.hashCode())
+			if (exceptionMap.isEmpty()) {
+				manager.cancel(TAG, GROUP_NOTIFICATION_ID)
+			}
+		}
 	}
 
 	override fun onError(request: ImageRequest, result: ErrorResult) {
@@ -86,14 +125,11 @@ class CaptchaHandler @Inject constructor(
 		if (e is CloudFlareException) {
 			val scope = request.lifecycle?.coroutineScope ?: processLifecycleScope
 			scope.launch {
-				// Don't run the silent auto-resolve from coil's error path: failed favicon / cover loads
-				// would each queue up an attempt and (now that the WebView is window-attached) flash a
-				// full-screen overlay on the user. Auto-resolve only happens for explicit interactions
-				// (opening a source, opening a manga, reading) via ExceptionResolver / the hidden activity.
+				// Never post captcha notifications or pop overlays for background Coil cover/favicon loads.
 				handleException(
 					source = e.source,
 					exception = e,
-					notify = request.extras[suppressCaptchaKey] != true,
+					notify = false,
 					tryAutoResolve = false,
 				)
 			}
@@ -127,16 +163,22 @@ class CaptchaHandler @Inject constructor(
 			val dao = databaseProvider.get().getSourcesDao()
 			dao.setCfState(source.name, exception?.state ?: CloudFlareHelper.PROTECTION_NOT_DETECTED)
 
-			if (notify && context.checkNotificationPermission(CHANNEL_ID)) {
+			if (removedException != null || exception == null) {
+				NotificationManagerCompat.from(context).cancel(TAG, source.hashCode())
+				if (exceptionMap.isEmpty()) {
+					NotificationManagerCompat.from(context).cancel(TAG, GROUP_NOTIFICATION_ID)
+				}
+			}
+
+			if (shouldPostCaptchaNotification(notify = notify, isAppForeground = isAppInForeground) &&
+				context.checkNotificationPermission(CHANNEL_ID)
+			) {
 				val exceptions = dao.findAllCaptchaRequired().mapNotNull {
 					it.source.toMangaSourceOrNull()
 				}.filterNot {
 					SourceSettings(context, it).isCaptchaNotificationsDisabled
 				}.mapNotNull {
 					exceptionMap[it]
-				}
-				if (removedException != null) {
-					NotificationManagerCompat.from(context).cancel(TAG, removedException.source.hashCode())
 				}
 				notify(exceptions)
 			}
@@ -173,7 +215,8 @@ class CaptchaHandler @Inject constructor(
 				.setPriority(NotificationCompat.PRIORITY_LOW)
 				.setDefaults(0)
 				.setOnlyAlertOnce(true)
-				.setSmallIcon(R.drawable.ic_bot)
+				.setSmallIcon(R.drawable.ic_stat_yomitsu)
+				.setLargeIcon(YoMiTsuNotificationIcon.largeIcon(context))
 				.setGroup(GROUP_CAPTCHA)
 				.setContentIntent(
 					PendingIntentCompat.getActivities(
@@ -211,12 +254,12 @@ class CaptchaHandler @Inject constructor(
 			.setContentTitle(context.getString(R.string.captcha_required))
 			.setPriority(NotificationCompat.PRIORITY_LOW)
 			.setDefaults(0)
-			.setSmallIcon(R.drawable.ic_bot)
+			.setSmallIcon(R.drawable.ic_stat_yomitsu)
 			.setGroup(GROUP_CAPTCHA)
 			.setOnlyAlertOnce(true)
 			.setAutoCancel(true)
 			.setDeleteIntent(PendingIntentCompat.getBroadcast(context, 0, discardIntent, 0, false))
-			.setLargeIcon(getFavicon(exception.source))
+			.setLargeIcon(getFavicon(exception.source) ?: YoMiTsuNotificationIcon.largeIcon(context))
 			.setVisibility(
 				if (exception.source.isNsfw()) {
 					NotificationCompat.VISIBILITY_SECRET
@@ -281,6 +324,16 @@ class CaptchaHandler @Inject constructor(
 	}
 
 	companion object {
+
+		@Volatile
+		var isAppInForeground: Boolean = false
+
+		fun shouldPostCaptchaNotification(notify: Boolean, isAppForeground: Boolean): Boolean =
+			notify && isAppForeground
+
+		fun notificationTag(): String = TAG
+
+		fun notificationIdFor(source: MangaSource): Int = source.hashCode()
 
 		fun ImageRequest.Builder.suppressCaptchaErrors() = apply {
 			extras[suppressCaptchaKey] = true

@@ -92,6 +92,9 @@ open class BaseApp : Application(), Configuration.Provider {
 	lateinit var sessionTempCacheManagerProvider: Provider<SessionTempCacheManager>
 
 	@Inject
+	lateinit var captchaHandlerProvider: Provider<io.github.yomitsuapp.yomitsu.core.exceptions.resolve.CaptchaHandler>
+
+	@Inject
 	lateinit var startupAnimationPrefs: StartupAnimationPrefs
 
 	@Inject
@@ -124,6 +127,9 @@ open class BaseApp : Application(), Configuration.Provider {
 			Security.insertProviderAt(Conscrypt.newProvider(), 1)
 		}
 		setupActivityLifecycleCallbacks()
+		io.github.yomitsuapp.yomitsu.core.network.CloudFlareInterceptor.onClearanceVerifiedListener = { source ->
+			runCatching { captchaHandlerProvider.get().onClearanceVerifiedAsync(source) }
+		}
 		processLifecycleScope.launch {
 			ACRA.errorReporter.putCustomData("isOriginalApp", appValidator.isOriginalApp.getOrNull().toString())
 			ACRA.errorReporter.putCustomData("isMiui", RomCompat.isMiui.getOrNull().toString())
@@ -214,5 +220,20 @@ open class BaseApp : Application(), Configuration.Provider {
 		activityLifecycleCallbacks.forEach {
 			registerActivityLifecycleCallbacks(it)
 		}
+		registerActivityLifecycleCallbacks(
+			object : io.github.yomitsuapp.yomitsu.core.ui.DefaultActivityLifecycleCallbacks {
+				private var startedActivities = 0
+
+				override fun onActivityStarted(activity: android.app.Activity) {
+					startedActivities++
+					io.github.yomitsuapp.yomitsu.core.exceptions.resolve.CaptchaHandler.isAppInForeground = startedActivities > 0
+				}
+
+				override fun onActivityStopped(activity: android.app.Activity) {
+					startedActivities = (startedActivities - 1).coerceAtLeast(0)
+					io.github.yomitsuapp.yomitsu.core.exceptions.resolve.CaptchaHandler.isAppInForeground = startedActivities > 0
+				}
+			},
+		)
 	}
 }

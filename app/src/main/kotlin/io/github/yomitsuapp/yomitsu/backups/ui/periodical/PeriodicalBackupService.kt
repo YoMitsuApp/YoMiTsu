@@ -75,7 +75,7 @@ class PeriodicalBackupService : CoroutineIntentService() {
 		)
 		notification
 			.setContentText(message)
-			.setSmallIcon(android.R.drawable.stat_notify_error)
+			.setSmallIcon(R.drawable.ic_stat_yomitsu)
 			.setStyle(
 				NotificationCompat.BigTextStyle()
 					.bigText(message)

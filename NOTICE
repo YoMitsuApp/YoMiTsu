@@ -1,0 +1,23 @@
+YoMiTsu Third-Party Notices & Attributions
+==========================================
+
+1. YoMotsu (https://github.com/kiritsuguxs/yomotsu)
+   License: Apache License, Version 2.0
+   A private reference mirror is preserved at YoMitsuApp/yomotsu-reference.
+
+   Concepts and module designs adapted in pure Kotlin (with safe fallback handling) for
+   YoMiTsu v5.3.8 under `app/src/main/kotlin/io/github/yomitsuapp/yomitsu/reader/translate/`:
+   - Multi-language target catalog (45+ languages and Google Translate code mapping,
+     adapted from `TextTranslatorLanguage.kt`).
+   - Multi-engine translation pipeline supporting free Google Translate (`gtx` / `clients5`)
+     with optional Gemini and Groq API key backends and per-series glossary memory
+     (adapted from `GoogleTranslator.kt`, `GeminiTranslator.kt`, `GroqTranslator.kt`, and
+     `TranslationGlossary`).
+   - Speech-bubble region detection, background color sampling/inpainting fill, and adaptive
+     text-size typesetting (adapted from `BubblePopDetector.kt`, `TranslationTextFit.kt`,
+     and `AotPageInpainter.kt`).
+
+   Apache-2.0 License text: https://www.apache.org/licenses/LICENSE-2.0
+
+2. Kotatsu-Redo & kotatsu-parsers-redo
+   License: GNU General Public License v3.0 (GPL-3.0). See LICENSE in repository root.

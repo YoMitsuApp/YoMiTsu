@@ -27,6 +27,8 @@ import javax.inject.Singleton
 class SourceBackgroundSyncBot @Inject constructor(
 	private val repositoryFactory: MangaRepository.Factory,
 	private val tempCache: SessionTempCacheManager,
+	private val manhuarmBubbleCompositor: io.github.yomitsuapp.yomitsu.reader.domain.ManhuarmBubbleCompositor,
+	@io.github.yomitsuapp.yomitsu.core.network.MangaHttpClient private val okHttp: okhttp3.OkHttpClient,
 ) {
 	private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(3))
 	private val semaphore = Semaphore(2)
@@ -61,6 +63,15 @@ class SourceBackgroundSyncBot @Inject constructor(
 								val arr = JSONArray()
 								pages.take(24).forEach { arr.put(it.url) }
 								tempCache.putBytes(cacheKey, arr.toString().toByteArray(Charsets.UTF_8))
+								if (io.github.yomitsuapp.yomitsu.reader.domain.ManhuarmStylePrefs.isManhuarmSource(manga.source.name)) {
+									val firstUrls = pages.take(3).map { it.url }
+									val chapterUrl = ch.url.let { raw ->
+										if (raw.startsWith("http")) raw else "https://manhuarm.com/${raw.trimStart('/')}"
+									}
+									runCatching {
+										manhuarmBubbleCompositor.prewarmNextChapter(chapterUrl, firstUrls, okHttp)
+									}
+								}
 							}
 						}
 					}

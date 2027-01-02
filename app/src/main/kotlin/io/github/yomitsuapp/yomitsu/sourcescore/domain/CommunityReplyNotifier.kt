@@ -176,7 +176,8 @@ class CommunityReplyNotifier @Inject constructor(
 		}
 
 		val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-			.setSmallIcon(R.drawable.ic_stat_comment)
+			.setSmallIcon(R.drawable.ic_stat_yomitsu)
+			.setLargeIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.largeIcon(context))
 			.setContentTitle(title)
 			.setContentText(preview)
 			.setStyle(NotificationCompat.BigTextStyle().bigText(preview))

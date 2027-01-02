@@ -193,7 +193,8 @@ class SuggestionsWorker @AssistedInject constructor(
 			.setOngoing(false)
 			.setSilent(true)
 			.setProgress(0, 0, true)
-			.setSmallIcon(android.R.drawable.stat_notify_sync)
+			.setSmallIcon(R.drawable.ic_stat_yomitsu)
+			.setLargeIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.largeIcon(applicationContext))
 			.setForegroundServiceBehavior(
 				if (TAG_ONESHOT in tags) {
 					NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE
@@ -492,9 +493,8 @@ class SuggestionsWorker @AssistedInject constructor(
 		list.take(MAX_SOURCE_RESULTS)
 	}.onFailure { e ->
 		if (e is CloudFlareException) {
-			// Background suggestion fetch: just record state, no headless WebView attempt — would
-			// otherwise pop the captcha overlay on users mid-reading.
-			captchaHandler.handle(e, tryAutoResolve = false)
+			// Background suggestion fetch: record cfState silently, never notify or pop overlays.
+			captchaHandler.handle(e, tryAutoResolve = false, isForeground = false)
 		}
 		e.printStackTraceDebug()
 	}.getOrDefault(emptyList())
@@ -525,7 +525,7 @@ class SuggestionsWorker @AssistedInject constructor(
 						.build(),
 				).toBitmapOrNull(),
 			)
-			setSmallIcon(R.drawable.ic_stat_suggestion)
+			setSmallIcon(R.drawable.ic_stat_yomitsu)
 			val description = manga.description?.parseAsHtml(HtmlCompat.FROM_HTML_MODE_COMPACT)?.sanitize()
 			if (!description.isNullOrBlank()) {
 				val style = NotificationCompat.BigTextStyle()

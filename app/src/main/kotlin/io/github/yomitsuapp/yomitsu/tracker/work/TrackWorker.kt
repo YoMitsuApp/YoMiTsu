@@ -209,8 +209,8 @@ class TrackWorker @AssistedInject constructor(
 					)
 					val e = it.error
 					if (e is CloudFlareException) {
-						// Don't block the update check on solving captchas; just notify the user
-						captchaHandler.handle(e, tryAutoResolve = false)
+						// Background update check: record cfState silently, never spam captcha notifications.
+						captchaHandler.handle(e, tryAutoResolve = false, isForeground = false)
 					}
 				}
 
@@ -286,7 +286,8 @@ class TrackWorker @AssistedInject constructor(
 			workManager.createCancelPendingIntent(id),
 		)
 		setProgress(max, progress, max == 0)
-		setSmallIcon(android.R.drawable.stat_notify_sync)
+		setSmallIcon(R.drawable.ic_stat_yomitsu)
+		setLargeIcon(io.github.yomitsuapp.yomitsu.core.util.YoMiTsuNotificationIcon.largeIcon(applicationContext))
 		setForegroundServiceBehavior(
 			if (TAG_ONESHOT in tags) {
 				NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE

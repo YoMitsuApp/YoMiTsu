@@ -40,7 +40,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: YoMitsuApp/yomitsu-parsers
-          ref: 55adadf4734c8300b5bcb04882ea03363a949e7a
+          ref: d5b4be2b6380743a57b9b9177e0f0dea56033617
           path: yomitsu-parsers
 
       - name: Set up JDK 21
@@ -94,10 +94,15 @@ jobs:
         working-directory: YoMiTsu/iosApp
         env:
           TAG: ${{ inputs.release_tag || github.ref_name }}
+          TELEMETRY_RELAY_URL: ${{ secrets.TELEMETRY_RELAY_URL }}
         run: |
           VER="${TAG}"
           if [[ "${VER}" != v* ]]; then VER="v5.3.0"; fi
           mkdir -p out
+          if [ -n "${TELEMETRY_RELAY_URL:-}" ] && [ -f YoMiTsu/Info.plist ]; then
+            /usr/libexec/PlistBuddy -c "Set :TELEMETRY_RELAY_URL ${TELEMETRY_RELAY_URL}" YoMiTsu/Info.plist || \
+            /usr/libexec/PlistBuddy -c "Add :TELEMETRY_RELAY_URL string ${TELEMETRY_RELAY_URL}" YoMiTsu/Info.plist || true
+          fi
 
           # Physical iPhone / iPad Universal unsigned IPA (AltStore / SideStore / Sideloadly / TrollStore)
           xcodebuild -project YoMiTsu.xcodeproj \

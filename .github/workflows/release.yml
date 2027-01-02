@@ -29,7 +29,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: YoMitsuApp/yomitsu-parsers
-          ref: 55adadf4734c8300b5bcb04882ea03363a949e7a
+          ref: d5b4be2b6380743a57b9b9177e0f0dea56033617
           path: yomitsu-parsers
 
       - name: Checkout YoMiTsu-NovelTranslator
@@ -101,6 +101,8 @@ jobs:
 
       - name: Run unit tests & build Debug APK
         working-directory: YoMiTsu
+        env:
+          TELEMETRY_RELAY_URL: ${{ secrets.TELEMETRY_RELAY_URL }}
         run: |
           ./gradlew --no-daemon --no-parallel -Dkotlin.daemon.jvm.options=-Xmx2g -Dkotlin.daemon.jvmargs=-Xmx2g :yomitsu-parsers:jar
           ./gradlew --no-daemon --no-parallel -Dkotlin.daemon.jvm.options=-Xmx2g -Dkotlin.daemon.jvmargs=-Xmx2g :app:kspDebugKotlin
@@ -110,6 +112,8 @@ jobs:
       - name: Build Release APK on tags
         if: startsWith(github.ref, 'refs/tags/v')
         working-directory: YoMiTsu
+        env:
+          TELEMETRY_RELAY_URL: ${{ secrets.TELEMETRY_RELAY_URL }}
         run: |
           ./gradlew --no-daemon --no-parallel -Dkotlin.daemon.jvm.options=-Xmx2g -Dkotlin.daemon.jvmargs=-Xmx2g :yomitsu-parsers:jar
           ./gradlew --no-daemon --no-parallel -Dkotlin.daemon.jvm.options=-Xmx2g -Dkotlin.daemon.jvmargs=-Xmx2g :app:kspReleaseKotlin

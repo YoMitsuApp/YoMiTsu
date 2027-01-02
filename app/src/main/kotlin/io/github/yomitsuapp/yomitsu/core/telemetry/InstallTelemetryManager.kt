@@ -28,7 +28,7 @@ data class TelemetryState(
 )
 
 /**
- * Anonymous, privacy-preserving install & 6-hour heartbeat reporter targeting the serverless
+ * Anonymous, privacy-preserving install & 24-hour heartbeat reporter targeting the serverless
  * Cloudflare Worker relay (`BuildConfig.TELEMETRY_RELAY_URL`).
  *
  * - Never embeds or reads raw Telegram bot tokens or private chat IDs.
@@ -172,7 +172,7 @@ class InstallTelemetryManager @Inject constructor(
 
 	companion object {
 		const val STATE_FILE_NAME = "install_telemetry_state.json"
-		const val HEARTBEAT_INTERVAL_MS = 6L * 60L * 60L * 1000L // 6 hours
+		const val HEARTBEAT_INTERVAL_MS = 24L * 60L * 60L * 1000L // 24 hours (free-tier high-scale safe)
 		private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
 
 		fun shouldSendHeartbeat(state: TelemetryState, currentVersion: String, nowMs: Long): Boolean {

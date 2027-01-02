@@ -17,12 +17,12 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 /**
- * Anonymous Desktop install & 6-hour heartbeat reporter using `TELEMETRY_RELAY_URL` env/config.
+ * Anonymous Desktop install & 24-hour heartbeat reporter using `TELEMETRY_RELAY_URL` env/config.
  * Safely no-ops if unset; never contains raw Telegram bot tokens or chat IDs.
  */
 object DesktopInstallTelemetryManager {
 
-	private const val HEARTBEAT_INTERVAL_MS = 6L * 60L * 60L * 1000L
+	private const val HEARTBEAT_INTERVAL_MS = 24L * 60L * 60L * 1000L
 	private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
 	private val stateFile: File get() = File(DesktopPaths.dataDir, "install_telemetry_state.json")
 	private val configFile: File get() = File(DesktopPaths.dataDir, "telemetry.properties")
