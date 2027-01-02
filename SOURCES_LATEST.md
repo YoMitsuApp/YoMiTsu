@@ -1,6 +1,6 @@
-# YoMiTsu Latest Source Snapshot (`vunknown`)
+# YoMiTsu Latest Source Snapshot (`v5.4.0`)
 
-- **Updated:** 2027-01-02 11:35 UTC
+- **Updated:** 2027-01-02 14:06 UTC
 - **Total Sources:** **1513** (`1,496` compiled + `17` bundled registry)
 - **Verified Health Manifest:** `18` Fire (working) • `403` Dark Fire (flagged/broken)
 
