@@ -1,37 +1,32 @@
 # YoMiTsu Latest Source Snapshot (`vunknown`)
 
-- **Updated:** 2026-12-31 07:52 UTC
+- **Updated:** 2027-01-02 05:22 UTC
 - **Total Sources:** **1513** (`1,496` compiled + `17` bundled registry)
-- **Verified Health Manifest:** `26` Fire (working) • `418` Dark Fire (flagged/broken)
+- **Verified Health Manifest:** `21` Fire (working) • `403` Dark Fire (flagged/broken)
 
 | Source ID | Panel | Status | Reason |
 | --- | --- | --- | --- |
-| `ANIME4I` | `DONGHUA` | `FIRE` | `verified_3step` |
-| `ANIMECUBE` | `ANIME` | `FIRE` | `verified_3step` |
-| `ANIMEKHOR` | `DONGHUA` | `FIRE` | `verified_3step` |
-| `ANIMEKILL` | `DONGHUA` | `FIRE` | `verified_3step` |
+| `ANIHQ` | `ANIME` | `FIRE` | `verified_3step` |
 | `ANIMEXIN` | `DONGHUA` | `FIRE` | `verified_3step` |
-| `CHIKIANIMATION` | `DONGHUA` | `FIRE` | `verified_3step` |
-| `DONGHUA4K` | `DONGHUA` | `FIRE` | `verified_3step` |
+| `ANIMIXPLAY` | `ANIME` | `FIRE` | `verified_3step` |
+| `ANIWORLD` | `ANIME` | `FIRE` | `verified_3step` |
+| `ASURASCANS_NOVELS` | `NOVEL` | `FIRE` | `verified_3step` |
+| `DATGARSCANLATION` | `COMIC` | `FIRE` | `verified_3step` |
 | `DONGHUASTREAM` | `DONGHUA` | `FIRE` | `verified_3step` |
-| `DONGHUAWORLD` | `DONGHUA` | `FIRE` | `verified_3step` |
-| `DRAMANICE` | `DRAMA` | `FIRE` | `verified_3step` |
-| `GEASSCOMICS` | `COMIC` | `FIRE` | `verified_3step` |
-| `HENTAI3` | `COMIC` | `FIRE` | `verified_3step` |
-| `HENTAIENVY` | `COMIC` | `FIRE` | `verified_3step` |
-| `IMPERIODABRITANNIA` | `COMIC` | `FIRE` | `verified_3step` |
-| `KISSKH` | `DRAMA` | `FIRE` | `verified_3step` |
-| `LMANIME` | `DONGHUA` | `FIRE` | `verified_3step` |
-| `LUCIFERDONGHUA` | `DONGHUA` | `FIRE` | `verified_3step` |
-| `MANGADEX` | `COMIC` | `FIRE` | `verified_3step` |
-| `MUITOHENTAI` | `COMIC` | `FIRE` | `verified_3step` |
-| `MYDONGHUA` | `DONGHUA` | `FIRE` | `verified_3step` |
-| `NHENTAI` | `COMIC` | `FIRE` | `verified_3step` |
-| `NHENTAI_XXX` | `COMIC` | `FIRE` | `verified_3step` |
+| `LONERTL` | `COMIC` | `FIRE` | `verified_3step` |
+| `MANGAAILAND` | `COMIC` | `FIRE` | `verified_3step` |
+| `NEUMANGA` | `COMIC` | `FIRE` | `verified_3step` |
+| `NINEANIMESTV` | `ANIME` | `FIRE` | `verified_3step` |
 | `NOVELFULL` | `NOVEL` | `FIRE` | `verified_3step` |
-| `QIDIAN` | `ONE_NOVEL` | `FIRE` | `verified_3step` |
-| `WOWTOPIX` | `DONGHUA` | `FIRE` | `verified_3step` |
+| `NOVELPING` | `NOVEL` | `FIRE` | `verified_3step` |
+| `REANIME` | `ANIME` | `FIRE` | `verified_3step` |
+| `SHADOWCEVIRI` | `COMIC` | `FIRE` | `verified_3step` |
+| `WELIB` | `NOVEL` | `FIRE` | `verified_3step` |
+| `WETRIEDTLS` | `NOVEL` | `FIRE` | `verified_3step` |
 | `WUXIACLICK` | `NOVEL` | `FIRE` | `verified_3step` |
+| `YOKAITEAM` | `COMIC` | `FIRE` | `verified_3step` |
+| `YURIMOONSUB` | `COMIC` | `FIRE` | `verified_3step` |
+| `ZLIBRARY` | `NOVEL` | `FIRE` | `verified_3step` |
 | `AFRODITSCANS` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `AGSCOMICS` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `AIYUMANGASCANLATION` | `COMIC` | `DARK_FIRE` | `marked_broken` |
@@ -40,11 +35,15 @@
 | `ALTAYSCANS` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `ANCIENTCOMICS` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `ANIBEL` | `COMIC` | `DARK_FIRE` | `marked_broken` |
+| `ANIDREAM` | `ANIME` | `DARK_FIRE` | `empty_chapters` |
 | `ANIGLISCANS` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `ANIKIGA` | `COMIC` | `DARK_FIRE` | `marked_broken` |
-| `ANILISTANIME` | `ANIME` | `DARK_FIRE` | `empty_chapters` |
 | `ANIMESAMA` | `COMIC` | `DARK_FIRE` | `marked_broken` |
+| `ANIMOTVSLASH` | `ANIME` | `DARK_FIRE` | `UnknownHostException` |
 | `ANISA_MANGA` | `COMIC` | `DARK_FIRE` | `marked_broken` |
+| `ANIV` | `ANIME` | `DARK_FIRE` | `empty_chapters` |
+| `ANIWATCHTV` | `ANIME` | `DARK_FIRE` | `empty_chapters` |
+| `ANIWAVE` | `ANIME` | `DARK_FIRE` | `empty_chapters` |
 | `ANNAS_ARCHIVE` | `NOVEL` | `DARK_FIRE` | `marked_broken` |
 | `ANSHSCANS` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `ANTEIKUSCAN` | `COMIC` | `DARK_FIRE` | `marked_broken` |
@@ -53,9 +52,6 @@
 | `ARGOSCOMICS` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `ARTESSUPREMAS` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `ASCALONSCANS` | `COMIC` | `DARK_FIRE` | `marked_broken` |
-| `ASIANC` | `DRAMA` | `DARK_FIRE` | `NotFoundException` |
-| `ASIANLOAD` | `DRAMA` | `DARK_FIRE` | `empty_chapters` |
-| `ASMHENTAI` | `COMIC` | `DARK_FIRE` | `stage3_failed` |
 | `ASTRALMANGA` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `ASTRAMES` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `ASUPANKOMIK` | `COMIC` | `DARK_FIRE` | `marked_broken` |
@@ -103,9 +99,7 @@
 | `DECCALSCANS` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `DISKUSSCAN` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `DOMALFANSB` | `COMIC` | `DARK_FIRE` | `marked_broken` |
-| `DOUJINDESUUK` | `COMIC` | `DARK_FIRE` | `NotFoundException` |
 | `DOUJINS` | `COMIC` | `DARK_FIRE` | `marked_broken` |
-| `DRAMACOOL` | `DRAMA` | `DARK_FIRE` | `timeout` |
 | `DUCKMANGA` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `DUNIAKOMIK` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `ELARCPAGE` | `COMIC` | `DARK_FIRE` | `marked_broken` |
@@ -130,6 +124,7 @@
 | `FRMANGA` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `FRSCAN` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `FRSCANSCOM` | `COMIC` | `DARK_FIRE` | `marked_broken` |
+| `FURYOSOCIETY` | `COMIC` | `DARK_FIRE` | `stage3_failed` |
 | `FUTARI` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `GALINHASAMURAI` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `GATEMANGA` | `COMIC` | `DARK_FIRE` | `marked_broken` |
@@ -144,13 +139,9 @@
 | `HAREMSCANN` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `HARIMANGA` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `HENSEKAI` | `COMIC` | `DARK_FIRE` | `marked_broken` |
-| `HENTAIERA` | `COMIC` | `DARK_FIRE` | `HttpStatusException` |
-| `HENTAIFOX` | `COMIC` | `DARK_FIRE` | `stage3_failed` |
 | `HENTAILIB` | `COMIC` | `DARK_FIRE` | `marked_broken` |
-| `HENTAIROX` | `COMIC` | `DARK_FIRE` | `empty_catalog` |
 | `HENTAIVN` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `HENTAIZ` | `COMIC` | `DARK_FIRE` | `marked_broken` |
-| `HIANIME` | `ANIME` | `DARK_FIRE` | `timeout` |
 | `HOUSEMANGAS` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `HOUSEOFOTAKUS` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `HUNLIGHT` | `COMIC` | `DARK_FIRE` | `marked_broken` |
@@ -164,6 +155,7 @@
 | `INDO18H` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `INFAMOUSSCANS` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `INMORALNOFANSUB` | `COMIC` | `DARK_FIRE` | `marked_broken` |
+| `INOVASCANMANGA` | `COMIC` | `DARK_FIRE` | `NotFoundException` |
 | `JAPSCANSFR` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `JELLYRING` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `JPMANGAS` | `COMIC` | `DARK_FIRE` | `marked_broken` |
@@ -197,7 +189,6 @@
 | `LERMANGA` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `LERMANGAONLINE` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `LEVIATANSCANS` | `COMIC` | `DARK_FIRE` | `marked_broken` |
-| `LIBGEN` | `NOVEL` | `DARK_FIRE` | `timeout` |
 | `LIKEMANGAIN` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `LINEWEBTOONS_DE` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `LINEWEBTOONS_EN` | `COMIC` | `DARK_FIRE` | `marked_broken` |
@@ -232,11 +223,10 @@
 | `MANGADOOR` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `MANGAESP` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `MANGAFENXI` | `COMIC` | `DARK_FIRE` | `marked_broken` |
-| `MANGAFR` | `COMIC` | `DARK_FIRE` | `SocketException` |
 | `MANGAHALL` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `MANGAID` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `MANGAIRO` | `COMIC` | `DARK_FIRE` | `marked_broken` |
-| `MANGAITALIA` | `COMIC` | `DARK_FIRE` | `SSLHandshakeException` |
+| `MANGAKAWAII` | `COMIC` | `DARK_FIRE` | `HttpStatusException` |
 | `MANGAKAZANI` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `MANGAKYO` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `MANGALESEN` | `COMIC` | `DARK_FIRE` | `marked_broken` |
@@ -246,7 +236,6 @@
 | `MANGANELO_COM` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `MANGAOKU` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `MANGAOKUSANA` | `COMIC` | `DARK_FIRE` | `marked_broken` |
-| `MANGAONLINE` | `COMIC` | `DARK_FIRE` | `SocketTimeoutException` |
 | `MANGAOWL` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `MANGAOWLBLOG` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `MANGAOWL_ONE` | `COMIC` | `DARK_FIRE` | `marked_broken` |
@@ -264,11 +253,11 @@
 | `MANGASIGINAGI` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `MANGASKAI` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `MANGASONLINE` | `COMIC` | `DARK_FIRE` | `marked_broken` |
+| `MANGASORIGINES` | `COMIC` | `DARK_FIRE` | `stage3_failed` |
 | `MANGASORIGINESUNOFFICIAL` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `MANGASPARK` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `MANGASTORM` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `MANGASY` | `COMIC` | `DARK_FIRE` | `marked_broken` |
-| `MANGATERRA` | `COMIC` | `DARK_FIRE` | `UnknownHostException` |
 | `MANGATIME` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `MANGAUS` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `MANGAYARO` | `COMIC` | `DARK_FIRE` | `marked_broken` |
@@ -277,7 +266,6 @@
 | `MANGA_QUEEN` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `MANGA_SCAN` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `MANHUAKEY` | `COMIC` | `DARK_FIRE` | `marked_broken` |
-| `MANHUARM` | `COMIC` | `DARK_FIRE` | `HttpStatusException` |
 | `MANHUASCAN` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `MANHUASY` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `MANHUAZONGHE` | `COMIC` | `DARK_FIRE` | `marked_broken` |
@@ -292,7 +280,6 @@
 | `MANYCOMIC` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `MASTERKOMIK` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `MAXGSSCAN` | `COMIC` | `DARK_FIRE` | `marked_broken` |
-| `MEDIOCRETOONS` | `COMIC` | `DARK_FIRE` | `SSLException` |
 | `MILASUB` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `MMDAOS` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `MMSCANS` | `COMIC` | `DARK_FIRE` | `marked_broken` |
@@ -304,13 +291,11 @@
 | `MSYPUBLISHER` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `MYASIANTV` | `DRAMA` | `DARK_FIRE` | `empty_catalog` |
 | `NABISCANS` | `COMIC` | `DARK_FIRE` | `marked_broken` |
-| `NARULDONGHUA` | `DONGHUA` | `DARK_FIRE` | `stage3_failed` |
 | `NEKOSCANS` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `NEOX_SCANS` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `NETTRUYENX` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `NEWMANHUA` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `NHENTAIWORLD` | `COMIC` | `DARK_FIRE` | `marked_broken` |
-| `NHENTAI_TO` | `COMIC` | `DARK_FIRE` | `empty_catalog` |
 | `NIGHTCOMIC` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `NIMEMOB` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `NINEMANGA_BR` | `COMIC` | `DARK_FIRE` | `marked_broken` |
@@ -351,6 +336,7 @@
 | `PRUNUSSCANS` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `PSUNICORN` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `PURURIN` | `COMIC` | `DARK_FIRE` | `marked_broken` |
+| `QIDIAN` | `ONE_NOVEL` | `DARK_FIRE` | `empty_catalog` |
 | `RAGNAROKSCAN` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `RAGNASCAN` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `RAINBOWFAIRYSCAN` | `COMIC` | `DARK_FIRE` | `marked_broken` |
@@ -374,14 +360,12 @@
 | `SAYTRUYENHAY` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `SCAMBERTRASLATOR` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `SCANHENTAI` | `COMIC` | `DARK_FIRE` | `marked_broken` |
-| `SCANITA` | `COMIC` | `DARK_FIRE` | `SSLHandshakeException` |
 | `SCANMANGA` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `SCANMANGAVF_WS` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `SCANSRAW` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `SCANS_MANGAS_ME` | `COMIC` | `DARK_FIRE` | `marked_broken` |
-| `SCANTRAD` | `COMIC` | `DARK_FIRE` | `SSLHandshakeException` |
+| `SCANTRADUNION` | `COMIC` | `DARK_FIRE` | `stage3_failed` |
 | `SCANTRADVF` | `COMIC` | `DARK_FIRE` | `marked_broken` |
-| `SCANVFORG` | `COMIC` | `DARK_FIRE` | `AuthRequiredException` |
 | `SCARMANGA` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `SENPAIEDICIONES` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `SHADOWMANGAS` | `COMIC` | `DARK_FIRE` | `marked_broken` |
@@ -404,7 +388,6 @@
 | `STKISSMANGABLOG` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `STKISSMANGA_COM` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `STRAYFANSUB` | `COMIC` | `DARK_FIRE` | `marked_broken` |
-| `SUSSYSCAN` | `COMIC` | `DARK_FIRE` | `JSONException` |
 | `TECNOPROJECTS` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `TECNOSCANN` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `TEENMANHUA` | `COMIC` | `DARK_FIRE` | `marked_broken` |
@@ -427,8 +410,8 @@
 | `VOIDSCANS` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `VOIDSCANS_CO` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `WARUNGKOMIK` | `COMIC` | `DARK_FIRE` | `marked_broken` |
+| `WATCHANIMEWORLD` | `ANIME` | `DARK_FIRE` | `UnknownHostException` |
 | `WEBTOON` | `COMIC` | `DARK_FIRE` | `marked_broken` |
-| `WELIB` | `NOVEL` | `DARK_FIRE` | `IllegalStateException` |
 | `WITCOMICS` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `WORLDMANHWAS` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `XXXREVOLUTIONSCANTRAD` | `COMIC` | `DARK_FIRE` | `marked_broken` |
@@ -436,9 +419,7 @@
 | `YAOITR` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `YDCOMICS` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `YETISKINRUYAMANGA` | `COMIC` | `DARK_FIRE` | `marked_broken` |
-| `YOMUMANGAS` | `COMIC` | `DARK_FIRE` | `HttpStatusException` |
 | `YUBIKIRI` | `COMIC` | `DARK_FIRE` | `marked_broken` |
-| `YUGENMANGAS` | `COMIC` | `DARK_FIRE` | `SSLHandshakeException` |
 | `YUGEN_MANGAS_ES` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `YUMEKOMIK` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `YURAMANGA` | `COMIC` | `DARK_FIRE` | `marked_broken` |
@@ -448,5 +429,4 @@
 | `ZEVEP` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `ZINMANGA_CC` | `COMIC` | `DARK_FIRE` | `marked_broken` |
 | `ZINMANGA_MS` | `COMIC` | `DARK_FIRE` | `marked_broken` |
-| `ZLIBRARY` | `NOVEL` | `DARK_FIRE` | `timeout` |
 | `ZSCANLATION` | `COMIC` | `DARK_FIRE` | `marked_broken` |
